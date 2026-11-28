@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace GanttCreator.Core;
 
 /// <summary>
@@ -35,17 +37,101 @@ namespace GanttCreator.Core;
 public static class GanttChartContract
 {
     /// <summary>
-    /// Whether <paramref name="tableName"/> names the Gantt data table, using the
+    /// The character between the base table name and a chart's ordinal, so the
+    /// scheme is <c>tblGanttData</c>, <c>tblGanttData_2</c>, <c>tblGanttData_3</c>.
+    /// </summary>
+    /// <remarks>
+    /// A separator is required rather than a bare digit: Excel's own copied-table
+    /// name appends a digit directly (<c>tblGanttData2</c>), and that form must stay
+    /// foreign so a copy Excel named is never mistaken for a chart this add-in
+    /// named (ADR-0078 D3).
+    /// </remarks>
+    public const char OrdinalSeparator = '_';
+
+    /// <summary>
+    /// The data-table name a chart at <paramref name="ordinal"/> carries.
+    /// </summary>
+    /// <param name="ordinal">The chart's position in the workbook, one-based; 1 is the base name.</param>
+    /// <returns>The contract table name for that ordinal.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="ordinal"/> is less than one.
+    /// </exception>
+    public static string TableNameForOrdinal(int ordinal)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(ordinal, 1);
+
+        return ordinal == 1
+            ? GanttTableSchema.TableName
+            : GanttTableSchema.TableName + OrdinalSeparator + ordinal.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Reads the chart ordinal a table name encodes, under the case-insensitive rule.
+    /// </summary>
+    /// <param name="tableName">The table name read from a workbook, or null.</param>
+    /// <param name="ordinal">The one-based ordinal when the name matches the scheme; otherwise zero.</param>
+    /// <returns><see langword="true"/> when the name is a contract data-table name.</returns>
+    public static bool TryParseTableOrdinal(string? tableName, out int ordinal) =>
+        TryParseTableOrdinal(tableName, StringComparison.OrdinalIgnoreCase, out ordinal);
+
+    /// <summary>
+    /// The smallest contract table name no existing table uses, so a duplicate never
+    /// collides and never renumbers an existing chart.
+    /// </summary>
+    /// <param name="existingTableNames">Every table name in the workbook, in any order.</param>
+    /// <returns>The lowest free ordinal's name; the base name when nothing is used.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="existingTableNames"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when every ordinal up to <see cref="int.MaxValue"/> is in use, which no
+    /// real workbook can reach and which must refuse rather than wrap.
+    /// </exception>
+    /// <remarks>
+    /// Ordinals outside the scheme are ignored, so a user's own table neither consumes
+    /// a name nor blocks the next duplicate. Ordinal 1 is the base name, which keeps a
+    /// workbook whose base table was renamed able to reclaim it.
+    /// </remarks>
+    public static string NextFreeTableName(IEnumerable<string?> existingTableNames)
+    {
+        ArgumentNullException.ThrowIfNull(existingTableNames);
+
+        HashSet<int> used = [];
+        int highest = 0;
+        foreach (string? name in existingTableNames)
+        {
+            if (!TryParseTableOrdinal(name, StringComparison.OrdinalIgnoreCase, out int ordinal))
+            {
+                continue;
+            }
+
+            _ = used.Add(ordinal);
+            highest = Math.Max(highest, ordinal);
+        }
+
+        for (int candidate = 1; candidate <= highest; candidate++)
+        {
+            if (!used.Contains(candidate))
+            {
+                return TableNameForOrdinal(candidate);
+            }
+        }
+
+        return highest == int.MaxValue
+            ? throw new InvalidOperationException("No free Gantt data-table name remains in this workbook.")
+            : TableNameForOrdinal(highest + 1);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tableName"/> names a Gantt data table, using the
     /// case-insensitive rule Excel itself applies to table names.
     /// </summary>
     /// <param name="tableName">The table name read from a workbook, or null.</param>
     /// <returns>
-    /// <see langword="true"/> when the name matches
-    /// <see cref="GanttTableSchema.TableName"/> ignoring case; otherwise
-    /// <see langword="false"/>. A null name is never the Gantt data table.
+    /// <see langword="true"/> when the name is the base name or the base name plus
+    /// <c>_N</c> for an ordinal of at least two; otherwise <see langword="false"/>.
+    /// A null name is never the Gantt data table.
     /// </returns>
     public static bool IsDataTableName(string? tableName) =>
-        string.Equals(tableName, GanttTableSchema.TableName, StringComparison.OrdinalIgnoreCase);
+        TryParseTableOrdinal(tableName, StringComparison.OrdinalIgnoreCase, out _);
 
     /// <summary>
     /// Whether <paramref name="tableName"/> names the Gantt data table under the
@@ -63,7 +149,66 @@ public static class GanttChartContract
     /// than erased by this change.
     /// </remarks>
     public static bool IsDataTableNameExact(string? tableName) =>
-        string.Equals(tableName, GanttTableSchema.TableName, StringComparison.Ordinal);
+        TryParseTableOrdinal(tableName, StringComparison.Ordinal, out _);
+
+    /// <summary>
+    /// The single ordinal parser behind both comparison strengths.
+    /// </summary>
+    /// <param name="tableName">The table name read from a workbook, or null.</param>
+    /// <param name="comparison">The strength the calling rule uses.</param>
+    /// <param name="ordinal">The one-based ordinal when the name matches; otherwise zero.</param>
+    /// <returns><see langword="true"/> when the name matches the scheme.</returns>
+    /// <remarks>
+    /// The suffix must be digits only, must not start with a zero, and must parse to
+    /// at least two. Rejecting a leading zero keeps one chart's name from having two
+    /// spellings (<c>_02</c> and <c>_2</c>), which would let two tables claim one ordinal.
+    /// </remarks>
+    private static bool TryParseTableOrdinal(string? tableName, StringComparison comparison, out int ordinal)
+    {
+        ordinal = 0;
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            return false;
+        }
+
+        // Not trimmed. Excel table names cannot carry surrounding whitespace, and the
+        // historical rule treats such a name as foreign; trimming here would silently
+        // widen the predicate for a name no live table can have.
+        if (string.Equals(tableName, GanttTableSchema.TableName, comparison))
+        {
+            ordinal = 1;
+            return true;
+        }
+
+        string prefix = GanttTableSchema.TableName + OrdinalSeparator;
+        if (!tableName.StartsWith(prefix, comparison))
+        {
+            return false;
+        }
+
+        string suffix = tableName[prefix.Length..];
+        if (suffix.Length == 0 || suffix[0] == '0')
+        {
+            return false;
+        }
+
+        foreach (char character in suffix)
+        {
+            if (character is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        if (!int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
+            || parsed < 2)
+        {
+            return false;
+        }
+
+        ordinal = parsed;
+        return true;
+    }
 
     /// <summary>
     /// The primitive identifier of the chart title shape, the one owned shape whose

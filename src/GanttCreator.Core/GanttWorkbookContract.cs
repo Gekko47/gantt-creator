@@ -54,6 +54,16 @@ public static class GanttWorkbookContract
     public const string DefaultChartTitle = "Gantt Chart";
 
     /// <summary>
+    /// The sheet-scoped defined name holding a chart's identity (ADR-0078 D2).
+    /// </summary>
+    /// <remarks>
+    /// Sheet-scoped for the same reason as the plot anchor, and optional: its absence
+    /// means the workbook's default chart, so no existing workbook is rewritten. Only
+    /// the duplicate command writes it.
+    /// </remarks>
+    public const string ChartIdDefinedName = "GanttCreator.ChartId";
+
+    /// <summary>
     /// Whether a defined-name text identifies the sheet-scoped plot anchor.
     /// </summary>
     /// <remarks>
@@ -64,10 +74,26 @@ public static class GanttWorkbookContract
     /// </remarks>
     /// <param name="nameText">The defined-name text read from the host.</param>
     /// <returns><see langword="true"/> when the text is the plot anchor name.</returns>
-    public static bool IsPlotAnchorName(string? nameText) =>
+    public static bool IsPlotAnchorName(string? nameText) => IsScopedName(nameText, PlotAnchorDefinedName);
+
+    /// <summary>
+    /// Whether a defined-name text identifies the sheet-scoped chart identity.
+    /// </summary>
+    /// <param name="nameText">The defined-name text read from the host.</param>
+    /// <returns><see langword="true"/> when the text is the chart identity name.</returns>
+    public static bool IsChartIdName(string? nameText) => IsScopedName(nameText, ChartIdDefinedName);
+
+    /// <summary>
+    /// Matches a defined-name text against one sheet-scoped name, in either the local
+    /// or the sheet-qualified form the host reports.
+    /// </summary>
+    /// <param name="nameText">The defined-name text read from the host.</param>
+    /// <param name="definedName">The contract name to match.</param>
+    /// <returns><see langword="true"/> when the text identifies that name.</returns>
+    private static bool IsScopedName(string? nameText, string definedName) =>
         nameText is not null
-        && (string.Equals(nameText, PlotAnchorDefinedName, StringComparison.OrdinalIgnoreCase)
-            || nameText.EndsWith("!" + PlotAnchorDefinedName, StringComparison.OrdinalIgnoreCase));
+        && (string.Equals(nameText, definedName, StringComparison.OrdinalIgnoreCase)
+            || nameText.EndsWith("!" + definedName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Whether a worksheet name is the add-in's configuration worksheet.
