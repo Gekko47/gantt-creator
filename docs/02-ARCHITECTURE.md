@@ -272,6 +272,7 @@ There is no separate width or unit input (owner ruling 2026-11-23): the image is
 - the exact scene bounds are the crop bounds;
 - dimensions must be positive and under a documented memory/pixel safety limit;
 - background transparency/colour is explicit;
+- a pattern fill draws its hatch at the host's device-pixel tile size — `HatchPitchPt`/`HatchLinePt` converted at the 96-dpi baseline with a one-pixel minimum line — so the image's hatch density and line weight match the plot on the same bar (R8.3 R2, entity guide §18);
 - the PNG contains `pHYs` density values for 300 DPI (`11811` pixels per metre, subject to integer rounding);
 - a post-write validator reopens the file and checks signature, dimensions, density, and non-empty image content before success is shown.
 

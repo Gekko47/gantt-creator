@@ -5,15 +5,16 @@ namespace GanttCreator.Raster;
 
 /// <summary>
 /// Draws a procurement hatch over a shape's area (R8.3 D8): explicit diagonal
-/// lines clipped to the shape, at the pitch and stroke width the catalogue's
-/// <c>HatchPitchPt</c>/<c>HatchLinePt</c> tokens name.
+/// lines clipped to the shape, at a pitch and stroke width already expressed in
+/// device pixels.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The raster channel honours the two tokens exactly, where the Excel host's
-/// fixed <c>MsoPatternType</c> set has no member controlling pitch or line
-/// width (the R4.6 Step-0 probe). That makes the PNG <em>more</em> faithful
-/// than the live chart, and the deviation is recorded rather than hidden.
+/// The host's <c>MsoPatternType</c> is a fixed device-pixel tile, so the plot's
+/// hatch does not scale with the export DPI. The caller converts the catalogue's
+/// <c>HatchPitchPt</c>/<c>HatchLinePt</c> tokens at the 96-dpi baseline (and
+/// floors the line at one pixel) so a PNG shown beside the chart carries the
+/// same hatch density and line weight (R8.3 R2, owner ruling 2026-11-28).
 /// </para>
 /// <para>
 /// The Step-0 probe measured <c>SKPathEffect.Create2DLine</c> as
@@ -33,27 +34,23 @@ internal static class HatchPatternPainter
     /// <param name="bounds">The shape's mapped pixel bounds.</param>
     /// <param name="clipPath">The shape path for a non-rectangular clip, or null for a rectangle.</param>
     /// <param name="pattern">The resolved hatch pattern; <see cref="GanttHatchPattern.None"/> paints nothing.</param>
-    /// <param name="colour">The hatch line colour — the resolved style's stroke colour.</param>
-    /// <param name="pitchPt">The perpendicular hatch pitch in points.</param>
-    /// <param name="lineWidthPt">The hatch line stroke width in points.</param>
-    /// <param name="transform">The single points-to-pixels mapping.</param>
+    /// <param name="colour">The hatch line colour — the resolved style's fill colour (ADR-0077).</param>
+    /// <param name="pitchPx">The perpendicular hatch pitch in device pixels.</param>
+    /// <param name="lineWidthPx">The hatch line stroke width in device pixels.</param>
     public static void Paint(
         SKCanvas canvas,
         SKRect bounds,
         SKPath? clipPath,
         GanttHatchPattern pattern,
         SKColor colour,
-        double pitchPt,
-        double lineWidthPt,
-        RasterTransform transform)
+        float pitchPx,
+        float lineWidthPx)
     {
         if (pattern == GanttHatchPattern.None || bounds.Width <= 0 || bounds.Height <= 0)
         {
             return;
         }
 
-        float pitchPx = transform.Length(pitchPt);
-        float lineWidthPx = transform.Length(lineWidthPt);
         float step = pitchPx * _diagonalFactor;
 
         using SKPathBuilder builder = new();

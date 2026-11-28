@@ -44,6 +44,14 @@ namespace GanttCreator.Raster;
 /// </remarks>
 public static class SceneRasterRenderer
 {
+    /// <summary>
+    /// The pixels-per-point scale the host draws a device-pixel pattern tile at
+    /// (96 dpi). The hatch tokens are converted at this baseline rather than at
+    /// the export scale, because the host's <c>MsoPatternType</c> tile does not
+    /// grow with DPI (R8.3 R2).
+    /// </summary>
+    private const double _baselinePixelsPerPoint = 96.0 / 72.0;
+
     /// <summary>Renders a scene onto a new CPU raster surface.</summary>
     /// <param name="scene">The immutable, ordered scene to draw.</param>
     /// <param name="dimensions">The validated pixel dimensions of the canvas.</param>
@@ -115,21 +123,31 @@ public static class SceneRasterRenderer
                 // The hatch pitch and stroke width are chart metrics, not
                 // per-entity scene values (ADR-0007 D7), so they are read from
                 // the code-owned catalogue once per render.
-                double hatchPitchPt = GanttCatalogues.MetricDefault("HatchPitchPt");
-                double hatchLinePt = GanttCatalogues.MetricDefault("HatchLinePt");
+                //
+                // They are converted to device pixels at the 96-dpi baseline, not
+                // through the export transform: the host's pattern tile is a fixed
+                // bitmap, so a hatch that scaled with the export DPI would come out
+                // several times coarser than the plot (the live 2026-11-28 report).
+                // The line is floored at one pixel because the host's tile draws a
+                // one-pixel line whatever the token says.
+                float hatchPitchPx =
+                    (float)(GanttCatalogues.MetricDefault("HatchPitchPt") * _baselinePixelsPerPoint);
+                float hatchLinePx = Math.Max(
+                    1f,
+                    (float)(GanttCatalogues.MetricDefault("HatchLinePt") * _baselinePixelsPerPoint));
 
                 foreach (ScenePrimitive primitive in scene.Primitives)
                 {
                     switch (primitive)
                     {
                         case SceneRect rect:
-                            DrawRect(canvas, transform, rect, hatchPitchPt, hatchLinePt);
+                            DrawRect(canvas, transform, rect, hatchPitchPx, hatchLinePx);
                             break;
                         case SceneLine line:
                             DrawLine(canvas, transform, line);
                             break;
                         case ScenePolygon polygon:
-                            DrawPolygon(canvas, transform, polygon, hatchPitchPt, hatchLinePt);
+                            DrawPolygon(canvas, transform, polygon, hatchPitchPx, hatchLinePx);
                             break;
                         case SceneText text:
                             DrawText(canvas, transform, text, fonts);
@@ -224,8 +242,8 @@ public static class SceneRasterRenderer
         SKCanvas canvas,
         RasterTransform transform,
         SceneRect rect,
-        double hatchPitchPt,
-        double hatchLinePt)
+        float hatchPitchPx,
+        float hatchLinePx)
     {
         SKRect bounds = ToSkRect(transform, rect.Bounds);
 
@@ -249,9 +267,8 @@ public static class SceneRasterRenderer
                     null,
                     rect.Style.HatchPattern,
                     ToSkColor(hatchColour),
-                    hatchPitchPt,
-                    hatchLinePt,
-                    transform);
+                    hatchPitchPx,
+                    hatchLinePx);
             }
         }
         else if (rect.Style.FillColour is { } fill)
@@ -291,8 +308,8 @@ public static class SceneRasterRenderer
         SKCanvas canvas,
         RasterTransform transform,
         ScenePolygon polygon,
-        double hatchPitchPt,
-        double hatchLinePt)
+        float hatchPitchPx,
+        float hatchLinePx)
     {
         bool hasFill = polygon.Style.FillColour is not null;
         bool hasStroke = polygon.Style.StrokeColour is not null;
@@ -332,9 +349,8 @@ public static class SceneRasterRenderer
                     path,
                     polygon.Style.HatchPattern,
                     ToSkColor(hatchColour),
-                    hatchPitchPt,
-                    hatchLinePt,
-                    transform);
+                    hatchPitchPx,
+                    hatchLinePx);
             }
         }
         else if (polygon.Style.FillColour is { } fill)

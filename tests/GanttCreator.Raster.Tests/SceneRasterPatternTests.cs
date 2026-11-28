@@ -24,9 +24,28 @@ public class SceneRasterPatternTests
         List<int> runStarts = DarkRunStarts(result, y: 50, fromX: 3, toX: 96);
         Assert.InRange(runStarts.Count, 12, 22);
 
-        // The x-intercept step is pitch x sqrt(2): 4 pt at 1 px/pt = 5.66 px.
+        // The x-intercept step is pitch x sqrt(2), with the 4 pt token converted
+        // at the 96-dpi baseline (R8.3 R2): 5.33 x 1.414 = 7.54 px.
         double averagePeriod = (runStarts[^1] - runStarts[0]) / (double)(runStarts.Count - 1);
-        Assert.InRange(averagePeriod, 4.6, 6.7);
+        Assert.InRange(averagePeriod, 6.9, 8.2);
+    }
+
+    [Fact]
+    public void The_hatch_geometry_does_not_scale_with_the_export_size()
+    {
+        // R8.3 R2 (owner ruling 2026-11-28): the host's Patterned fill is a fixed
+        // device-pixel tile, so the export must draw the same pixel pitch at any
+        // image size. Scaling the token through the export transform made a
+        // 300-dpi PNG several times coarser than the plot in the live report.
+        using RasterRenderResult small = RenderRectSceneAt(
+            GanttHatchPattern.ForwardDiagonal, new PixelDimensions(100, 100));
+        using RasterRenderResult large = RenderRectSceneAt(
+            GanttHatchPattern.ForwardDiagonal, new PixelDimensions(200, 200));
+
+        double smallPeriod = AveragePeriod(DarkRunStarts(small, y: 50, fromX: 5, toX: 95));
+        double largePeriod = AveragePeriod(DarkRunStarts(large, y: 100, fromX: 10, toX: 190));
+
+        Assert.InRange(largePeriod, smallPeriod - 1.0, smallPeriod + 1.0);
     }
 
     [Fact]
@@ -236,18 +255,28 @@ public class SceneRasterPatternTests
 
     private static RasterRenderResult RenderRectScene(
         GanttHatchPattern pattern, bool outline = true, ColourHex? fill = null) =>
-        Render(Scene(new SceneRect(
-            "procurement",
-            SceneOwnerId.Chart,
-            ZLayer.ActivityBody,
-            new RectD(0, 0, 100, 100),
-            new SceneStyle(
-                "Fixture",
-                fillColour: fill ?? _black,
-                strokeColour: outline ? _black : null,
-                outlineWidthPt: 2,
-                hatchBackgroundColour: _white,
-                hatchPattern: pattern))));
+        RenderRectSceneAt(pattern, _square, outline, fill);
+
+    private static RasterRenderResult RenderRectSceneAt(
+        GanttHatchPattern pattern,
+        PixelDimensions dimensions,
+        bool outline = true,
+        ColourHex? fill = null) =>
+        SceneRasterRenderer.Render(
+            Scene(new SceneRect(
+                "procurement",
+                SceneOwnerId.Chart,
+                ZLayer.ActivityBody,
+                new RectD(0, 0, 100, 100),
+                new SceneStyle(
+                    "Fixture",
+                    fillColour: fill ?? _black,
+                    strokeColour: outline ? _black : null,
+                    outlineWidthPt: 2,
+                    hatchBackgroundColour: _white,
+                    hatchPattern: pattern))),
+            dimensions,
+            RasterBackground.Transparent);
 
     private static RasterRenderResult RenderDashedLine(GanttStrokeDash dash) =>
         Render(Scene(new SceneLine(
@@ -304,6 +333,9 @@ public class SceneRasterPatternTests
 
         return count;
     }
+
+    private static double AveragePeriod(List<int> starts) =>
+        (starts[^1] - starts[0]) / (double)(starts.Count - 1);
 
     private static List<int> DarkRunStarts(RasterRenderResult result, int y, int fromX, int toX)
     {
