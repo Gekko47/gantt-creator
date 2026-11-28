@@ -46,6 +46,17 @@ public sealed class SceneBuilderTests
     /// </remarks>
     private const double TopOverlapPt = 0.5;
 
+    /// <summary>
+    /// A span style carrying a forward-diagonal hatch and an optional pattern
+    /// background (ADR-0077).
+    /// </summary>
+    private static GanttStyleDefinition HatchedStyle(string key, string? hatchBackground) =>
+        Style(key, 8) with
+        {
+            HatchPattern = GanttHatchPattern.ForwardDiagonal,
+            HatchBackgroundColour = hatchBackground,
+        };
+
     private static GanttStyleDefinition Style(string key, double height, string textColour = "#000000") =>
         new(
             key,
@@ -337,10 +348,17 @@ public sealed class SceneBuilderTests
                 || text.PrimitiveId.EndsWith(":date-finish", StringComparison.Ordinal))];
 
     private static SceneBuildRequest Request(params GanttEvent[] events) =>
+        RequestWith(_registry, events);
+
+    /// <summary>
+    /// Builds a request whose registry is the one supplied, so a test can
+    /// resolve user-authored styles for more than one event.
+    /// </summary>
+    private static SceneBuildRequest RequestWith(GanttStyleRegistry registry, params GanttEvent[] events) =>
         new()
         {
             Events = events,
-            Registry = _registry,
+            Registry = registry,
             Grid = Grid(events.Length),
             PlotBounds = _plotBounds,
             Metrics = _metrics,
@@ -1303,6 +1321,48 @@ public sealed class SceneBuilderTests
         Assert.Equal(
             ColourHex.Parse(GanttCatalogues.GetPreset("DefaultDelineator").StrokeColour),
             line.Style.StrokeColour);
+    }
+
+    [Fact]
+    public void A_hatched_style_with_no_stored_background_builds_a_white_pattern_background()
+    {
+        // ADR-0077: the pattern background is a style property. A hatch with
+        // none falls back to white, and a solid fill carries no background at
+        // all, so the renderers never have to guess.
+        GanttStyleRegistry registry = new([HatchedStyle("Hatched", hatchBackground: null), Style("Solid", 8)]);
+
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            RequestWith(
+                registry,
+                Event(1, styleKey: "Hatched"),
+                Event(2, styleKey: "Solid")));
+
+        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
+        SceneRect hatchedBar = Assert.Single(
+            outcome.Result!.Scene.Primitives.OfType<SceneRect>(),
+            rect => rect.Style.HatchPattern == GanttHatchPattern.ForwardDiagonal);
+        Assert.Equal(ColourHex.Parse("#FFFFFF"), hatchedBar.Style.HatchBackgroundColour);
+
+        SceneRect solidBar = Assert.Single(
+            outcome.Result.Scene.Primitives.OfType<SceneRect>(),
+            rect => rect.Style.HatchPattern == GanttHatchPattern.None && rect.Style.FillColour is not null);
+        Assert.Null(solidBar.Style.HatchBackgroundColour);
+    }
+
+    [Fact]
+    public void A_hatched_style_with_a_stored_background_keeps_that_colour()
+    {
+        // The fallback must not overwrite a background the workbook stores.
+        GanttStyleRegistry registry = new([HatchedStyle("Hatched", "#123456")]);
+
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            RequestWith(registry, Event(1, styleKey: "Hatched")));
+
+        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
+        SceneRect bar = Assert.Single(
+            outcome.Result!.Scene.Primitives.OfType<SceneRect>(),
+            rect => rect.Style.HatchPattern == GanttHatchPattern.ForwardDiagonal);
+        Assert.Equal(ColourHex.Parse("#123456"), bar.Style.HatchBackgroundColour);
     }
 
     [Fact]
