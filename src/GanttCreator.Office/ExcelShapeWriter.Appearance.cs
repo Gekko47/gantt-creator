@@ -189,6 +189,23 @@ public partial class ExcelShapeWriter
             }
             else
             {
+                // The fill TYPE comes BEFORE the colours. Switching to Patterned
+                // replaces the fill's colour pair, so a ForeColor/BackColor
+                // written first is not what the host draws: the copy-editable
+                // shapes showed a hatch in the host's default colours while the
+                // PNG showed the style's, and the read-back comparison then saw
+                // the values this writer had stored, so no later pass repaired it
+                // (live report 2026-11-28). Setting the type first also keeps the
+                // "a shape created solid and later hatched" case working.
+                if (style.HatchPattern is { } hatch)
+                {
+                    fill.Patterned(MapHatchPattern(hatch));
+                }
+                else
+                {
+                    fill.Solid();
+                }
+
                 Excel.ColorFormat? backColour = fill.BackColor;
                 if (backColour is not null && style.FillBackgroundRgb is { } background)
                 {
@@ -203,19 +220,6 @@ public partial class ExcelShapeWriter
 
                 fill.Transparency = style.FillTransparency;
                 fill.Visible = MsoTriState.msoTrue;
-
-                // Solid() before Patterned(): the host keeps whichever fill type
-                // it last had, so a shape created solid and later given a hatch
-                // needs the type set explicitly or the colour write above would
-                // land on a solid fill and the hatch would never appear.
-                if (style.HatchPattern is { } hatch)
-                {
-                    fill.Patterned(MapHatchPattern(hatch));
-                }
-                else
-                {
-                    fill.Solid();
-                }
             }
         }
 

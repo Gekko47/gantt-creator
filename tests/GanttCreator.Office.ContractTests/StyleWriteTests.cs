@@ -67,6 +67,7 @@ public class StyleWriteTests
                 {
                     FillType = MsoFillType.msoFillSolid;
                     FillCalls.Add("Solid");
+                    FillOrder.Add("Solid");
                 });
                 _ = fillMock.Setup(f => f.Patterned(It.IsAny<MsoPatternType>()))
                     .Callback<MsoPatternType>(pattern =>
@@ -74,6 +75,7 @@ public class StyleWriteTests
                         FillType = MsoFillType.msoFillPatterned;
                         FillPattern = pattern;
                         FillCalls.Add($"Patterned:{pattern}");
+                        FillOrder.Add($"Patterned:{pattern}");
                     });
                 _ = fillMock.SetupGet(f => f.Visible).Returns(() => FillVisible);
                 _ = fillMock.SetupSet(f => f.Visible = It.IsAny<MsoTriState>())
@@ -83,10 +85,18 @@ public class StyleWriteTests
                     .Callback<float>(value => FillTransparency = value);
                 _ = foreColour.SetupGet(c => c.RGB).Returns(() => FillRgb);
                 _ = foreColour.SetupSet(c => c.RGB = It.IsAny<int>())
-                    .Callback<int>(value => FillRgb = value);
+                    .Callback<int>(value =>
+                    {
+                        FillRgb = value;
+                        FillOrder.Add("ForeColor");
+                    });
                 _ = backColour.SetupGet(c => c.RGB).Returns(() => FillBackRgb);
                 _ = backColour.SetupSet(c => c.RGB = It.IsAny<int>())
-                    .Callback<int>(value => FillBackRgb = value);
+                    .Callback<int>(value =>
+                    {
+                        FillBackRgb = value;
+                        FillOrder.Add("BackColor");
+                    });
             }
 
             if (lineOverride is null)
@@ -193,10 +203,19 @@ public class StyleWriteTests
 
         public List<string> FillCalls { get; } = [];
 
+        /// <summary>
+        /// Every fill write in the order the adapter made it, including the two
+        /// pattern colours. <see cref="FillCalls"/> is the fill-TYPE history the
+        /// existing facts pin; this list exists because the host replaces the
+        /// colour pair when the type changes, so the order is a contract.
+        /// </summary>
+        public List<string> FillOrder { get; } = [];
+
         /// <summary>Clears every write counter so one fact can measure one pass.</summary>
         public void ResetWriteCounters()
         {
             FillCalls.Clear();
+            FillOrder.Clear();
             GeometryWrites = 0;
             VerticalAnchorWrites = 0;
         }
@@ -759,6 +778,32 @@ public class StyleWriteTests
     }
 
     [Fact]
+    public void The_pattern_type_is_written_before_the_two_pattern_colours()
+    {
+        // Live report 2026-11-28: the copy-editable shapes drew the hatch in the
+        // host's default colours while the PNG drew the style's. Switching the
+        // fill type replaces the colour pair, so a colour written first is not
+        // what the host draws — and the read-back comparison then saw the stored
+        // values, so no later pass repaired the shape. The type must come first.
+        var host = new HostShape();
+        var writer = new StyleWriter(host);
+
+        ShapeWriteOutcome outcome = writer.Create(Request(
+            fill: "#FFC000",
+            stroke: "#0070C0",
+            width: 0.75,
+            hatch: GanttHatchPattern.ForwardDiagonal,
+            hatchBackground: "#FFFFFF"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
+        Assert.Equal("Patterned:msoPatternLightDownwardDiagonal", host.FillOrder[0]);
+        Assert.Contains("ForeColor", host.FillOrder);
+        Assert.Contains("BackColor", host.FillOrder);
+        Assert.Equal(0x00C0FF, host.FillRgb);
+        Assert.Equal(0xFFFFFF, host.FillBackRgb);
+    }
+
+    [Fact]
     public void A_shape_with_no_resolved_fill_is_switched_off_rather_than_left_at_the_host_default()
     {
         var host = new HostShape();
@@ -964,7 +1009,8 @@ public class StyleWriteTests
         GanttHatchPattern hatch = GanttHatchPattern.None,
         OfficeShapeKind kind = OfficeShapeKind.Rectangle,
         bool points = false,
-        GanttStrokeDash dash = GanttStrokeDash.Solid) =>
+        GanttStrokeDash dash = GanttStrokeDash.Solid,
+        string? hatchBackground = null) =>
         new(
             id,
             kind,
@@ -986,6 +1032,7 @@ public class StyleWriteTests
             StrokeColour: stroke is null ? null : ColourHex.Parse(stroke),
             LineWidthPt: width,
             HatchPattern: hatch,
-            StrokeDash: dash);
+            StrokeDash: dash,
+            HatchBackgroundColour: hatchBackground is null ? null : ColourHex.Parse(hatchBackground));
 }
 
