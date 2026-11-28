@@ -255,6 +255,13 @@ public sealed class ProtectionGuardFirstTests
         // protection guard. Every mutating derived adapter keeps its own entry-point
         // guard. Release policy: D1 in plans/office-refactor-plan.md.
         "src/GanttCreator.Office/ExcelTableAdapterBase.cs",
+        // ADR-0078 D4: the chart locator. It enumerates sheets, their tables and their
+        // sheet-scoped names, releasing every proxy it acquires, but it writes nothing and
+        // consults no guard: its callers are the mutating adapters, and each keeps its own
+        // entry-point guard. Its rules live in Core (GanttChartResolution), which is
+        // Office-free.
+        "src/GanttCreator.Office/ExcelGanttChartLocator.cs",
+        "src/GanttCreator.Office/IGanttChartLocator.cs",
         "src/GanttCreator.Office/ExcelValue2Matrix.cs",
         // R5.13: the shared body projection. It is pure -- it reads the raw
         // cell matrix the adapters already bulk-read and projects it into the

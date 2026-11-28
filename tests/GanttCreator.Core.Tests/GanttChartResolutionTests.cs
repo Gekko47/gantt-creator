@@ -1,0 +1,146 @@
+namespace GanttCreator.Core.Tests;
+
+/// <summary>
+/// ADR-0078 D4: the resolution rules behind the chart locator.
+/// </summary>
+/// <remarks>
+/// The Office adapter only enumerates; every rule below is pure, so these tests are the locator's real
+/// contract. Every case derives its names from the contract's own generator.
+/// </remarks>
+public class GanttChartResolutionTests
+{
+    private static string Sheet(int ordinal) =>
+        GanttWorkbookContract.GanttSheetLabel + (ordinal == 1 ? string.Empty : " (" + ordinal + ")");
+
+    private static GanttChartId Id(string seed) =>
+        GanttChartId.Parse("C-" + seed.PadRight(32, '0')[..32]);
+
+    private static GanttChartObservation Observation(int ordinal, GanttChartId? id = null) =>
+        new(Sheet(ordinal), GanttChartContract.TableNameForOrdinal(ordinal), id ?? GanttChartId.Default);
+
+    [Fact]
+    public void An_empty_workbook_has_no_charts() =>
+        Assert.Empty(GanttChartResolution.Resolve([]));
+
+    [Fact]
+    public void Charts_are_ordered_by_table_ordinal()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve(
+            [Observation(3), Observation(1), Observation(2)]);
+
+        Assert.Equal(
+            [
+                GanttChartContract.TableNameForOrdinal(1),
+                GanttChartContract.TableNameForOrdinal(2),
+                GanttChartContract.TableNameForOrdinal(3),
+            ],
+            charts.Select(chart => chart.DataTableName));
+    }
+
+    [Fact]
+    public void Equal_ordinals_are_ordered_by_sheet_name()
+    {
+        GanttChartObservation beta = new("Gantt Data Beta", GanttTableSchema.TableName, GanttChartId.Default);
+        GanttChartObservation alpha = new("Gantt Data Alpha", GanttTableSchema.TableName, GanttChartId.Default);
+
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([beta, alpha]);
+
+        Assert.Equal(["Gantt Data Alpha", "Gantt Data Beta"], charts.Select(chart => chart.SheetName));
+    }
+
+    [Fact]
+    public void A_stored_identity_is_carried_through()
+    {
+        GanttChartId id = Id("1");
+
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(2, id)]);
+
+        _ = Assert.Single(charts);
+        Assert.Equal(id, charts[0].Id);
+        Assert.False(charts[0].IsDefault);
+    }
+
+    [Fact]
+    public void A_foreign_table_is_refused()
+    {
+        GanttChartObservation foreign = new("Sheet1", "SomeOtherTable", GanttChartId.Default);
+
+        _ = Assert.Throws<ArgumentException>(() => GanttChartResolution.Resolve([foreign]));
+    }
+
+    [Fact]
+    public void A_null_sequence_is_refused() =>
+        Assert.Throws<ArgumentNullException>(() => GanttChartResolution.Resolve(null!));
+
+    [Fact]
+    public void A_null_observation_is_refused()
+    {
+        IEnumerable<GanttChartObservation> observations = [null!];
+
+        _ = Assert.Throws<ArgumentNullException>(() => GanttChartResolution.Resolve(observations));
+    }
+
+    [Fact]
+    public void A_sheet_names_its_chart()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(1), Observation(2)]);
+
+        Assert.Equal(
+            GanttChartContract.TableNameForOrdinal(2),
+            GanttChartResolution.FindForSheet(charts, Sheet(2))!.DataTableName);
+    }
+
+    [Fact]
+    public void A_sheet_name_matches_case_insensitively()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(2)]);
+
+        Assert.NotNull(GanttChartResolution.FindForSheet(charts, Sheet(2).ToUpperInvariant()));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Unrelated")]
+    public void An_unnamed_sheet_names_no_chart(string? sheetName)
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(1)]);
+
+        Assert.Null(GanttChartResolution.FindForSheet(charts, sheetName));
+    }
+
+    [Fact]
+    public void The_active_sheet_wins_among_several()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(1), Observation(2)]);
+
+        Assert.Equal(
+            GanttChartContract.TableNameForOrdinal(1),
+            GanttChartResolution.FindActive(charts, Sheet(1))!.DataTableName);
+    }
+
+    [Fact]
+    public void A_single_chart_is_active_even_from_an_unrelated_sheet()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(2)]);
+
+        Assert.NotNull(GanttChartResolution.FindActive(charts, "Some Other Sheet"));
+    }
+
+    [Fact]
+    public void Several_charts_with_no_active_one_refuse()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(1), Observation(2)]);
+
+        Assert.Null(GanttChartResolution.FindActive(charts, "Some Other Sheet"));
+        Assert.Null(GanttChartResolution.FindActive(charts, null));
+    }
+
+    [Fact]
+    public void No_charts_means_no_active_chart()
+    {
+        Assert.Null(GanttChartResolution.FindActive([], "Gantt Data"));
+        Assert.Null(GanttChartResolution.FindActive([], null));
+    }
+}
