@@ -406,7 +406,7 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
             // unreachable for every style row (a malformed colour can never
             // equal a valid catalogue colour). Empty is permitted: the
             // stroke and fill tokens are optional for several presets.
-            foreach (int colourColumn in new[] { 2, 3, 7 })
+            foreach (int colourColumn in new[] { 2, 3, 7, 15 })
             {
                 string colourText = ToText(rows[index][colourColumn]);
                 if (colourText.Length > 0 && !GanttColourToken.IsValidHex(colourText))
@@ -558,7 +558,8 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
                 preset.ActivityHeightPt,
                 preset.MilestoneSizePt,
                 DisplayName: null,
-                StrokeDash: rowDash));
+                StrokeDash: rowDash,
+                HatchBackgroundColour: ToText(rows[index][15])));
         }
 
         for (int index = GanttCatalogues.StylePresets.Count; index < rows.Count; index++)
@@ -586,7 +587,8 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
                 ToDouble(row[9]),
                 ToDouble(row[10]),
                 ToText(row[1]),
-                Enum.Parse<GanttStrokeDash>(ToText(row[14]), ignoreCase: false)));
+                Enum.Parse<GanttStrokeDash>(ToText(row[14]), ignoreCase: false),
+                ToText(row[15])));
         }
 
         styles = new GanttStyleRegistry(definitions);

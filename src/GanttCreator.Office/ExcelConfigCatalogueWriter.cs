@@ -916,6 +916,9 @@ public class ExcelConfigCatalogueWriter(
                     (GanttStyleDashPolicy.IsUserEditable(preset.StyleKey)
                         ? edit.StrokeDash ?? preset.StrokeDash
                         : preset.StrokeDash).ToString(),
+                    edit.HatchBackgroundColour.Length == 0
+                        ? preset.HatchBackgroundColour
+                        : edit.HatchBackgroundColour,
                 ]);
             }
             else
@@ -941,6 +944,7 @@ public class ExcelConfigCatalogueWriter(
                             .OrderBy(name => name, StringComparer.Ordinal)),
                     preset.ColourCapability.ToString(),
                     preset.StrokeDash.ToString(),
+                    preset.HatchBackgroundColour,
                 ]);
             }
         }
@@ -1015,6 +1019,7 @@ public class ExcelConfigCatalogueWriter(
         row[1] = custom.DisplayName ?? ToText(row[1]);
         row[2] = custom.FillColour;
         row[3] = custom.StrokeColour;
+        row[15] = custom.HatchBackgroundColour ?? ToText(row[15]);
         row[5] = ToDoubleOrDefault(row[5], "HatchPitchPt");
         row[6] = ToDoubleOrDefault(row[6], "HatchLinePt");
         row[7] = custom.TextColour;
@@ -1563,6 +1568,7 @@ public class ExcelConfigCatalogueWriter(
                             .OrderBy(name => name, StringComparer.Ordinal)),
                     preset.ColourCapability.ToString(),
                     preset.StrokeDash.ToString(),
+                    preset.HatchBackgroundColour,
                 }),
         ];
         foreach (object?[] userRow in userRows)

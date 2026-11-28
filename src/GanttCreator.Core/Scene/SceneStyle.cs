@@ -21,6 +21,7 @@ public sealed record SceneStyle
     /// The resolved stroke dash pattern. Solid is the default: a line is
     /// continuous unless an approved named style specifies otherwise.
     /// </param>
+    /// <param name="hatchBackgroundColour">The resolved pattern background, if any (ADR-0077).</param>
     public SceneStyle(
         string styleKey,
         ColourHex? fillColour = null,
@@ -32,7 +33,8 @@ public sealed record SceneStyle
         bool? bold = null,
         GanttTextAlignment? alignment = null,
         ColourHex? textColour = null,
-        GanttStrokeDash strokeDash = GanttStrokeDash.Solid)
+        GanttStrokeDash strokeDash = GanttStrokeDash.Solid,
+        ColourHex? hatchBackgroundColour = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(styleKey);
         if (outlineWidthPt is { } outline && (!double.IsFinite(outline) || outline < 0))
@@ -56,6 +58,7 @@ public sealed record SceneStyle
         Alignment = alignment;
         TextColour = textColour;
         StrokeDash = strokeDash;
+        HatchBackgroundColour = hatchBackgroundColour;
     }
 
     /// <summary>Gets the resolved style key.</summary>
@@ -66,6 +69,9 @@ public sealed record SceneStyle
 
     /// <summary>Gets the resolved stroke colour, if any.</summary>
     public ColourHex? StrokeColour { get; }
+
+    /// <summary>Gets the resolved pattern background, if any (ADR-0077).</summary>
+    public ColourHex? HatchBackgroundColour { get; }
 
     /// <summary>Gets the resolved outline or line width, if applicable.</summary>
     public double? OutlineWidthPt { get; }
@@ -136,7 +142,8 @@ public sealed record SceneStyle
                 Bold,
                 Alignment,
                 TextColour,
-                StrokeDash)
+                StrokeDash,
+                HatchBackgroundColour)
             : this;
 
     /// <summary>Returns this style with the supplied label text colour.</summary>
@@ -168,5 +175,6 @@ public sealed record SceneStyle
             Bold,
             Alignment,
             textColour,
-            StrokeDash);
+            StrokeDash,
+            HatchBackgroundColour);
 }

@@ -254,6 +254,7 @@ public sealed class SceneShapeRenderer(ChartOriginDelta originDelta)
             StrokeColour: rect.Style.StrokeColour,
             LineWidthPt: rect.Style.OutlineWidthPt,
             HatchPattern: rect.Style.HatchPattern,
+            HatchBackgroundColour: rect.Style.HatchBackgroundColour,
             StrokeDash: rect.Style.StrokeDash,
             HostOwnsExtent: HostOwns(rect, plotBounds));
 
@@ -427,6 +428,7 @@ public sealed class SceneShapeRenderer(ChartOriginDelta originDelta)
             StrokeColour: polygon.Style.StrokeColour,
             LineWidthPt: polygon.Style.OutlineWidthPt,
             HatchPattern: polygon.Style.HatchPattern,
+            HatchBackgroundColour: polygon.Style.HatchBackgroundColour,
             StrokeDash: polygon.Style.StrokeDash);
 
     /// <summary>Builds a text request, consuming the scene's resolved text verbatim.</summary>

@@ -55,6 +55,10 @@ namespace GanttCreator.Office;
 /// <c>Description</c> cell carries a positive inset so the copied cell reproduces the
 /// worksheet's <c>IndentLevel</c>; the adapter writes it to <c>TextFrame2.MarginLeft</c>.
 /// </param>
+/// <param name="HatchBackgroundColour">
+/// The pattern background colour for a hatched fill (ADR-0077), or null when none. The
+/// pattern foreground is <see cref="FillColour"/>.
+/// </param>
 /// <remarks>
 /// Every value is a primitive or a Core-owned type. No interop type crosses
 /// this request, so the AddIn compilation never names
@@ -77,7 +81,8 @@ public sealed record OfficeShapeRequest(
     ColourHex? TextColour = null,
     GanttStrokeDash StrokeDash = GanttStrokeDash.Solid,
     bool HostOwnsExtent = false,
-    double LeftInsetPt = 0);
+    double LeftInsetPt = 0,
+    ColourHex? HatchBackgroundColour = null);
 
 /// <summary>
 /// Narrow port over the live renderer's shape writes: create, update, and

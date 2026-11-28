@@ -345,6 +345,13 @@ public sealed record SceneBuildOutcome(SceneBuildResult? Result, SceneBuilderRef
 /// </remarks>
 public static class SceneBuilder
 {
+    /// <summary>
+    /// The default pattern background for a hatched style that names none (ADR-0077).
+    /// Entity guide section 18 puts the hatch on a white background; carrying the
+    /// concrete white keeps both renderers on the same scene value.
+    /// </summary>
+    private static readonly ColourHex _hatchBackgroundWhite = ColourHex.Parse("#FFFFFF");
+
     /// <summary>Attempts to build a complete scene from validated events and measured geometry.</summary>
     /// <param name="request">The typed build request.</param>
     /// <returns>A typed result or refusal.</returns>
@@ -1679,19 +1686,28 @@ public static class SceneBuilder
             milestoneSizePt = definition.MilestoneSizePt;
         }
 
+        // A hatched shape carries a pattern background too (ADR-0077): the resolved
+        // style's own background, or white when it names none. A solid style has no
+        // background, so both renderers draw one colour only.
+        GanttHatchPattern hatch = hasDefinition
+            ? definition!.HatchPattern ?? GanttHatchPattern.None
+            : preset?.HatchPattern ?? GanttHatchPattern.None;
+        ColourHex? hatchBackground = hatch == GanttHatchPattern.None
+            ? null
+            : style.HatchBackgroundColour ?? _hatchBackgroundWhite;
+
         resolved = new ResolvedEventStyle(
             new SceneStyle(
                 style.StyleKey,
                 style.FillColour,
                 style.StrokeColour,
                 hasDefinition ? definition!.StandardOutlinePt : preset?.StandardOutlinePt,
-                hasDefinition
-                    ? definition!.HatchPattern ?? GanttHatchPattern.None
-                    : preset?.HatchPattern ?? GanttHatchPattern.None,
+                hatch,
                 textColour: style.TextColour,
                 strokeDash: hasDefinition
                     ? definition!.StrokeDash ?? GanttStrokeDash.Solid
-                    : preset?.StrokeDash ?? GanttStrokeDash.Solid),
+                    : preset?.StrokeDash ?? GanttStrokeDash.Solid,
+                hatchBackgroundColour: hatchBackground),
             heightPt,
             milestoneSizePt);
         return true;

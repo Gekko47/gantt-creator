@@ -21,13 +21,15 @@ public sealed record GanttResolvedStyle
     /// <param name="textColour">The resolved label text colour, or null when none.</param>
     /// <param name="labelPosition">The resolved label position.</param>
     /// <param name="usedFallback">Whether the Type default replaced an unavailable style.</param>
+    /// <param name="hatchBackgroundColour">The resolved pattern background, or null when none.</param>
     public GanttResolvedStyle(
         string styleKey,
         ColourHex? fillColour,
         ColourHex? strokeColour,
         ColourHex? textColour,
         GanttLabelPosition labelPosition,
-        bool usedFallback)
+        bool usedFallback,
+        ColourHex? hatchBackgroundColour = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(styleKey);
         StyleKey = styleKey;
@@ -36,6 +38,7 @@ public sealed record GanttResolvedStyle
         TextColour = textColour;
         LabelPosition = labelPosition;
         UsedFallback = usedFallback;
+        HatchBackgroundColour = hatchBackgroundColour;
     }
 
     /// <summary>Gets the resolved base named style.</summary>
@@ -46,6 +49,9 @@ public sealed record GanttResolvedStyle
 
     /// <summary>Gets the resolved stroke colour.</summary>
     public ColourHex? StrokeColour { get; }
+
+    /// <summary>Gets the resolved pattern background, or null when none (ADR-0077).</summary>
+    public ColourHex? HatchBackgroundColour { get; }
 
     /// <summary>
     /// Gets the resolved label text colour, or <see langword="null"/> when the style
@@ -170,6 +176,7 @@ public static class GanttStyleResolver
         if (!TryParseOptionalColour(selected.FillColour, out ColourHex? baseFill)
             || !TryParseOptionalColour(selected.StrokeColour, out ColourHex? baseStroke)
             || !TryParseOptionalColour(selected.TextColour, out ColourHex? baseText)
+            || !TryParseOptionalColour(selected.HatchBackgroundColour, out ColourHex? baseBackground)
             || !TryParseOptionalColour(fillColour, out ColourHex? overrideFill)
             || !TryParseOptionalColour(strokeColour, out ColourHex? overrideStroke)
             || !TryParseOptionalColour(textColour, out ColourHex? overrideText))
@@ -184,7 +191,8 @@ public static class GanttStyleResolver
             overrideStroke ?? baseStroke,
             overrideText ?? baseText,
             labelPosition ?? selected.DefaultLabelPosition,
-            usedFallback);
+            usedFallback,
+            baseBackground);
         refusal = null;
         return true;
     }
@@ -198,6 +206,7 @@ public static class GanttStyleResolver
         string FillColour,
         string StrokeColour,
         string TextColour,
+        string HatchBackgroundColour,
         GanttLabelPosition DefaultLabelPosition);
 
     private static bool TrySelect(
@@ -215,6 +224,7 @@ public static class GanttStyleResolver
                 registered.FillColour ?? string.Empty,
                 registered.StrokeColour ?? string.Empty,
                 registered.TextColour ?? string.Empty,
+                registered.HatchBackgroundColour ?? string.Empty,
                 registered.DefaultLabelPosition.GetValueOrDefault(GanttLabelPosition.Auto));
             return true;
         }
@@ -227,6 +237,7 @@ public static class GanttStyleResolver
                 typeDefault.FillColour ?? string.Empty,
                 typeDefault.StrokeColour ?? string.Empty,
                 typeDefault.TextColour ?? string.Empty,
+                typeDefault.HatchBackgroundColour ?? string.Empty,
                 typeDefault.DefaultLabelPosition.GetValueOrDefault(GanttLabelPosition.Auto));
             return true;
         }
@@ -255,6 +266,7 @@ public static class GanttStyleResolver
                 preset.FillColour ?? string.Empty,
                 preset.StrokeColour ?? string.Empty,
                 preset.TextColour ?? string.Empty,
+                preset.HatchBackgroundColour,
                 preset.DefaultLabelPosition);
             return true;
         }

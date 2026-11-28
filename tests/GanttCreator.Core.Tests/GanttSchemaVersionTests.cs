@@ -108,7 +108,11 @@ public class GanttSchemaVersionTests
         // AdditiveSchemaUpgrade as ExtraKey, so the workbook reports the
         // confirmation-required SchemaVersionOlder and Repair rewrites the catalogues
         // (ADR-0029 D6: no migration).
-        Assert.Equal(30, GanttSchemaVersion.CurrentSchemaVersion);
+        // 31 adds `HatchBackgroundColour` to tblGanttStyles (ADR-0077, pattern fill
+        // foreground + background), appended after the last column so no existing index
+        // moves. The catalogue hash moves with it; a version-30 workbook reports
+        // CatalogueHashMismatch and Repair rewrites the catalogues (ADR-0029 D6).
+        Assert.Equal(31, GanttSchemaVersion.CurrentSchemaVersion);
     }
 
     [Fact]

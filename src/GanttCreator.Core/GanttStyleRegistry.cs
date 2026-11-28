@@ -35,6 +35,9 @@ namespace GanttCreator.Core;
 /// <param name="StrokeDash">
 /// The resolved stroke dash pattern, or null when the style carries none.
 /// </param>
+/// <param name="HatchBackgroundColour">
+/// The pattern background <c>#RRGGBB</c>, or null when the style carries none (ADR-0077).
+/// </param>
 public sealed record GanttStyleDefinition(
     string StyleKey,
     IReadOnlySet<GanttLabelPosition> AllowedLabelPositions,
@@ -50,7 +53,8 @@ public sealed record GanttStyleDefinition(
     double ActivityHeightPt = 0,
     double MilestoneSizePt = 0,
     string? DisplayName = null,
-    GanttStrokeDash? StrokeDash = null)
+    GanttStrokeDash? StrokeDash = null,
+    string? HatchBackgroundColour = null)
 {
     /// <summary>
     /// Gets whether the catalogue supplied resolved formatting for this style.
@@ -90,6 +94,7 @@ public sealed record GanttStyleDefinition(
         ValidateColour(FillColour, nameof(FillColour));
         ValidateColour(StrokeColour, nameof(StrokeColour));
         ValidateColour(TextColour, nameof(TextColour));
+        ValidateColour(HatchBackgroundColour, nameof(HatchBackgroundColour));
         ValidateMetric(HatchPitchPt, nameof(HatchPitchPt));
         ValidateMetric(HatchLinePt, nameof(HatchLinePt));
         ValidateMetric(StandardOutlinePt, nameof(StandardOutlinePt));

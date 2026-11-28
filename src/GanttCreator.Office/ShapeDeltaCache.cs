@@ -96,6 +96,7 @@ public sealed class ShapeDeltaCache
             request.StrokeColour,
             request.LineWidthPt,
             request.HatchPattern,
+            request.HatchBackgroundColour,
             request.StrokeDash,
             request.FontFamily,
             request.FontSizePt,

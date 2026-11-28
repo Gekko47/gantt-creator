@@ -30,12 +30,14 @@ public enum ThemeEditRefusal
 /// The edited stroke dash pattern, or <see langword="null"/> when this edit
 /// does not carry one and the code-owned preset's dash must be kept.
 /// </param>
+/// <param name="HatchBackgroundColour">The edited pattern background <c>#RRGGBB</c>, or empty (ADR-0077).</param>
 public sealed record ThemeStyleEdit(
     string StyleKey,
     string FillColour,
     string StrokeColour,
     string TextColour,
-    GanttStrokeDash? StrokeDash = null);
+    GanttStrokeDash? StrokeDash = null,
+    string HatchBackgroundColour = "");
 
 /// <summary>The operation a custom style edit performs.</summary>
 public enum CustomStyleOperation
@@ -94,6 +96,7 @@ public enum CustomStyleOperation
 /// <param name="DefaultLabelPosition">The default label position; null preserves the stored position.</param>
 /// <param name="AllowedLabelPositions">The permitted label positions; null preserves the stored set.</param>
 /// <param name="StrokeDash">The stroke dash pattern; null preserves the stored dash.</param>
+/// <param name="HatchBackgroundColour">The pattern background <c>#RRGGBB</c>; null preserves the stored background.</param>
 public sealed record CustomStyleEdit(
     CustomStyleOperation Operation,
     string StyleKey,
@@ -108,7 +111,8 @@ public sealed record CustomStyleEdit(
     double? MilestoneSizePt = null,
     GanttLabelPosition? DefaultLabelPosition = null,
     IReadOnlySet<GanttLabelPosition>? AllowedLabelPositions = null,
-    GanttStrokeDash? StrokeDash = null);
+    GanttStrokeDash? StrokeDash = null,
+    string? HatchBackgroundColour = null);
 
 /// <summary>
 /// One custom style's current state as read from the workbook registry.
@@ -128,6 +132,7 @@ public sealed record CustomStyleEdit(
 /// carry them.
 /// </param>
 /// <param name="StrokeDash">The resolved stroke dash pattern.</param>
+/// <param name="HatchBackgroundColour">The resolved pattern background <c>#RRGGBB</c>, or empty (ADR-0077).</param>
 public sealed record CustomStyleDef(
     string StyleKey,
     string DisplayName,
@@ -140,7 +145,8 @@ public sealed record CustomStyleDef(
     double MilestoneSizePt = 0,
     GanttLabelPosition DefaultLabelPosition = GanttLabelPosition.Auto,
     IReadOnlySet<GanttLabelPosition>? AllowedLabelPositions = null,
-    GanttStrokeDash StrokeDash = GanttStrokeDash.Solid);
+    GanttStrokeDash StrokeDash = GanttStrokeDash.Solid,
+    string HatchBackgroundColour = "");
 
 /// <summary>
 /// The pure R5.6 theme edit: per-preset colours plus metric values, validated
@@ -225,7 +231,8 @@ public sealed record ThemeEditRequest(
 
             if (!IsOptionalColour(edit.FillColour)
                 || !IsOptionalColour(edit.StrokeColour)
-                || !IsOptionalColour(edit.TextColour))
+                || !IsOptionalColour(edit.TextColour)
+                || !IsOptionalColour(edit.HatchBackgroundColour))
             {
                 refusal = ThemeEditRefusal.BadColourFormat;
                 message = $"Style '{edit.StyleKey}' colour must be empty or uppercase #RRGGBB.";
@@ -293,7 +300,8 @@ public sealed record ThemeEditRequest(
             {
                 if ((edit.FillColour.Length > 0 && !IsOptionalColour(edit.FillColour))
                     || (edit.StrokeColour.Length > 0 && !IsOptionalColour(edit.StrokeColour))
-                    || (edit.TextColour.Length > 0 && !IsOptionalColour(edit.TextColour)))
+                    || (edit.TextColour.Length > 0 && !IsOptionalColour(edit.TextColour))
+                    || (edit.HatchBackgroundColour is { Length: > 0 } background && !IsOptionalColour(background)))
                 {
                     refusal = ThemeEditRefusal.BadColourFormat;
                     message = $"Custom style '{key}' colour must be empty or uppercase #RRGGBB.";
@@ -476,7 +484,8 @@ public sealed record ThemeEditRequest(
             // drag an unchanged pair into the report.
             if (baseline.TryGetValue(edit.StyleKey, out ThemeStyleEdit? original)
                 && string.Equals(original.FillColour, edit.FillColour, StringComparison.Ordinal)
-                && string.Equals(original.TextColour, edit.TextColour, StringComparison.Ordinal))
+                && string.Equals(original.TextColour, edit.TextColour, StringComparison.Ordinal)
+                && string.Equals(original.HatchBackgroundColour, edit.HatchBackgroundColour, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -498,6 +507,17 @@ public sealed record ThemeEditRequest(
                 warnings.Add(
                     $"Style '{edit.StyleKey}' text {edit.TextColour} on fill {edit.FillColour} "
                     + "is below 4.5:1 contrast.");
+            }
+            else if (edit.HatchBackgroundColour.Length > 0
+                && ColourHex.TryParse(edit.HatchBackgroundColour, out ColourHex? patternBackground)
+                && patternBackground is not null
+                && !ThemeContrast.MeetsMinimum(text, patternBackground))
+            {
+                // A hatched fill shows both colours, so the text must clear the
+                // pattern background as well as the foreground (ADR-0077).
+                warnings.Add(
+                    $"Style '{edit.StyleKey}' text {edit.TextColour} on pattern background "
+                    + $"{edit.HatchBackgroundColour} is below 4.5:1 contrast.");
             }
 
             if (ThemeContrast.IsRedGreenPair(text, fill))

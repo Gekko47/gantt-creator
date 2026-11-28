@@ -217,6 +217,7 @@ public partial class ExcelShapeWriter(
         ColourHex? StrokeColour,
         double? LineWidthPt,
         GanttHatchPattern HatchPattern,
+        ColourHex? HatchBackgroundColour,
         GanttStrokeDash StrokeDash,
         int LineDxSign,
         int LineDySign)
@@ -240,6 +241,7 @@ public partial class ExcelShapeWriter(
                 request.StrokeColour,
                 request.LineWidthPt,
                 request.HatchPattern,
+                request.HatchBackgroundColour,
                 request.StrokeDash,
                 dx,
                 dy);

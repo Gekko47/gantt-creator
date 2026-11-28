@@ -103,7 +103,9 @@ public static class OfficeStyleMapper
         return new OfficeShapeStyle(
             FillVisible: fillApplies && request.FillColour is not null,
             FillRgb: fillApplies && request.FillColour is { } fill ? ToOfficeRgb(fill) : null,
-            FillBackgroundRgb: null,
+            FillBackgroundRgb: hatch is not null && request.HatchBackgroundColour is { } background
+                ? ToOfficeRgb(background)
+                : null,
             FillTransparency: fillApplies && request.FillColour is { } fillAlpha
                 ? ToTransparency(fillAlpha)
                 : 0f,

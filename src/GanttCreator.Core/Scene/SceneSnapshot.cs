@@ -273,6 +273,7 @@ public static class SceneSnapshot
             Alignment = style.Alignment is { } alignment ? (int)alignment : null,
             TextColour = style.TextColour?.ToString(),
             StrokeDash = (int)style.StrokeDash,
+            HatchBackgroundColour = style.HatchBackgroundColour?.ToString(),
         };
 
     private static SceneStyle FromStyle(StyleDocument document)
@@ -299,7 +300,8 @@ public static class SceneSnapshot
             document.Bold,
             alignment,
             ParseColour(document.TextColour, "style.textColour"),
-            strokeDash
+            strokeDash,
+            ParseColour(document.HatchBackgroundColour, "style.hatchBackgroundColour")
         );
     }
 
@@ -414,6 +416,9 @@ public static class SceneSnapshot
         public int? Alignment { get; init; }
         public string? TextColour { get; init; }
         public int StrokeDash { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? HatchBackgroundColour { get; init; }
     }
 
     private sealed class WarningDocument

@@ -184,6 +184,9 @@ public class GoldenRasterBaselineTests
 
     private static GanttScene BuildCategoryThreeScene()
     {
+        // A hatched shape has a foreground (FillColour) and a background
+        // (HatchBackgroundColour) per ADR-0077: the fixture's fills are the hatch lines
+        // and the background is white, so both renderers agree.
         ColourHex background = ColourHex.Parse("#F2F2F2");
         ColourHex white = ColourHex.Parse("#FFFFFF");
         ColourHex black = ColourHex.Parse("#000000");
@@ -204,9 +207,10 @@ public class GoldenRasterBaselineTests
                 new RectD(5, 5, 42, 22),
                 new SceneStyle(
                     "Fixture",
-                    fillColour: white,
+                    fillColour: black,
                     strokeColour: black,
                     outlineWidthPt: 1,
+                    hatchBackgroundColour: white,
                     hatchPattern: GanttHatchPattern.ForwardDiagonal)),
             new SceneRect(
                 "pattern:cross",
@@ -215,9 +219,10 @@ public class GoldenRasterBaselineTests
                 new RectD(53, 5, 42, 22),
                 new SceneStyle(
                     "Fixture",
-                    fillColour: white,
+                    fillColour: blue,
                     strokeColour: blue,
                     outlineWidthPt: 1,
+                    hatchBackgroundColour: white,
                     hatchPattern: GanttHatchPattern.Cross)),
             new ScenePolygon(
                 "pattern:polygon",
@@ -226,9 +231,10 @@ public class GoldenRasterBaselineTests
                 [new PointD(5, 33), new PointD(40, 33), new PointD(33, 48), new PointD(12, 48)],
                 new SceneStyle(
                     "Fixture",
-                    fillColour: white,
+                    fillColour: black,
                     strokeColour: black,
                     outlineWidthPt: 1,
+                    hatchBackgroundColour: white,
                     hatchPattern: GanttHatchPattern.BackwardDiagonal)),
             DashLine("pattern:dash", 5, 53, 47, GanttStrokeDash.Dash, black),
             DashLine("pattern:dash-dot", 53, 53, 95, GanttStrokeDash.DashDot, black),

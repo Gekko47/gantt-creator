@@ -35,6 +35,7 @@ internal static class ThemeEditRequestFactory
             string fill = preset.FillColour;
             string stroke = preset.StrokeColour;
             string text = preset.TextColour;
+            string background = preset.HatchBackgroundColour;
             GanttStrokeDash? dash = null;
 
             if (outcome.Styles.TryGet(preset.StyleKey, out GanttStyleDefinition? definition)
@@ -43,6 +44,7 @@ internal static class ThemeEditRequestFactory
                 fill = definition.FillColour ?? preset.FillColour;
                 stroke = definition.StrokeColour ?? preset.StrokeColour;
                 text = definition.TextColour ?? preset.TextColour;
+                background = definition.HatchBackgroundColour ?? preset.HatchBackgroundColour;
 
                 // The delineator's line type is the one built-in dash the
                 // user may change, so the reader projects it from the row
@@ -54,7 +56,7 @@ internal static class ThemeEditRequestFactory
                 }
             }
 
-            currentStyles.Add(new ThemeStyleEdit(preset.StyleKey, fill, stroke, text, dash));
+            currentStyles.Add(new ThemeStyleEdit(preset.StyleKey, fill, stroke, text, dash, background));
         }
 
         // Custom styles are registry entries that are not built-in presets.
@@ -82,7 +84,8 @@ internal static class ThemeEditRequestFactory
                     definition.MilestoneSizePt,
                     definition.DefaultLabelPosition ?? GanttLabelPosition.Auto,
                     definition.AllowedLabelPositions,
-                    definition.StrokeDash ?? GanttStrokeDash.Solid));
+                    definition.StrokeDash ?? GanttStrokeDash.Solid,
+                    definition.HatchBackgroundColour ?? ""));
             }
         }
 

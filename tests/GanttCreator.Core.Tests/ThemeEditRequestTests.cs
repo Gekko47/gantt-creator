@@ -104,6 +104,82 @@ public sealed class ThemeEditRequestTests
     }
 
     [Fact]
+    public void A_malformed_hatch_background_colour_on_a_style_is_refused()
+    {
+        // The positive test for the pattern-background validator (ADR-0077):
+        // the writer stores column 15 verbatim, so a value that is not an
+        // uppercase #RRGGBB must be refused rather than written.
+        var request = new ThemeEditRequest(
+            [new ThemeStyleEdit(
+                "AsPlannedProcurement",
+                "#FFFFFF",
+                "#1F4E79",
+                "#000000",
+                HatchBackgroundColour: "not-a-colour")],
+            new Dictionary<string, double>());
+
+        Assert.False(ThemeEditRequest.TryValidate(request, out var refusal, out _));
+        Assert.Equal(ThemeEditRefusal.BadColourFormat, refusal);
+    }
+
+    [Fact]
+    public void An_empty_hatch_background_colour_on_a_style_is_accepted()
+    {
+        // Empty means "the preset's background", so a solid-fill style may
+        // carry none without failing the format check.
+        var request = new ThemeEditRequest(
+            [new ThemeStyleEdit("AsPlannedProcurement", "#FFFFFF", "#1F4E79", "#000000")],
+            new Dictionary<string, double>());
+
+        Assert.True(ThemeEditRequest.TryValidate(request, out var refusal, out _));
+        Assert.Null(refusal);
+    }
+
+    [Fact]
+    public void A_malformed_hatch_background_colour_on_a_custom_style_is_refused()
+    {
+        // The same rule for a custom style: its background is projected from
+        // the same column, so the same refusal applies.
+        var request = new ThemeEditRequest(
+            [],
+            new Dictionary<string, double>(),
+            CustomStyleEdits:
+            [
+                new CustomStyleEdit(
+                    CustomStyleOperation.Create,
+                    "MYSTYLE",
+                    DisplayName: "MYSTYLE",
+                    FillColour: "#FFFFFF",
+                    StrokeColour: "#000000",
+                    TextColour: "#000000",
+                    HatchBackgroundColour: "nope"),
+            ]);
+
+        Assert.False(ThemeEditRequest.TryValidate(request, out var refusal, out _));
+        Assert.Equal(ThemeEditRefusal.BadColourFormat, refusal);
+    }
+
+    [Fact]
+    public void Text_that_fails_against_the_pattern_background_is_reported()
+    {
+        // A hatched fill shows the text over both colours, so a text colour
+        // that clears the foreground but not the background is reported
+        // (ADR-0077). Black on white passes; black on black does not.
+        var request = new ThemeEditRequest(
+            [new ThemeStyleEdit(
+                "AsPlannedProcurement",
+                "#FFFFFF",
+                "#1F4E79",
+                "#000000",
+                HatchBackgroundColour: "#000000")],
+            new Dictionary<string, double>());
+
+        IReadOnlyList<string> warnings = ThemeEditRequest.ContrastWarnings(request);
+
+        Assert.Contains(warnings, warning => warning.Contains("pattern background", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Metric_outside_catalogue_range_is_refused_with_range_in_message()
     {
         // An editable metric, so the refusal is about the VALUE and not about

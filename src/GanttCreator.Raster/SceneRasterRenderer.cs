@@ -228,23 +228,36 @@ public static class SceneRasterRenderer
         double hatchLinePt)
     {
         SKRect bounds = ToSkRect(transform, rect.Bounds);
-        if (rect.Style.FillColour is { } fill)
+
+        // A hatched shape draws its background (the scene's pattern background) and
+        // then the hatch lines in its fill colour (ADR-0077). A solid shape keeps its
+        // fill as a single swatch.
+        bool hatched = rect.Style.HatchPattern != GanttHatchPattern.None;
+        if (hatched)
+        {
+            if (rect.Style.HatchBackgroundColour is { } background)
+            {
+                using SKPaint backdrop = CreateFillPaint(background);
+                canvas.DrawRect(bounds, backdrop);
+            }
+
+            if (rect.Style.FillColour is { } hatchColour)
+            {
+                HatchPatternPainter.Paint(
+                    canvas,
+                    bounds,
+                    null,
+                    rect.Style.HatchPattern,
+                    ToSkColor(hatchColour),
+                    hatchPitchPt,
+                    hatchLinePt,
+                    transform);
+            }
+        }
+        else if (rect.Style.FillColour is { } fill)
         {
             using SKPaint paint = CreateFillPaint(fill);
             canvas.DrawRect(bounds, paint);
-        }
-
-        if (rect.Style.HatchPattern != GanttHatchPattern.None && rect.Style.StrokeColour is { } hatchColour)
-        {
-            HatchPatternPainter.Paint(
-                canvas,
-                bounds,
-                null,
-                rect.Style.HatchPattern,
-                ToSkColor(hatchColour),
-                hatchPitchPt,
-                hatchLinePt,
-                transform);
         }
 
         if (rect.Style.StrokeColour is { } stroke)
@@ -300,23 +313,34 @@ public static class SceneRasterRenderer
         builder.AddPoly(points, close: true);
         using SKPath path = builder.Detach();
 
-        if (polygon.Style.FillColour is { } fill)
+        // Same rule as DrawRect: a hatched polygon draws the scene background, then
+        // the hatch lines in its fill colour; a solid polygon keeps its fill.
+        bool hatched = polygon.Style.HatchPattern != GanttHatchPattern.None;
+        if (hatched)
+        {
+            if (polygon.Style.HatchBackgroundColour is { } background)
+            {
+                using SKPaint backdrop = CreateFillPaint(background);
+                canvas.DrawPath(path, backdrop);
+            }
+
+            if (polygon.Style.FillColour is { } hatchColour)
+            {
+                HatchPatternPainter.Paint(
+                    canvas,
+                    path.Bounds,
+                    path,
+                    polygon.Style.HatchPattern,
+                    ToSkColor(hatchColour),
+                    hatchPitchPt,
+                    hatchLinePt,
+                    transform);
+            }
+        }
+        else if (polygon.Style.FillColour is { } fill)
         {
             using SKPaint paint = CreateFillPaint(fill);
             canvas.DrawPath(path, paint);
-        }
-
-        if (polygon.Style.HatchPattern != GanttHatchPattern.None && polygon.Style.StrokeColour is { } hatchColour)
-        {
-            HatchPatternPainter.Paint(
-                canvas,
-                path.Bounds,
-                path,
-                polygon.Style.HatchPattern,
-                ToSkColor(hatchColour),
-                hatchPitchPt,
-                hatchLinePt,
-                transform);
         }
 
         if (polygon.Style.StrokeColour is { } stroke)

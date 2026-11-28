@@ -246,7 +246,7 @@ Hex values are initial defaults. Colours include an explicit alpha of `FF` unles
 | Token | Initial value | Use |
 | --- | --- | --- |
 | `ActualFill` | `#00B0F0` | As-built activity/milestone |
-| `ActualOutline` | `#0070C0` | As-built outline/hatch |
+| `ActualOutline` | `#0070C0` | As-built outline |
 | `PlannedFill` | `#92D050` | As-planned activity/milestone |
 | `PlannedOutline` | `#548235` | As-planned outline/hatch |
 | `BaselineFill` | `#00B050` | Baseline activity/milestone |
@@ -640,6 +640,8 @@ A **projected child creates no lane and consumes no lane height.** It renders on
 **Default style:** transparent/white background with diagonal hatch and outline using the selected planned/actual/baseline colour family. Hatch angle is 45 degrees, pitch is `HatchPitchPt`, and stroke width is `HatchLinePt`.
 
 **Renderer rule:** the scene defines hatch angle, pitch, line width, clip rectangle, and colour. Excel/export may use a native pattern only if the compatibility test proves equivalent bounds and adequate appearance; otherwise emit editable clipped hatch lines as group children. PNG uses the same scene parameters.
+
+**Foreground and background (ADR-0077).** A pattern fill has two colours: `FillColour` is the hatch (pattern foreground) and `HatchBackgroundColour` is the pattern background (white by default for procurement). A solid fill has one colour, `FillColour`. Excel maps the pattern's `ForeColor` from `FillColour` and `BackColor` from `HatchBackgroundColour`; the raster fills the background and then draws the hatch in the foreground. A hatched style with no explicit background uses white.
 
 **R4.6 Step-0 probe (2026-09-28), host-confirmed.** The native pattern facility is `FillFormat.Patterned(MsoPatternType)`, and `msoPatternLightDownwardDiagonal` / `msoPatternLightUpwardDiagonal` / `msoPatternDiagonalCross` are distinct members, so forward, backward, and cross are each expressible. **`MsoPatternType` has no member controlling pitch or line width, so `HatchPitchPt` and `HatchLinePt` are not honoured by the native pattern.** This is the "compatibility test" the rule above refers to, run: it does not prove equivalence, so the deviation is recorded for R8.3's equivalence policy rather than approximated, and §18's group-children alternative remains the fallback if R8.3 rejects it. An unmapped `GanttHatchPattern` member is **refused** (thrown), never drawn as the nearest pattern.
 

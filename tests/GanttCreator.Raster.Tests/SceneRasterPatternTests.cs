@@ -45,7 +45,9 @@ public class SceneRasterPatternTests
     [Fact]
     public void None_draws_no_hatch()
     {
-        using RasterRenderResult none = RenderRectScene(GanttHatchPattern.None);
+        // A non-hatched rect is a solid fill, so build it white to leave the interior
+        // blank; a hatched rect draws its black fill as hatch ink on white.
+        using RasterRenderResult none = RenderRectScene(GanttHatchPattern.None, fill: _white);
         using RasterRenderResult forward = RenderRectScene(GanttHatchPattern.ForwardDiagonal);
 
         // Count the interior only: the reference style strokes a 2 pt border,
@@ -55,15 +57,28 @@ public class SceneRasterPatternTests
     }
 
     [Fact]
-    public void A_hatch_with_no_stroke_colour_draws_the_fill_only()
+    public void A_hatch_with_no_fill_colour_draws_no_hatch()
     {
-        // Like for like: the only difference between the two scenes is the
-        // pattern, so the comparison isolates the hatch.
-        using RasterRenderResult withoutStroke = RenderRectScene(GanttHatchPattern.ForwardDiagonal, outline: false);
-        using RasterRenderResult none = RenderRectScene(GanttHatchPattern.None, outline: false);
+        // The hatch lines ARE the fill colour, so a hatched shape with no fill has
+        // nothing to draw them in: it keeps only its outline.
+        SceneRect rect = new(
+            "procurement",
+            SceneOwnerId.Chart,
+            ZLayer.ActivityBody,
+            new RectD(0, 0, 100, 100),
+            new SceneStyle(
+                "Fixture",
+                fillColour: null,
+                strokeColour: _black,
+                outlineWidthPt: 2,
+                hatchPattern: GanttHatchPattern.ForwardDiagonal));
 
-        Assert.Equal(0, DarkCount(withoutStroke));
-        Assert.Equal(none.Pixels.ToArray(), withoutStroke.Pixels.ToArray());
+        using RasterRenderResult result = Render(Scene(rect));
+
+        // A transparent interior is unpainted, not dark: assert alpha, not colour sum.
+        Assert.Equal(0, Alpha(result, 50, 50));
+        Assert.Equal(0, Alpha(result, 20, 20));
+        Assert.Equal(0, Alpha(result, 80, 80));
     }
 
     [Fact]
@@ -76,8 +91,9 @@ public class SceneRasterPatternTests
             new RectD(10, 10, 30, 30),
             new SceneStyle(
                 "Fixture",
-                fillColour: _white,
+                fillColour: _black,
                 strokeColour: _black,
+                hatchBackgroundColour: _white,
                 hatchPattern: GanttHatchPattern.ForwardDiagonal));
 
         using RasterRenderResult result = Render(Scene(rect));
@@ -85,6 +101,54 @@ public class SceneRasterPatternTests
         Assert.True(DarkCount(result) > 0, "The hatched rect drew no hatch.");
         Assert.Equal(0, Alpha(result, 5, 20));
         Assert.Equal(0, Alpha(result, 45, 20));
+    }
+
+    [Fact]
+    public void A_procurement_hatch_renders_white_with_family_hatch_ink_not_a_solid_block()
+    {
+        // ADR-0077: a hatched bar draws its fill colour as hatch lines over white, so
+        // the PNG must show a mostly-white interior crossed by the family-coloured
+        // hatch, never a solid block. This is the pixel contract the export relies on.
+        SceneRect rect = new(
+            "procurement",
+            SceneOwnerId.Chart,
+            ZLayer.ActivityBody,
+            new RectD(0, 0, 100, 100),
+            new SceneStyle(
+                "AsPlannedProcurement",
+                fillColour: ColourHex.Parse("#0070C0"),
+                strokeColour: ColourHex.Parse("#0070C0"),
+                outlineWidthPt: 2,
+                hatchBackgroundColour: _white,
+                hatchPattern: GanttHatchPattern.ForwardDiagonal));
+
+        using RasterRenderResult result = Render(Scene(rect));
+
+        int white = 0;
+        int ink = 0;
+        for (int y = 3; y < 97; y++)
+        {
+            for (int x = 3; x < 97; x++)
+            {
+                int offset = ((y * result.PixelWidth) + x) * 4;
+                bool opaque = result.Pixels[offset + 3] >= 128;
+                bool isWhite = opaque
+                    && result.Pixels[offset] > 240
+                    && result.Pixels[offset + 1] > 240
+                    && result.Pixels[offset + 2] > 240;
+                if (isWhite)
+                {
+                    white++;
+                }
+                else if (opaque)
+                {
+                    ink++;
+                }
+            }
+        }
+
+        Assert.True(ink > 0, "The hatch drew no ink.");
+        Assert.True(white > ink, $"The interior was not mostly background: white={white} ink={ink}.");
     }
 
     [Theory]
@@ -150,9 +214,10 @@ public class SceneRasterPatternTests
                 new RectD(0, 10, 100, 30),
                 new SceneStyle(
                     "Fixture",
-                    fillColour: _white,
+                    fillColour: _black,
                     strokeColour: _black,
                     outlineWidthPt: 2,
+                    hatchBackgroundColour: _white,
                     hatchPattern: GanttHatchPattern.Cross,
                     strokeDash: GanttStrokeDash.Dash)),
             new SceneLine(
@@ -169,7 +234,8 @@ public class SceneRasterPatternTests
         Assert.Equal(first.Pixels.ToArray(), second.Pixels.ToArray());
     }
 
-    private static RasterRenderResult RenderRectScene(GanttHatchPattern pattern, bool outline = true) =>
+    private static RasterRenderResult RenderRectScene(
+        GanttHatchPattern pattern, bool outline = true, ColourHex? fill = null) =>
         Render(Scene(new SceneRect(
             "procurement",
             SceneOwnerId.Chart,
@@ -177,9 +243,10 @@ public class SceneRasterPatternTests
             new RectD(0, 0, 100, 100),
             new SceneStyle(
                 "Fixture",
-                fillColour: _white,
+                fillColour: fill ?? _black,
                 strokeColour: outline ? _black : null,
                 outlineWidthPt: 2,
+                hatchBackgroundColour: _white,
                 hatchPattern: pattern))));
 
     private static RasterRenderResult RenderDashedLine(GanttStrokeDash dash) =>

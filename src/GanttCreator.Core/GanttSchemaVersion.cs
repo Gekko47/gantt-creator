@@ -302,5 +302,5 @@ public static class GanttSchemaVersion
     /// is Initialise (ADR-0029 D6, no migration).
     /// </para>
     /// </remarks>
-    public const int CurrentSchemaVersion = 30;
+    public const int CurrentSchemaVersion = 31;
 }

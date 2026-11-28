@@ -832,6 +832,7 @@ public class ConfigCatalogueReaderTests
         "Auto Inside",
         "Fill, Stroke",
         "Solid",
+        "#FFFFFF",
     ];
 
     [Fact]

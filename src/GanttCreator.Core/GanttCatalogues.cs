@@ -121,6 +121,7 @@ public static class GanttCatalogues
         "AllowedLabelPositions",
         "ColourCapability",
         "StrokeDash",
+        "HatchBackgroundColour",
     ];
 
     /// <summary>The <see cref="MetricsTableName"/> header row, in contract order.</summary>
@@ -474,13 +475,16 @@ public static class GanttCatalogues
             GanttHatchPattern.None, "DelayText", "StandardOutlinePt", "ActivityHeightPt", null),
         ["AsBuiltProcurement"] = () => Preset(
             "AsBuiltProcurement", "As-Built Procurement", "ActualFill", "ActualOutline",
-            GanttHatchPattern.ForwardDiagonal, "DefaultText", "StandardOutlinePt", "ActivityHeightPt", null),
+            GanttHatchPattern.ForwardDiagonal, "DefaultText", "StandardOutlinePt", "ActivityHeightPt", null,
+            hatchBackgroundToken: "ChartBackground"),
         ["AsPlannedProcurement"] = () => Preset(
             "AsPlannedProcurement", "As-Planned Procurement", "PlannedFill", "PlannedOutline",
-            GanttHatchPattern.ForwardDiagonal, "DefaultText", "StandardOutlinePt", "ActivityHeightPt", null),
+            GanttHatchPattern.ForwardDiagonal, "DefaultText", "StandardOutlinePt", "ActivityHeightPt", null,
+            hatchBackgroundToken: "ChartBackground"),
         ["BaselineProcurement"] = () => Preset(
             "BaselineProcurement", "Baseline Procurement", "BaselineFill", "BaselineOutline",
-            GanttHatchPattern.ForwardDiagonal, "DefaultText", "StandardOutlinePt", "ActivityHeightPt", null),
+            GanttHatchPattern.ForwardDiagonal, "DefaultText", "StandardOutlinePt", "ActivityHeightPt", null,
+            hatchBackgroundToken: "ChartBackground"),
         ["AsBuiltMilestone"] = () => Preset(
             "AsBuiltMilestone", "As-Built Milestone", "ActualFill", "ActualOutline",
             GanttHatchPattern.None, "DefaultText", "StandardOutlinePt", null, "MilestoneSizePt"),
@@ -607,7 +611,8 @@ public static class GanttCatalogues
         string? outlineToken,
         string? heightToken,
         string? milestoneToken,
-        GanttStrokeDash strokeDash = GanttStrokeDash.Solid)
+        GanttStrokeDash strokeDash = GanttStrokeDash.Solid,
+        string? hatchBackgroundToken = null)
     {
         // Named, not a bare LINQ failure: this guard can only fire when a preset row
         // and the entity catalogue disagree, and the message has to say which style
@@ -642,7 +647,8 @@ public static class GanttCatalogues
             defaultLabelPosition,
             definition.AllowedLabelPositions,
             definition.ColourCapability,
-            strokeDash);
+            strokeDash,
+            hatchBackgroundToken is null ? string.Empty : ResolveColour(hatchBackgroundToken));
     }
 
     /// <summary>
@@ -897,7 +903,8 @@ public static class GanttCatalogues
                             .Select(position => position.ToString())
                             .OrderBy(name => name, StringComparer.Ordinal)),
                     preset.ColourCapability.ToString(),
-                    preset.StrokeDash.ToString()));
+                    preset.StrokeDash.ToString(),
+                    preset.HatchBackgroundColour));
         }
 
         AppendTableHeader(builder, MetricsTableName, MetricsHeaders);

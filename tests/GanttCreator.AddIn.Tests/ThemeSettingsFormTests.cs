@@ -1038,6 +1038,39 @@ public class ThemeSettingsFormTests
     }
 
     [Fact]
+    public void Entity_background_colour_is_enabled_only_for_a_hatched_style()
+    {
+        RunOnStaThread(() =>
+        {
+            var form = new ThemeSettingsForm(new ThemeEditRequest([], new Dictionary<string, double>()));
+            try
+            {
+                form.CreateControl();
+                var tab = GetTab(form, "Entity styles");
+
+                // A procurement bar is hatched, so it carries a pattern
+                // background the user may edit (ADR-0077).
+                SelectEntityStyle(tab, "AsPlannedProcurement");
+                var background = GetField<TextBox>(form, "_entityBackgroundText");
+                Assert.True(background.Enabled);
+                Assert.Equal(
+                    GanttCatalogues.GetPreset("AsPlannedProcurement").HatchBackgroundColour,
+                    background.Text);
+
+                // A solid-fill bar has one colour, so the control is disabled
+                // and shows no background at all.
+                SelectEntityStyle(tab, "AsPlannedActivity");
+                Assert.False(background.Enabled);
+                Assert.Equal(string.Empty, background.Text);
+            }
+            finally
+            {
+                form.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public void No_control_on_the_custom_styles_tab_overflows_its_group()
     {
         RunOnStaThread(() =>

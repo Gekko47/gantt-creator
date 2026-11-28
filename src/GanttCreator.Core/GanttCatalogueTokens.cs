@@ -349,6 +349,9 @@ public sealed record GanttStylePreset
     /// <summary>Gets the stroke dash pattern of the style.</summary>
     public GanttStrokeDash StrokeDash { get; }
 
+    /// <summary>Gets the pattern background <c>#RRGGBB</c>, or empty when none (ADR-0077).</summary>
+    public string HatchBackgroundColour { get; }
+
     /// <summary>
     /// Initialises a style preset with validation.
     /// </summary>
@@ -367,6 +370,7 @@ public sealed record GanttStylePreset
     /// <param name="allowedLabelPositions">The label positions permitted by the style.</param>
     /// <param name="colourCapability">The fill/stroke/hatch override capability.</param>
     /// <param name="strokeDash">The stroke dash pattern.</param>
+    /// <param name="hatchBackgroundColour">The pattern background <c>#RRGGBB</c>, or empty when none.</param>
     /// <exception cref="ArgumentNullException">Thrown when a text or set argument is null.</exception>
     /// <exception cref="ArgumentException">
     /// Thrown when the style key or display name is empty, a colour is
@@ -388,13 +392,15 @@ public sealed record GanttStylePreset
         GanttLabelPosition defaultLabelPosition,
         IReadOnlySet<GanttLabelPosition> allowedLabelPositions,
         EntityColourCapability colourCapability,
-        GanttStrokeDash strokeDash = GanttStrokeDash.Solid)
+        GanttStrokeDash strokeDash = GanttStrokeDash.Solid,
+        string hatchBackgroundColour = "")
     {
         ArgumentNullException.ThrowIfNull(styleKey);
         ArgumentNullException.ThrowIfNull(displayName);
         ArgumentNullException.ThrowIfNull(fillColour);
         ArgumentNullException.ThrowIfNull(strokeColour);
         ArgumentNullException.ThrowIfNull(textColour);
+        ArgumentNullException.ThrowIfNull(hatchBackgroundColour);
         ArgumentNullException.ThrowIfNull(allowedLabelPositions);
         if (styleKey.Length == 0)
         {
@@ -409,6 +415,7 @@ public sealed record GanttStylePreset
         ValidateOptionalColour(styleKey, fillColour, nameof(fillColour));
         ValidateOptionalColour(styleKey, strokeColour, nameof(strokeColour));
         ValidateOptionalColour(styleKey, textColour, nameof(textColour));
+        ValidateOptionalColour(styleKey, hatchBackgroundColour, nameof(hatchBackgroundColour));
         ValidateMetric(styleKey, hatchPitchPt, nameof(hatchPitchPt));
         ValidateMetric(styleKey, hatchLinePt, nameof(hatchLinePt));
         ValidateMetric(styleKey, standardOutlinePt, nameof(standardOutlinePt));
@@ -468,6 +475,7 @@ public sealed record GanttStylePreset
         AllowedLabelPositions = allowedLabelPositions.ToFrozenSet();
         ColourCapability = colourCapability;
         StrokeDash = strokeDash;
+        HatchBackgroundColour = hatchBackgroundColour;
     }
 
     private static void ValidateOptionalColour(string styleKey, string colour, string parameterName)

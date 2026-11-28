@@ -29,7 +29,8 @@ internal sealed class CustomStyleState(
     double milestoneSizePt = 0,
     GanttLabelPosition defaultLabelPosition = GanttLabelPosition.Auto,
     IReadOnlySet<GanttLabelPosition>? allowedLabelPositions = null,
-    GanttStrokeDash strokeDash = GanttStrokeDash.Solid)
+    GanttStrokeDash strokeDash = GanttStrokeDash.Solid,
+    string hatchBackground = "")
 {
     public string Fill { get; } = fill;
     public string Stroke { get; } = stroke;
@@ -42,6 +43,7 @@ internal sealed class CustomStyleState(
     public IReadOnlySet<GanttLabelPosition> AllowedLabelPositions { get; } =
         allowedLabelPositions ?? new HashSet<GanttLabelPosition> { GanttLabelPosition.Auto };
     public GanttStrokeDash StrokeDash { get; } = strokeDash;
+    public string HatchBackground { get; } = hatchBackground;
 }
 
 /// <summary>
@@ -51,7 +53,8 @@ internal sealed class CustomStyleState(
 /// <param name="Fill">The fill colour, or empty when the style has no fill.</param>
 /// <param name="Stroke">The outline colour, or empty when the style has no outline.</param>
 /// <param name="Text">The label text colour, or empty.</param>
-internal sealed record EntityStyleColours(string Fill, string Stroke, string Text);
+/// <param name="HatchBackground">The pattern background colour, or empty (ADR-0077).</param>
+internal sealed record EntityStyleColours(string Fill, string Stroke, string Text, string HatchBackground = "");
 
 internal sealed partial class ThemeSettingsForm : Form
 {
@@ -137,6 +140,9 @@ internal sealed partial class ThemeSettingsForm : Form
     private readonly Button _entityStrokePicker = new();
     private readonly Button _entityTextPicker = new();
     private readonly Panel _entityFillSwatch = new();
+    private readonly TextBox _entityBackgroundText = new();
+    private readonly Button _entityBackgroundPicker = new();
+    private readonly Panel _entityBackgroundSwatch = new();
     private readonly Panel _entityStrokeSwatch = new();
     private readonly Panel _entityTextSwatch = new();
     private readonly Label _entityPatternLabel = new();
@@ -278,6 +284,12 @@ internal sealed partial class ThemeSettingsForm : Form
         CharacterCasing = CharacterCasing.Upper,
         MaxLength = 9,
     };
+    private readonly TextBox _customStyleBackgroundText = new()
+    {
+        Size = new Size(100, 22),
+        CharacterCasing = CharacterCasing.Upper,
+        MaxLength = 9,
+    };
     private readonly Button _customFillColorButton = new()
     {
         Text = "\u2026",
@@ -289,6 +301,11 @@ internal sealed partial class ThemeSettingsForm : Form
         Size = new Size(26, 24),
     };
     private readonly Button _customTextColorButton = new()
+    {
+        Text = "\u2026",
+        Size = new Size(26, 24),
+    };
+    private readonly Button _customBackgroundColorButton = new()
     {
         Text = "\u2026",
         Size = new Size(26, 24),
@@ -306,6 +323,12 @@ internal sealed partial class ThemeSettingsForm : Form
         BackColor = SystemColors.Control,
     };
     private readonly Panel _customTextSwatch = new()
+    {
+        Size = new Size(24, 22),
+        BorderStyle = BorderStyle.FixedSingle,
+        BackColor = SystemColors.Control,
+    };
+    private readonly Panel _customBackgroundSwatch = new()
     {
         Size = new Size(24, 22),
         BorderStyle = BorderStyle.FixedSingle,
@@ -484,6 +507,9 @@ internal sealed partial class ThemeSettingsForm : Form
             _customFillSwatch.Dispose();
             _customStrokeSwatch.Dispose();
             _customTextSwatch.Dispose();
+            _customStyleBackgroundText.Dispose();
+            _customBackgroundColorButton.Dispose();
+            _customBackgroundSwatch.Dispose();
             _customNewButton.Dispose();
             _customNewKeyText.Dispose();
             _customDeleteButton.Dispose();
@@ -510,6 +536,9 @@ internal sealed partial class ThemeSettingsForm : Form
             _entityFillSwatch.Dispose();
             _entityStrokeSwatch.Dispose();
             _entityTextSwatch.Dispose();
+            _entityBackgroundText.Dispose();
+            _entityBackgroundPicker.Dispose();
+            _entityBackgroundSwatch.Dispose();
             _entityPatternLabel.Dispose();
             _entityDashLabel.Dispose();
             _entityDashCombo.Dispose();
@@ -692,9 +721,30 @@ internal sealed partial class ThemeSettingsForm : Form
         _entityPatternLabel.ForeColor = SystemColors.GrayText;
         AddPropertyRow(table, "Pattern", _entityPatternLabel, 1);
 
+        _entityBackgroundText.Name = "entityBackground";
+        _entityBackgroundText.MaxLength = 9;
+        _entityBackgroundText.CharacterCasing = CharacterCasing.Upper;
+        _entityBackgroundText.Width = 110;
+        _entityBackgroundText.Leave += (_, _) => ValidateColourTextBox(_entityBackgroundText);
+        _entityBackgroundText.TextChanged += (_, _) => CaptureSelectedEntityColours();
+
+        _entityBackgroundPicker.Text = "\u2026";
+        _entityBackgroundPicker.Width = 26;
+        _entityBackgroundPicker.Tag = "entityBackground";
+        _entityBackgroundPicker.Click += ColorPickerButton_Click;
+
+        _entityBackgroundSwatch.Size = new Size(24, 22);
+        _entityBackgroundSwatch.BorderStyle = BorderStyle.FixedSingle;
+        _entityBackgroundSwatch.Tag = "entityBackground";
+
+        AddClusterRow(table, "Background", 2, _entityBackgroundText, _entityBackgroundPicker, _entityBackgroundSwatch);
+
         _colorTextBoxes["entityFill"] = _entityFillText;
         _colorPickerButtons["entityFill"] = _entityFillPicker;
         _colorSwatches["entityFill"] = _entityFillSwatch;
+        _colorTextBoxes["entityBackground"] = _entityBackgroundText;
+        _colorPickerButtons["entityBackground"] = _entityBackgroundPicker;
+        _colorSwatches["entityBackground"] = _entityBackgroundSwatch;
 
         return group;
     }
@@ -1024,14 +1074,31 @@ internal sealed partial class ThemeSettingsForm : Form
         _entityStyleTitleLabel.ForeColor = SystemColors.ControlText;
         EntityStyleColours colours = _entityStyleColours.TryGetValue(styleKey, out EntityStyleColours? known)
             ? known
-            : new EntityStyleColours(preset.FillColour, preset.StrokeColour, preset.TextColour);
+            : new EntityStyleColours(
+                preset.FillColour,
+                preset.StrokeColour,
+                preset.TextColour,
+                preset.HatchBackgroundColour);
 
         _entityFillText.Text = colours.Fill;
         _entityStrokeText.Text = colours.Stroke;
         _entityTextText.Text = colours.Text;
+        _entityBackgroundText.Text = colours.HatchBackground;
         UpdateSwatch("entityFill", ParseColourOrDefault(colours.Fill));
         UpdateSwatch("entityStroke", ParseColourOrDefault(colours.Stroke));
         UpdateSwatch("entityText", ParseColourOrDefault(colours.Text));
+
+        // The background exists only for a pattern fill (ADR-0077): the
+        // built-in hatch is code-owned, so a solid-fill style offers no
+        // background control at all rather than a value the render cannot use.
+        bool hatched = preset.HatchPattern != GanttHatchPattern.None;
+        _entityBackgroundText.Enabled = hatched;
+        _entityBackgroundPicker.Enabled = hatched;
+        if (!hatched)
+        {
+            _entityBackgroundText.Text = string.Empty;
+        }
+        UpdateSwatch("entityBackground", ParseColourOrDefault(_entityBackgroundText.Text));
 
         _entityPatternLabel.Text = DescribeHatchPattern(preset.HatchPattern);
         _entityLabelPositionLabel.Text = DescribeLabelPosition(preset.DefaultLabelPosition);
@@ -1099,7 +1166,8 @@ internal sealed partial class ThemeSettingsForm : Form
         _entityStyleColours[styleKey] = new EntityStyleColours(
             _entityFillText.Text,
             _entityStrokeText.Text,
-            _entityTextText.Text);
+            _entityTextText.Text,
+            _entityBackgroundText.Text);
 
         // The line type is captured with the colours: the master-detail view
         // shows one style at a time, so a value the user chose must survive a
@@ -1751,6 +1819,7 @@ internal sealed partial class ThemeSettingsForm : Form
         TableLayoutPanel fillTable = NewPropertyTable();
         AddCustomColourRow(fillTable, "Colour", _customStyleFillText, _customFillColorButton, _customFillSwatch, 0, CustomFillColorButton_Click);
         AddCustomPropertyRow(fillTable, "Pattern", _customHatchPatternCombo, 1);
+        AddCustomColourRow(fillTable, "Background", _customStyleBackgroundText, _customBackgroundColorButton, _customBackgroundSwatch, 2, CustomBackgroundColorButton_Click);
         GroupBox fillGroup = NewPropertyGroup("Fill");
         fillGroup.Controls.Add(fillTable);
         properties.Controls.Add(fillGroup, 0, 1);
@@ -2090,9 +2159,11 @@ internal sealed partial class ThemeSettingsForm : Form
         _customStyleFillText.Text = state.Fill;
         _customStyleStrokeText.Text = state.Stroke;
         _customStyleTextText.Text = state.Text;
+        _customStyleBackgroundText.Text = state.HatchBackground;
         _customFillSwatch.BackColor = ParseColourOrDefault(state.Fill);
         _customStrokeSwatch.BackColor = ParseColourOrDefault(state.Stroke);
         _customTextSwatch.BackColor = ParseColourOrDefault(state.Text);
+        _customBackgroundSwatch.BackColor = ParseColourOrDefault(state.HatchBackground);
 
         _customHatchPatternCombo.SelectedItem =
             _customHatchPatternCombo.Items.Cast<HatchPatternItem>()
@@ -2100,6 +2171,10 @@ internal sealed partial class ThemeSettingsForm : Form
         _customStrokeDashCombo.SelectedItem =
             _customStrokeDashCombo.Items.Cast<StrokeDashItem>()
                 .FirstOrDefault(item => item.Dash == state.StrokeDash);
+
+        // The background is enabled by the style's pattern, so it is resolved
+        // from the pattern the editor has just loaded (ADR-0077).
+        SyncCustomBackgroundEnabled();
 
         for (int index = 0; index < _customAllowedLabelList.Items.Count; index++)
         {
@@ -2167,9 +2242,11 @@ internal sealed partial class ThemeSettingsForm : Form
         _customStyleFillText.Text = string.Empty;
         _customStyleStrokeText.Text = string.Empty;
         _customStyleTextText.Text = string.Empty;
+        _customStyleBackgroundText.Text = string.Empty;
         _customFillSwatch.BackColor = SystemColors.Control;
         _customStrokeSwatch.BackColor = SystemColors.Control;
         _customTextSwatch.BackColor = SystemColors.Control;
+        _customBackgroundSwatch.BackColor = SystemColors.Control;
         _customHatchPatternCombo.SelectedIndex = -1;
         _customDefaultLabelCombo.SelectedIndex = -1;
         _customStrokeDashCombo.SelectedIndex = -1;
@@ -2250,7 +2327,8 @@ internal sealed partial class ThemeSettingsForm : Form
                 GanttLabelPosition.BottomRight,
                 GanttLabelPosition.None,
             },
-            GanttStrokeDash.Solid);
+            GanttStrokeDash.Solid,
+            string.Empty);
         _ = _customStyleList.Items.Add(newKey);
         _customStyleList.SelectedItem = newKey;
     }
@@ -2402,6 +2480,7 @@ internal sealed partial class ThemeSettingsForm : Form
     private void CustomFillColorButton_Click(object? sender, EventArgs e) => PickCustomColour(_customStyleFillText, _customFillSwatch);
     private void CustomStrokeColorButton_Click(object? sender, EventArgs e) => PickCustomColour(_customStyleStrokeText, _customStrokeSwatch);
     private void CustomTextColorButton_Click(object? sender, EventArgs e) => PickCustomColour(_customStyleTextText, _customTextSwatch);
+    private void CustomBackgroundColorButton_Click(object? sender, EventArgs e) => PickCustomColour(_customStyleBackgroundText, _customBackgroundSwatch);
 
     private void PickCustomColour(TextBox textBox, Panel swatch)
     {
@@ -2442,6 +2521,9 @@ internal sealed partial class ThemeSettingsForm : Form
             return;
         }
 
+        // The background follows the pattern: choosing a hatch enables it and
+        // choosing a solid fill clears it, before the state is written back.
+        SyncCustomBackgroundEnabled();
         SyncSelectedCustomStyleState();
     }
 
@@ -2553,7 +2635,8 @@ internal sealed partial class ThemeSettingsForm : Form
             (double)_customMilestoneSizeNumeric.Value,
             SelectedDefaultLabelPosition(),
             selected,
-            SelectedStrokeDash());
+            SelectedStrokeDash(),
+            SelectedCustomBackground());
     }
 
     /// <summary>
@@ -2578,7 +2661,8 @@ internal sealed partial class ThemeSettingsForm : Form
             (double)_customMilestoneSizeNumeric.Value,
             SelectedDefaultLabelPosition(),
             SelectedAllowedLabelPositions(),
-            SelectedStrokeDash());
+            SelectedStrokeDash(),
+            SelectedCustomBackground());
     }
 
     /// <summary>
@@ -2607,6 +2691,31 @@ internal sealed partial class ThemeSettingsForm : Form
         _customStrokeDashCombo.SelectedItem is StrokeDashItem item
             ? item.Dash
             : GanttStrokeDash.Solid;
+
+    /// <summary>
+    /// Returns the pattern background colour the editor holds, or empty when
+    /// the style is not hatched (ADR-0077): a solid fill has one colour, so a
+    /// stray background value is never carried into the request.
+    /// </summary>
+    /// <returns>The background colour text, or empty.</returns>
+    private string SelectedCustomBackground() =>
+        _customStyleBackgroundText.Enabled ? _customStyleBackgroundText.Text.Trim() : string.Empty;
+
+    /// <summary>
+    /// Enables the custom style's background colour only for a pattern fill,
+    /// and clears it for a solid one.
+    /// </summary>
+    private void SyncCustomBackgroundEnabled()
+    {
+        bool hatched = SelectedHatchPattern() != GanttHatchPattern.None;
+        _customStyleBackgroundText.Enabled = hatched;
+        _customBackgroundColorButton.Enabled = hatched;
+        if (!hatched)
+        {
+            _customStyleBackgroundText.Text = string.Empty;
+            _customBackgroundSwatch.BackColor = SystemColors.Control;
+        }
+    }
 
     /// <summary>
     /// Returns the checked label positions in the editor.
@@ -2643,7 +2752,8 @@ internal sealed partial class ThemeSettingsForm : Form
             _entityStyleColours[preset.StyleKey] = new EntityStyleColours(
                 preset.FillColour,
                 preset.StrokeColour,
-                preset.TextColour);
+                preset.TextColour,
+                preset.HatchBackgroundColour);
         }
 
         foreach (ThemeStyleEdit edit in request.StyleEdits)
@@ -2651,7 +2761,8 @@ internal sealed partial class ThemeSettingsForm : Form
             _entityStyleColours[edit.StyleKey] = new EntityStyleColours(
                 edit.FillColour,
                 edit.StrokeColour,
-                edit.TextColour);
+                edit.TextColour,
+                edit.HatchBackgroundColour);
         }
 
         // The grandfathering baseline for the contrast warning: the colours
@@ -2669,7 +2780,9 @@ internal sealed partial class ThemeSettingsForm : Form
                 preset.StyleKey,
                 colours.Fill,
                 colours.Stroke,
-                colours.Text));
+                colours.Text,
+                null,
+                colours.HatchBackground));
         }
 
         // The line types. Only the delineator's is user-editable, so only that
@@ -2738,7 +2851,8 @@ internal sealed partial class ThemeSettingsForm : Form
                 def.MilestoneSizePt,
                 def.DefaultLabelPosition,
                 def.AllowedLabelPositions,
-                def.StrokeDash);
+                def.StrokeDash,
+                def.HatchBackgroundColour);
             _ = _customStyleList.Items.Add(def.StyleKey);
         }
         UpdateCustomStyleListHint();
@@ -2916,8 +3030,9 @@ internal sealed partial class ThemeSettingsForm : Form
             string fill = colours.Fill;
             string stroke = colours.Stroke;
             string text = colours.Text;
+            string background = colours.HatchBackground;
 
-            if (fill.Length > 0 || stroke.Length > 0 || text.Length > 0)
+            if (fill.Length > 0 || stroke.Length > 0 || text.Length > 0 || background.Length > 0)
             {
                 // The line type is carried only for the delineator, whose dash
                 // the reader projects from the row rather than exact-matching
@@ -2927,7 +3042,7 @@ internal sealed partial class ThemeSettingsForm : Form
                     ? PendingDash(preset.StyleKey, preset.StrokeDash)
                     : null;
 
-                styleEdits.Add(new ThemeStyleEdit(preset.StyleKey, fill, stroke, text, dash));
+                styleEdits.Add(new ThemeStyleEdit(preset.StyleKey, fill, stroke, text, dash, background));
             }
         }
 
@@ -2977,7 +3092,8 @@ internal sealed partial class ThemeSettingsForm : Form
                 MilestoneSizePt: state.MilestoneSizePt,
                 DefaultLabelPosition: state.DefaultLabelPosition,
                 AllowedLabelPositions: state.AllowedLabelPositions,
-                StrokeDash: state.StrokeDash));
+                StrokeDash: state.StrokeDash,
+                HatchBackgroundColour: state.HatchBackground));
             _ = renamedToKeys.Add(rename.Value);
         }
 
@@ -3041,7 +3157,8 @@ internal sealed partial class ThemeSettingsForm : Form
                     MilestoneSizePt: state.MilestoneSizePt,
                     DefaultLabelPosition: state.DefaultLabelPosition,
                     AllowedLabelPositions: state.AllowedLabelPositions,
-                    StrokeDash: state.StrokeDash));
+                    StrokeDash: state.StrokeDash,
+                    HatchBackgroundColour: state.HatchBackground));
             }
             else if (original.FillColour != state.Fill
                 || original.StrokeColour != state.Stroke
@@ -3052,6 +3169,7 @@ internal sealed partial class ThemeSettingsForm : Form
                 || original.MilestoneSizePt != state.MilestoneSizePt
                 || original.DefaultLabelPosition != state.DefaultLabelPosition
                 || original.StrokeDash != state.StrokeDash
+                || original.HatchBackgroundColour != state.HatchBackground
                 || (original.AllowedLabelPositions is not null
                     && !SameLabelPositions(original.AllowedLabelPositions, state.AllowedLabelPositions)))
             {
@@ -3072,7 +3190,8 @@ internal sealed partial class ThemeSettingsForm : Form
                     MilestoneSizePt: state.MilestoneSizePt,
                     DefaultLabelPosition: state.DefaultLabelPosition,
                     AllowedLabelPositions: state.AllowedLabelPositions,
-                    StrokeDash: state.StrokeDash));
+                    StrokeDash: state.StrokeDash,
+                    HatchBackgroundColour: state.HatchBackground));
             }
         }
 
@@ -3227,7 +3346,8 @@ internal sealed partial class ThemeSettingsForm : Form
             _entityStyleColours[preset.StyleKey] = new EntityStyleColours(
                 preset.FillColour,
                 preset.StrokeColour,
-                preset.TextColour);
+                preset.TextColour,
+                preset.HatchBackgroundColour);
             _entityStyleDashes[preset.StyleKey] = preset.StrokeDash;
         }
 

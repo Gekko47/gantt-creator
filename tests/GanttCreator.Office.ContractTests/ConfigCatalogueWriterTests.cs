@@ -426,6 +426,7 @@ public class ConfigCatalogueWriterTests
             "Auto Inside",
             "Fill, Stroke",
             "Solid",
+            "#FFFFFF",
         ];
         fake.Tables[1].Body.Add(userStyle);
 
@@ -826,6 +827,7 @@ public class ConfigCatalogueWriterTests
             "Auto Inside",
             "Fill, Stroke, Hatch",
             "Solid",
+            "#FFFFFF",
         ]);
 
         var request = new ThemeEditRequest(

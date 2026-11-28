@@ -72,7 +72,7 @@ Required columns:
 | `ParentId` | text or blank | Owning activity for critical/child entities |
 | `StyleKey` | catalogue text or blank | Blank uses Type default; otherwise an approved named style |
 | `LabelPosition` | catalogue text or blank | Explicit supported position; blank resolves to the Type default/Auto |
-| `FillColour` | `#RRGGBB` or blank | Per-row rectangle/diamond/splitter fill override |
+| `FillColour` | `#RRGGBB` or blank | Per-row rectangle/diamond/splitter fill override; for a hatched row it is the hatch foreground (ADR-0077). The hatch background is a style property on the configuration sheet, not a row column |
 | `StrokeColour` | `#RRGGBB` or blank | Per-row outline, hatch, critical, or delineator colour override |
 | `Visible` | Boolean or blank | Blank/true renders; false retains the row without rendering |
 
