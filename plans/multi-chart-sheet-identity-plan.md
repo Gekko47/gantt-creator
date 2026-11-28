@@ -231,10 +231,17 @@ references `=GanttCreator.TypeOptions`; shapes keep `Name` and `AlternativeText`
 
 | F1 copy | F2 table | Command strategy |
 |---|---|---|
-| succeeds | renamed by Excel | `Worksheet.Copy`, then overwrite the name (D3) — the planned path |
+| succeeds | renamed by Excel | `Worksheet.Copy`, then overwrite the name (D3) — **observed 2026-11-28, branch chosen** |
 | succeeds | name kept (unexpected) | `Worksheet.Copy`, then rename to the next free name anyway, for one code path |
 | throws | any | release protection around the copy, retry once; if it throws again, fall back to the next row |
 | any | copy refused | create the sheet and write header, table, presentation and anchor through the existing create path |
+
+**Probe result, 2026-11-28** (`ChartSheetCopyProbeIntegrationTests`, reference host): a **protected**
+sheet copies and the copy arrives **unprotected**; the copied table is renamed to `tblGanttData8`; the
+sheet-scoped plot anchor travels and retargets at the copy; a **VeryHidden** sheet copy is refused with
+`0x800A03EC`. The chosen branch is therefore row 1 — `Worksheet.Copy` followed by an assigned
+`tblGanttData_N` name — and no unprotect-around-the-copy step is required. The matrix is recorded in
+ADR-0078 and in the R11.3 work item.
 
 ## 7. Work item and commit sequence (R11.3)
 
