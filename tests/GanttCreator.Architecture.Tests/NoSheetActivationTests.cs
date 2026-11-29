@@ -56,6 +56,31 @@ public sealed class NoSheetActivationTests
     ];
 
     /// <summary>
+    /// Files permitted to create or delete a worksheet, with the reason on record.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The initialiser creates the visible Gantt sheet and the VeryHidden configuration
+    /// sheet on a first run; the R5.17 recovery adapter recreates a missing one only when
+    /// the user presses Fix and confirms the adoption.
+    /// </para>
+    /// <para>
+    /// <c>ExcelChartSheetDuplicator</c> is here for the same reason as the other two: the
+    /// rule is about <em>refreshes</em> changing the workbook's structure, not about
+    /// explicit commands. The Duplicate command (ADR-0078) copies the chart sheet the user
+    /// asked for — one sheet, on purpose, from a ribbon click — and its rollback deletes
+    /// only the copy it made moments earlier when the rename or the identity write fails.
+    /// It never deletes a sheet the user owns and it never runs inside a refresh.
+    /// </para>
+    /// </remarks>
+    private static readonly string[] PermittedSheetCreators =
+    [
+        "src/GanttCreator.Office/ExcelWorkbookInitialiser.cs",
+        "src/GanttCreator.Office/ExcelWorkbookRecovery.cs",
+        "src/GanttCreator.Office/ExcelChartSheetDuplicator.cs",
+    ];
+
+    /// <summary>
     /// No production file outside <see cref="PermittedActivators"/> activates a
     /// worksheet.
     /// </summary>
@@ -108,8 +133,8 @@ public sealed class NoSheetActivationTests
     }
 
     /// <summary>
-    /// D2: no production file outside the initialiser and the explicit recovery
-    /// command creates or deletes a worksheet.
+    /// D2: no production file outside an explicit, user-initiated sheet command
+    /// creates or deletes a worksheet.
     /// </summary>
     /// <remarks>
     /// The add-in owns exactly one helper sheet, <c>_GanttCreatorConfig</c>, and a
@@ -118,8 +143,9 @@ public sealed class NoSheetActivationTests
     /// and confirms the adoption. A refresh that added or removed a sheet would
     /// change the user's workbook structure as a side effect of pressing Refresh,
     /// and a "cleanup" that deleted an unowned sheet would take the user's own data
-    /// with it. The recovery path is an explicit command, not a refresh, so it is
-    /// the one deliberate exception.
+    /// with it. Every exempt file is an explicit command, not a refresh, and that is
+    /// the property this guard exists to keep — see
+    /// <see cref="PermittedSheetCreators"/> for the entries and their reasons.
     /// </remarks>
     [Fact]
     public void Only_the_initialiser_or_recovery_creates_a_worksheet()
@@ -133,9 +159,7 @@ public sealed class NoSheetActivationTests
             foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             {
                 var relative = Path.GetRelativePath(repositoryRoot, file).Replace('\\', '/');
-                if (relative is
-                    "src/GanttCreator.Office/ExcelWorkbookInitialiser.cs"
-                    or "src/GanttCreator.Office/ExcelWorkbookRecovery.cs")
+                if (PermittedSheetCreators.Contains(relative, StringComparer.Ordinal))
                 {
                     continue;
                 }
@@ -149,7 +173,7 @@ public sealed class NoSheetActivationTests
 
         Assert.True(
             offenders.Count == 0,
-            "Only ExcelWorkbookInitialiser and ExcelWorkbookRecovery may create or delete a worksheet, but these call "
+            "Only an explicit sheet command may create or delete a worksheet, but these call "
             + "Worksheets.Add or Worksheets.Delete: " + string.Join(", ", offenders));
     }
 

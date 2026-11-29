@@ -160,6 +160,12 @@ public sealed class ProtectionGuardFirstTests
         // point - and ResolveShapes repeats it against the resolved target.
         new("src/GanttCreator.Office/ExcelShapeGrouper.cs", "GroupStaged"),
         new("src/GanttCreator.Office/ExcelShapeGrouper.cs", "UngroupStaged"),
+        // R11.3e: the duplicate adapter copies a chart sheet, renames the copied table and writes
+        // the new sheet-scoped ChartId. Creating a sheet is a workbook-structure mutation under
+        // ADR-0008 D4, so Duplicate queries the shared guard before its first host access. The
+        // probe measured that a protected sheet copies, so the refusal here is the user's lock
+        // being respected rather than a host limitation.
+        new("src/GanttCreator.Office/ExcelChartSheetDuplicator.cs", "Duplicate"),
     ];
 
     /// <summary>
@@ -522,6 +528,10 @@ public sealed class ProtectionGuardFirstTests
         // for a named chart; its implementation is the read-only Excel reader, so this file holds
         // no statement and nothing to guard.
         "src/GanttCreator.Office/IChartAwareGanttTableReader.cs",
+        // R11.3e: the chart-sheet duplicate port and its two outcome types. A declaration plus pure
+        // records - no interop proxy, no statement, nothing to guard. Its implementation is
+        // registered above as a mutating adapter.
+        "src/GanttCreator.Office/IChartSheetDuplicator.cs",
     ];
 
     /// <summary>
