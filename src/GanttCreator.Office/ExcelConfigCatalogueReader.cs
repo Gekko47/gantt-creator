@@ -7,11 +7,11 @@ namespace GanttCreator.Office;
 
 /// <summary>
 /// Live <see cref="IConfigCatalogueReader"/> over the Excel application
-/// object. Bulk-reads the five catalogue tables on the
-/// <c>_GanttCreatorConfig</c> worksheet via one <c>DataBodyRange.Value2</c>
-/// call per table and validates them against the code-owned Core catalogue
-/// (ADR-0007 D2/D6/D7). Never writes cells, creates sheets, or changes
-/// application state.
+/// object. Bulk-reads the five required catalogue tables on the
+/// <c>_GanttCreatorConfig</c> worksheet, plus the optional per-chart override table
+/// when it exists, via one <c>DataBodyRange.Value2</c> call per table, and validates
+/// them against the code-owned Core catalogue (ADR-0007 D2/D6/D7). Never writes
+/// cells, creates sheets, or changes application state.
 /// </summary>
 /// <param name="application">
 /// The Excel application object (for example <c>ExcelDnaUtil.Application</c>), or
@@ -102,6 +102,20 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
             return ConfigReadOutcome.Refused(settingsFound);
         }
 
+        // The per-chart override table is optional (ADR-0078 D7): an absent table is the
+        // version-31 shape and means "no overrides", not damage. Any other read fault
+        // (header drift, a host refusal) still refuses, because a table that exists must
+        // be the contract table.
+        if (ReadTable(
+                config,
+                GanttCatalogues.ChartSettingsTableName,
+                GanttCatalogues.ChartSettingsHeaders,
+                out List<object?[]> chartSettingRows) is { } chartSettingsFound
+            && chartSettingsFound != ConfigReadRefusalReason.TableMissing)
+        {
+            return ConfigReadOutcome.Refused(chartSettingsFound);
+        }
+
         if (ReadTable(config, GanttCatalogues.ConfigTableName, GanttCatalogues.ConfigHeaders, out List<object?[]> configRows) is { } configFound)
         {
             return ConfigReadOutcome.Refused(configFound);
@@ -129,6 +143,11 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
             return RefuseWithEvidence(settingsRefusal, GanttCatalogues.SettingsTableName, settingRows.Count, GanttCatalogues.Settings.Count);
         }
 
+        if (ValidateChartSettings(chartSettingRows, out Dictionary<GanttChartId, IReadOnlyDictionary<string, string>>? chartSettings) is { } chartSettingsRefusal)
+        {
+            return ConfigReadOutcome.Refused(chartSettingsRefusal);
+        }
+
         if (ValidateConfig(configRows, out string? workbookId) is { } configRefusal)
         {
             return RefuseWithEvidence(configRefusal, GanttCatalogues.ConfigTableName, configRows.Count, _configRowCount);
@@ -147,7 +166,10 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
             }
         }
 
-        return ConfigReadOutcome.Ok(workbookId!, settings!, styles!, metrics);
+        return ConfigReadOutcome.Ok(workbookId!, settings!, styles!, metrics) with
+        {
+            ChartSettings = chartSettings!,
+        };
     }
 
     /// <inheritdoc />
@@ -779,64 +801,9 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
             }
 
             string value = ToText(row[1]);
-            if (IsBooleanSetting(expected.Key) && value != "TRUE" && value != "FALSE")
+            if (ValidateSettingValue(expected, value) is { } valueRefusal)
             {
-                return ConfigReadRefusalReason.ValueOutOfRange;
-            }
-
-            // A chart-chrome colour must be an uppercase #RRGGBB. A malformed
-            // one is refused rather than substituted, so the chart never
-            // silently renders a colour the workbook did not ask for: the
-            // entity guide's rule is that a colour is never replaced behind
-            // the user's back.
-            if (GanttChartChrome.IsColourSettingKey(expected.Key)
-                && !GanttColourToken.IsValidHex(value))
-            {
-                return ConfigReadRefusalReason.BadColourFormat;
-            }
-
-            if (expected.Key == "ChartTitle" && string.IsNullOrWhiteSpace(value))
-            {
-                return ConfigReadRefusalReason.ValueOutOfRange;
-            }
-
-            if (expected.Key == "TimeScale" && !GanttChartSettings.TryParseTimeScale(value, out _))
-            {
-                return ConfigReadRefusalReason.ValueOutOfRange;
-            }
-
-            if (expected.Key == "PeriodLabelFormat" && !GanttChartSettings.TryParsePeriodLabelFormat(value, out _))
-            {
-                return ConfigReadRefusalReason.ValueOutOfRange;
-            }
-
-            if ((expected.Key == "PlotStartMode" || expected.Key == "PlotFinishMode")
-                && !PlotRangeModes.TryParse(value, out _))
-            {
-                return ConfigReadRefusalReason.ValueOutOfRange;
-            }
-
-            if (expected.Key == "Margin" && !GanttPlotMargins.TryParse(value, out _))
-            {
-                return ConfigReadRefusalReason.ValueOutOfRange;
-            }
-
-            if (expected.Key == "MarginCm"
-                && (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double marginCm)
-                    || !double.IsFinite(marginCm)
-                    || marginCm < GanttPlotMargins.MinimumCustomCm
-                    || marginCm > GanttPlotMargins.MaximumCustomCm))
-            {
-                return ConfigReadRefusalReason.ValueOutOfRange;
-            }
-
-            // R8.8: the PNG-export target is a closed two-value set. A bad value is refused,
-            // never defaulted behind the user's back, so the export never silently changes
-            // where the image goes.
-            if (expected.Key == GanttPngExport.TargetSettingKey
-                && !GanttPngExport.TryParse(value, out _))
-            {
-                return ConfigReadRefusalReason.ValueOutOfRange;
+                return valueRefusal;
             }
 
             map[expected.Key] = value;
@@ -850,6 +817,153 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
         }
 
         settings = map;
+        return null;
+    }
+
+    /// <summary>
+    /// Validates one setting value against the rule its key carries.
+    /// </summary>
+    /// <param name="expected">The approved setting definition.</param>
+    /// <param name="value">The stored value text.</param>
+    /// <returns>The first mismatch, or <see langword="null"/> when valid.</returns>
+    /// <remarks>
+    /// Shared by <c>tblGanttSettings</c> and <c>tblGanttChartSettings</c>, so a chart
+    /// override is accepted under exactly the contract the global value is accepted under.
+    /// </remarks>
+    private static ConfigReadRefusalReason? ValidateSettingValue(
+        GanttSettingDefinition expected,
+        string value)
+    {
+        if (IsBooleanSetting(expected.Key) && value != "TRUE" && value != "FALSE")
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        // A chart-chrome colour must be an uppercase #RRGGBB. A malformed one is refused
+        // rather than substituted, so the chart never silently renders a colour the
+        // workbook did not ask for: the entity guide's rule is that a colour is never
+        // replaced behind the user's back.
+        if (GanttChartChrome.IsColourSettingKey(expected.Key)
+            && !GanttColourToken.IsValidHex(value))
+        {
+            return ConfigReadRefusalReason.BadColourFormat;
+        }
+
+        if (expected.Key == "ChartTitle" && string.IsNullOrWhiteSpace(value))
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        if (expected.Key == "TimeScale" && !GanttChartSettings.TryParseTimeScale(value, out _))
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        if (expected.Key == "PeriodLabelFormat" && !GanttChartSettings.TryParsePeriodLabelFormat(value, out _))
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        if ((expected.Key == "PlotStartMode" || expected.Key == "PlotFinishMode")
+            && !PlotRangeModes.TryParse(value, out _))
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        if (expected.Key == "Margin" && !GanttPlotMargins.TryParse(value, out _))
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        if (expected.Key == "MarginCm"
+            && (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double marginCm)
+                || !double.IsFinite(marginCm)
+                || marginCm < GanttPlotMargins.MinimumCustomCm
+                || marginCm > GanttPlotMargins.MaximumCustomCm))
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        // R8.8: the PNG-export target is a closed two-value set. A bad value is refused,
+        // never defaulted behind the user's back, so the export never silently changes
+        // where the image goes.
+        return expected.Key == GanttPngExport.TargetSettingKey
+            && !GanttPngExport.TryParse(value, out _)
+            ? ConfigReadRefusalReason.ValueOutOfRange
+            : null;
+    }
+
+    /// <summary>
+    /// Validates the <c>tblGanttChartSettings</c> rows: each row names a non-default chart,
+    /// an approved setting key, and a value that passes that key's own rule.
+    /// </summary>
+    /// <param name="rows">The body rows; empty when the optional table is absent.</param>
+    /// <param name="chartSettings">The overrides keyed by chart on success.</param>
+    /// <returns>The first mismatch, or <see langword="null"/> when valid.</returns>
+    /// <remarks>
+    /// The table is per-workbook data, not catalogue data, so it has no fixed row count and
+    /// no hash coverage. A duplicate <c>(ChartId, SettingKey)</c> pair is refused rather
+    /// than resolved by "last row wins": two stored answers for one key is damage, and
+    /// guessing which one the user meant would hide it.
+    /// </remarks>
+    private static ConfigReadRefusalReason? ValidateChartSettings(
+        List<object?[]> rows,
+        out Dictionary<GanttChartId, IReadOnlyDictionary<string, string>>? chartSettings)
+    {
+        chartSettings = null;
+        Dictionary<string, GanttSettingDefinition> approved = new(StringComparer.Ordinal);
+        foreach (GanttSettingDefinition setting in GanttCatalogues.Settings)
+        {
+            approved[setting.Key] = setting;
+        }
+
+        Dictionary<GanttChartId, Dictionary<string, string>> map = [];
+        foreach (object?[] row in rows)
+        {
+            if (row.Length < GanttCatalogues.ChartSettingsHeaders.Length)
+            {
+                return ConfigReadRefusalReason.RowCountMismatch;
+            }
+
+            string chartText = ToText(row[0]);
+            if (!GanttChartId.TryParse(chartText, out GanttChartId? chartId)
+                || chartId is null
+                || chartId.IsDefault)
+            {
+                return ConfigReadRefusalReason.CatalogueMismatch;
+            }
+
+            string key = ToText(row[1]);
+            if (!approved.TryGetValue(key, out GanttSettingDefinition? definition))
+            {
+                return ConfigReadRefusalReason.CatalogueMismatch;
+            }
+
+            string value = ToText(row[2]);
+            if (ValidateSettingValue(definition, value) is { } valueRefusal)
+            {
+                return valueRefusal;
+            }
+
+            if (!map.TryGetValue(chartId, out Dictionary<string, string>? chartMap))
+            {
+                chartMap = new Dictionary<string, string>(StringComparer.Ordinal);
+                map[chartId] = chartMap;
+            }
+
+            if (!chartMap.TryAdd(key, value))
+            {
+                return ConfigReadRefusalReason.CatalogueMismatch;
+            }
+        }
+
+        Dictionary<GanttChartId, IReadOnlyDictionary<string, string>> result = [];
+        foreach (KeyValuePair<GanttChartId, Dictionary<string, string>> pair in map)
+        {
+            result[pair.Key] = pair.Value;
+        }
+
+        chartSettings = result;
         return null;
     }
 

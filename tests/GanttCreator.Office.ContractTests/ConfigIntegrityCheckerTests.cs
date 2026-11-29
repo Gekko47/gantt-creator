@@ -143,4 +143,42 @@ public sealed class ConfigIntegrityCheckerTests
         Assert.Equal(ConfigIntegrityFindingKind.SchemaVersionOlderAdditive, finding.Kind);
         Assert.Equal(ConfigRepairClassification.AutoRepair, ConfigIntegrityPlan.Classify(finding));
     }
+
+    [Fact]
+    public void Check_names_a_table_only_schema_change_without_counting_zero_rows()
+    {
+        var application = new Mock<Excel.Application>();
+        var workbook = new Mock<Excel.Workbook>();
+        var sheets = new Mock<Excel.Sheets>();
+        var config = new Mock<Excel.Worksheet>();
+        var configObjects = new Mock<Excel.ListObjects>();
+        var reader = new Mock<IConfigCatalogueReader>();
+        var tableReader = new Mock<IGanttTableReader>();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = workbook.SetupGet(w => w.Sheets).Returns(sheets.Object);
+        _ = sheets.SetupGet(s => s.Count).Returns(1);
+        _ = sheets.SetupGet(s => s[1]).Returns(config.Object);
+        _ = config.SetupGet(s => s.Name).Returns(GanttWorkbookContract.ConfigSheetName);
+        _ = config.SetupGet(s => s.Visible).Returns(Excel.XlSheetVisibility.xlSheetVeryHidden);
+        _ = config.SetupGet(s => s.ListObjects).Returns(configObjects.Object);
+        _ = configObjects.SetupGet(o => o.Count).Returns(0);
+        _ = reader.Setup(r => r.Read()).Returns(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueHashMismatch));
+        // Every approved key is present: the one-step bump adds a table, not a row.
+        _ = reader.Setup(r => r.ObserveSchema()).Returns(
+            new ConfigSchemaObservation(
+                GanttSchemaVersion.CurrentSchemaVersion - 1,
+                [.. GanttCatalogues.Settings.Select(setting => setting.Key)]));
+        _ = tableReader.Setup(r => r.Read()).Returns(
+            GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
+
+        ConfigIntegrityCheckOutcome outcome = new ExcelConfigIntegrityChecker(
+            application.Object,
+            reader.Object,
+            tableReader.Object).Check();
+
+        ConfigIntegrityFinding finding = Assert.Single(outcome.Findings);
+        Assert.Equal(ConfigIntegrityFindingKind.SchemaVersionOlderAdditive, finding.Kind);
+        Assert.Contains("table-only", finding.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("0 settings row", finding.Detail, StringComparison.OrdinalIgnoreCase);
+    }
 }

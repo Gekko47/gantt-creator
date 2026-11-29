@@ -290,6 +290,18 @@ public static class GanttSchemaVersion
     /// is Initialise, which is the only creation path and has no active users to migrate.
     /// </para>
     /// <para>
+    /// <b>Version 32 is R11.3c's per-chart settings override table.</b>
+    /// <c>_GanttCreatorConfig</c> gains <c>tblGanttChartSettings</c>
+    /// (<c>ChartId</c>, <c>SettingKey</c>, <c>SettingValue</c>), which carries only the keys a
+    /// chart overrides; the effective setting is the chart row, otherwise the global
+    /// <c>tblGanttSettings</c> value. The table is deliberately <b>not</b> hashed, because its
+    /// rows are per-workbook data rather than code-owned catalogue definitions, so the
+    /// version bump is the only hash change. An absent table means no overrides: a
+    /// version-31 workbook's additive upgrade stamps the version and appends no settings
+    /// rows, and it does not create this table (creating it is the Duplicate/Initialise
+    /// path's job). A version-31 workbook therefore upgrades without a structural repair.
+    /// </para>
+    /// <para>
     /// <b>Version 22 is ADR-0055's add-in-owned worksheet protection.</b>
     /// <c>tblGanttSettings</c> gains <c>ProtectGanttSheet</c>, which records
     /// that the add-in owns the protection of the visible Gantt worksheet and
@@ -302,5 +314,5 @@ public static class GanttSchemaVersion
     /// is Initialise (ADR-0029 D6, no migration).
     /// </para>
     /// </remarks>
-    public const int CurrentSchemaVersion = 31;
+    public const int CurrentSchemaVersion = 32;
 }

@@ -90,6 +90,33 @@ public sealed record ConfigReadOutcome(
     private static readonly GanttStyleRegistry _emptyStyles = GanttStyleRegistry.Empty;
     private static readonly IReadOnlyDictionary<string, double> _emptyMetrics =
         new Dictionary<string, double>();
+    private static readonly IReadOnlyDictionary<GanttChartId, IReadOnlyDictionary<string, string>>
+        _emptyChartSettings =
+            new Dictionary<GanttChartId, IReadOnlyDictionary<string, string>>();
+
+    /// <summary>
+    /// The per-chart setting overrides read from <c>tblGanttChartSettings</c>, keyed by chart.
+    /// </summary>
+    /// <remarks>
+    /// Empty when the workbook has no override table (the version-31 shape) or when the read
+    /// refused. The table is optional by contract: an absent table means "no overrides", so
+    /// it never makes a previously valid workbook unreadable.
+    /// </remarks>
+    public IReadOnlyDictionary<GanttChartId, IReadOnlyDictionary<string, string>> ChartSettings
+    {
+        get;
+        init;
+    } = _emptyChartSettings;
+
+    /// <summary>
+    /// The effective settings for one chart: its overrides over the workbook globals.
+    /// </summary>
+    /// <param name="chartId">
+    /// The chart whose settings are wanted, or <see langword="null"/> for the globals.
+    /// </param>
+    /// <returns>The merged settings map; the global instance when nothing overrides it.</returns>
+    public IReadOnlyDictionary<string, string> SettingsFor(GanttChartId? chartId) =>
+        GanttChartSettingsOverlay.Resolve(Settings, ChartSettings, chartId);
 
     /// <summary>
     /// Creates a success outcome.
@@ -116,11 +143,11 @@ public sealed record ConfigReadOutcome(
 }
 
 /// <summary>
-/// Narrow port over the catalogue-read operation: bulk-reads the five
-/// catalogue tables on the <c>_GanttCreatorConfig</c> worksheet via
-/// <c>Value2</c> and validates them against the code-owned Core catalogue
-/// (ADR-0007 D6). Read-only: never writes cells or changes application
-/// state.
+/// Narrow port over the catalogue-read operation: bulk-reads the five required
+/// catalogue tables (and the optional per-chart override table) on the
+/// <c>_GanttCreatorConfig</c> worksheet via <c>Value2</c> and validates them
+/// against the code-owned Core catalogue (ADR-0007 D6, ADR-0078 D7). Read-only:
+/// never writes cells or changes application state.
 /// </summary>
 /// <remarks>
 /// The surface is deliberately primitive — no interop type crosses the port —

@@ -1011,7 +1011,7 @@ public class GanttConfigCatalogueTests
     /// </para>
     /// </remarks>
     private const string PinnedFirstReleaseHash =
-        "25327fa627bbf99cf1dd57d4e80fc5cb6005a9b4431627b3095be3e8bb36e962";
+        "176a9d191955467616777b510fc0a552da9b5b44e99458d737ff089798da3c8f";
 
     /// <remarks>
     /// Asserted with the full hash in the failure message rather than through

@@ -33,16 +33,34 @@ public static class GanttCatalogues
     /// <summary>The Excel Table name for the first-release settings.</summary>
     public const string SettingsTableName = "tblGanttSettings";
 
+    /// <summary>
+    /// The Excel Table name for the per-chart settings overrides (ADR-0078 D7).
+    /// </summary>
+    /// <remarks>
+    /// Deliberately <b>not</b> part of <see cref="ComputeCatalogueHash"/>: its rows are
+    /// workbook data the user authors per chart, not code-owned catalogue definitions.
+    /// An absent table means the workbook has no overrides, which is the version-31
+    /// shape and stays valid.
+    /// </remarks>
+    public const string ChartSettingsTableName = "tblGanttChartSettings";
+
     /// <summary>The Excel Table name for the add-in metadata (schema version, hash, workbook ID).</summary>
     public const string ConfigTableName = "tblGanttConfig";
 
     /// <summary>
-    /// The five contract tables materialised on the configuration worksheet.
+    /// The six contract tables materialised on the configuration worksheet.
     /// The recovery locator counts how many of these a candidate sheet carries,
     /// so a table name is never compared against a literal elsewhere.
     /// </summary>
     public static IReadOnlyList<string> ContractTableNames { get; } =
-        [TypesTableName, StylesTableName, MetricsTableName, SettingsTableName, ConfigTableName];
+    [
+        TypesTableName,
+        StylesTableName,
+        MetricsTableName,
+        SettingsTableName,
+        ChartSettingsTableName,
+        ConfigTableName,
+    ];
 
     /// <summary>The anchor cell of <see cref="TypesTableName"/> (ADR-0007 D7).</summary>
     public const string TypesAnchor = "A1";
@@ -77,6 +95,15 @@ public static class GanttCatalogues
     /// there first.
     /// </summary>
     public const string ConfigAnchor = "A104";
+
+    /// <summary>The anchor cell of <see cref="ChartSettingsTableName"/>.</summary>
+    /// <remarks>
+    /// A112: <see cref="ConfigAnchor"/>'s header is row 104 and its four body rows reach
+    /// row 108, so A109–A111 stay blank for Excel's table auto-expand and the per-chart
+    /// table opens at A112. The blank-row invariant test ties every anchor to the
+    /// catalogue sizes.
+    /// </remarks>
+    public const string ChartSettingsAnchor = "A112";
 
     /// <summary>The <see cref="ConfigTableName"/> row key for the schema version.</summary>
     public const string ConfigSchemaVersionKey = "SchemaVersion";
@@ -136,6 +163,14 @@ public static class GanttCatalogues
     /// <summary>The <see cref="SettingsTableName"/> header row, in contract order.</summary>
     public static readonly string[] SettingsHeaders =
     [
+        "SettingKey",
+        "SettingValue",
+    ];
+
+    /// <summary>The <see cref="ChartSettingsTableName"/> header row, in contract order.</summary>
+    public static readonly string[] ChartSettingsHeaders =
+    [
+        "ChartId",
         "SettingKey",
         "SettingValue",
     ];

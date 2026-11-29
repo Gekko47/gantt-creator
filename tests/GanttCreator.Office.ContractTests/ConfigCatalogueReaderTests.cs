@@ -159,6 +159,26 @@ public class ConfigCatalogueReaderTests
     /// leave the workbook readable.
     /// </summary>
     [Fact]
+    public void A_table_only_schema_bump_upgrades_without_creating_the_override_table()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        fake.Tables[4].Body[0][1] = (GanttSchemaVersion.CurrentSchemaVersion - 1)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        ConfigSchemaObservation? observation = ConfigGraph.BuildReader(fake).ObserveSchema();
+        Assert.NotNull(observation);
+        Assert.Equal(GanttCatalogues.Settings.Count, observation!.SettingsKeys.Count);
+
+        Assert.True(ConfigGraph.BuildWriter(fake).UpgradeAdditiveSchema().Succeeded);
+
+        Assert.DoesNotContain(
+            fake.Tables,
+            table => table.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        Assert.True(ConfigGraph.BuildReader(fake).Read().Succeeded);
+    }
+
+    [Fact]
     public void One_additive_repair_leaves_a_settings_only_bump_readable()
     {
         ConfigSheetFake fake = WrittenSheet();
@@ -563,6 +583,162 @@ public class ConfigCatalogueReaderTests
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
         Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+    }
+
+    [Fact]
+    public void Read_reports_no_chart_overrides_when_the_optional_table_is_absent()
+    {
+        // The version-31 shape: no tblGanttChartSettings, and every chart resolves to the
+        // global rows unchanged.
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        GanttChartId chart = GanttChartId.New();
+
+        ConfigReadOutcome outcome = ConfigGraph.BuildReader(fake).Read();
+
+        Assert.True(outcome.Succeeded);
+        Assert.Empty(outcome.ChartSettings);
+        Assert.Same(outcome.Settings, outcome.SettingsFor(chart));
+    }
+
+    [Fact]
+    public void Read_resolves_a_chart_override_over_the_global_value()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        GanttChartId chart = GanttChartId.New();
+        GanttChartId other = GanttChartId.New();
+
+        ConfigWriteOutcome write = ConfigGraph.BuildWriter(fake).WriteChartSettings(
+            chart,
+            new Dictionary<string, string?> { ["ChartTitle"] = "Chart B" });
+        Assert.Equal(ConfigWriteOutcome.Ok(), write);
+
+        ConfigReadOutcome read = ConfigGraph.BuildReader(fake).Read();
+
+        Assert.True(read.Succeeded);
+        Assert.Equal("Chart B", read.SettingsFor(chart)["ChartTitle"]);
+        Assert.Same(read.Settings, read.SettingsFor(other));
+    }
+
+    [Fact]
+    public void WriteChartSettings_preserves_another_charts_rows_and_clears_a_key()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        GanttChartId first = GanttChartId.New();
+        GanttChartId second = GanttChartId.New();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            first,
+            new Dictionary<string, string?> { ["ChartTitle"] = "First" }).Succeeded);
+        Assert.True(writer.WriteChartSettings(
+            second,
+            new Dictionary<string, string?> { ["ChartTitle"] = "Second" }).Succeeded);
+
+        ConfigReadOutcome read = ConfigGraph.BuildReader(fake).Read();
+        Assert.Equal("First", read.SettingsFor(first)["ChartTitle"]);
+        Assert.Equal("Second", read.SettingsFor(second)["ChartTitle"]);
+
+        // Clearing the override returns the chart to the global value.
+        Assert.True(writer.WriteChartSettings(
+            first,
+            new Dictionary<string, string?> { ["ChartTitle"] = null }).Succeeded);
+        ConfigReadOutcome afterClear = ConfigGraph.BuildReader(fake).Read();
+        Assert.Same(afterClear.Settings, afterClear.SettingsFor(first));
+        Assert.Equal("Second", afterClear.SettingsFor(second)["ChartTitle"]);
+    }
+
+    [Fact]
+    public void WriteChartSettings_refuses_the_default_chart()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+
+        ConfigWriteOutcome outcome = ConfigGraph.BuildWriter(fake).WriteChartSettings(
+            GanttChartId.Default,
+            new Dictionary<string, string?> { ["ChartTitle"] = "Not allowed" });
+
+        Assert.Equal(
+            ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.DefaultChartUsesGlobals),
+            outcome);
+        Assert.True(ConfigGraph.BuildReader(fake).Read().Succeeded);
+    }
+
+    [Fact]
+    public void Read_refuses_a_chart_override_row_for_the_default_chart()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            GanttChartId.New(),
+            new Dictionary<string, string?> { ["ChartTitle"] = "Chart B" }).Succeeded);
+        ConfigSheetFake.TableFake table = Assert.Single(
+            fake.Tables,
+            candidate => candidate.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        table.Body[0][0] = GanttChartId.DefaultValue;
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigGraph.BuildReader(fake).Read());
+    }
+
+    [Fact]
+    public void Read_refuses_a_duplicate_chart_override_key()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            GanttChartId.New(),
+            new Dictionary<string, string?> { ["ChartTitle"] = "Chart B" }).Succeeded);
+        ConfigSheetFake.TableFake table = Assert.Single(
+            fake.Tables,
+            candidate => candidate.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        table.Body.Add([.. table.Body[0]]);
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigGraph.BuildReader(fake).Read());
+    }
+
+    [Fact]
+    public void Read_refuses_an_unknown_chart_override_key()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            GanttChartId.New(),
+            new Dictionary<string, string?> { ["ChartTitle"] = "Chart B" }).Succeeded);
+        ConfigSheetFake.TableFake table = Assert.Single(
+            fake.Tables,
+            candidate => candidate.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        table.Body[0][1] = "NotASetting";
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigGraph.BuildReader(fake).Read());
+    }
+
+    [Fact]
+    public void Read_refuses_a_chart_override_value_that_leaves_its_range()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            GanttChartId.New(),
+            new Dictionary<string, string?> { ["TimeScale"] = "Week" }).Succeeded);
+        ConfigSheetFake.TableFake table = Assert.Single(
+            fake.Tables,
+            candidate => candidate.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        table.Body[0][2] = "Day";
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigGraph.BuildReader(fake).Read());
     }
 
     [Theory]

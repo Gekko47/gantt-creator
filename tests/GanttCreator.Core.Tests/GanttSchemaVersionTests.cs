@@ -112,7 +112,8 @@ public class GanttSchemaVersionTests
         // foreground + background), appended after the last column so no existing index
         // moves. The catalogue hash moves with it; a version-30 workbook reports
         // CatalogueHashMismatch and Repair rewrites the catalogues (ADR-0029 D6).
-        Assert.Equal(31, GanttSchemaVersion.CurrentSchemaVersion);
+        // Schema v32 adds the optional per-chart override table (R11.3c, ADR-0078 D7).
+        Assert.Equal(32, GanttSchemaVersion.CurrentSchemaVersion);
     }
 
     [Fact]

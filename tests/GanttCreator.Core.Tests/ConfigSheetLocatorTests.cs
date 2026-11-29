@@ -110,7 +110,7 @@ public class ConfigSheetLocatorTests
     }
 
     [Fact]
-    public void The_contract_table_set_is_the_five_materialised_tables()
+    public void The_contract_table_set_is_the_six_materialised_tables()
     {
         Assert.Equal(
             [
@@ -118,6 +118,7 @@ public class ConfigSheetLocatorTests
                 GanttCatalogues.StylesTableName,
                 GanttCatalogues.MetricsTableName,
                 GanttCatalogues.SettingsTableName,
+                GanttCatalogues.ChartSettingsTableName,
                 GanttCatalogues.ConfigTableName,
             ],
             GanttCatalogues.ContractTableNames);

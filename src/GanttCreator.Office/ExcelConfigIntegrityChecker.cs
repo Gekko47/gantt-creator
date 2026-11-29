@@ -245,7 +245,9 @@ public class ExcelConfigIntegrityChecker(
                         upgrade.Succeeded
                             ? new ConfigIntegrityFinding(
                                 ConfigIntegrityFindingKind.SchemaVersionOlderAdditive,
-                                $"Schema version {observation.StoredVersion} can be upgraded in place by adding {upgrade.Plan!.MissingKeys.Count} settings row(s).")
+                                upgrade.Plan!.MissingKeys.Count == 0
+                                    ? $"Schema version {observation.StoredVersion} can be upgraded in place: no settings rows are missing, so the change is a table-only schema change."
+                                    : $"Schema version {observation.StoredVersion} can be upgraded in place by adding {upgrade.Plan.MissingKeys.Count} settings row(s).")
                             : new ConfigIntegrityFinding(
                                 ConfigIntegrityFindingKind.SchemaVersionOlder,
                                 $"Schema version {observation.StoredVersion} needs the confirmation-required repair: {upgrade.Refusal}."));

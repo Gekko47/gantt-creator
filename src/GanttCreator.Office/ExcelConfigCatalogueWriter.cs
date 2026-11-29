@@ -501,6 +501,139 @@ public class ExcelConfigCatalogueWriter(
         return ConfigWriteOutcome.Ok();
     }
 
+    /// <inheritdoc />
+    public ConfigWriteOutcome WriteChartSettings(
+        GanttChartId chartId,
+        IReadOnlyDictionary<string, string?> settings)
+    {
+        ArgumentNullException.ThrowIfNull(chartId);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        if (chartId.IsDefault)
+        {
+            // The first chart's settings ARE the global rows; a scoped write would create a
+            // second answer for the same key and the read would have to prefer one silently.
+            return ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.DefaultChartUsesGlobals);
+        }
+
+        Application? application = _application;
+        if (application is null)
+        {
+            return ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.NoActiveWorkbook);
+        }
+
+        Workbook? workbook = application.ActiveWorkbook;
+        if (workbook is null)
+        {
+            return ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.NoActiveWorkbook);
+        }
+
+        Sheets sheets = workbook.Sheets;
+        Worksheet? config = FindConfigSheet(sheets);
+        if (config is null)
+        {
+            return ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.ConfigSheetMissing);
+        }
+
+        ProtectionGuardOutcome protection = _protectionGuard.QueryTarget(config);
+        if (protection != ProtectionGuardOutcome.NotProtected)
+        {
+            return ConfigWriteOutcome.Refused(
+                protection == ProtectionGuardOutcome.NoActiveWorkbook
+                    ? ConfigWriteRefusalReason.NoActiveWorkbook
+                    : ConfigWriteRefusalReason.TargetProtected);
+        }
+
+        // Read-only phase: every existing row, so another chart's overrides survive. A row
+        // this table cannot represent is damage, and refusing beats silently dropping it.
+        ListObject? priorTable = FindTable(config, GanttCatalogues.ChartSettingsTableName);
+        List<(string ChartId, string Key, string Value)> rows = [];
+        if (priorTable is not null)
+        {
+            foreach (object?[] row in ReadBodyRows(priorTable))
+            {
+                if (row.Length < GanttCatalogues.ChartSettingsHeaders.Length
+                    || !GanttChartId.TryParse(ToText(row[0]), out GanttChartId? existingChart)
+                    || existingChart is null
+                    || existingChart.IsDefault)
+                {
+                    return ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.CataloguePreservationInvalid);
+                }
+
+                rows.Add((existingChart.Value, ToText(row[1]), ToText(row[2])));
+            }
+        }
+
+        string chartValue = chartId.Value;
+        _ = rows.RemoveAll(row => string.Equals(row.ChartId, chartValue, StringComparison.Ordinal));
+        foreach (KeyValuePair<string, string?> entry in settings)
+        {
+            if (entry.Value is not null)
+            {
+                rows.Add((chartValue, entry.Key, entry.Value));
+            }
+        }
+
+        // Deterministic order: chart, then key. The reader does not depend on it, but a
+        // rewrite that reorders rows would make every diff of a reopened workbook noisy.
+        rows.Sort(static (left, right) =>
+        {
+            int byChart = string.CompareOrdinal(left.ChartId, right.ChartId);
+            return byChart != 0 ? byChart : string.CompareOrdinal(left.Key, right.Key);
+        });
+
+        List<object?[]> chartRows = [.. rows.Select(row => new object?[] { row.ChartId, row.Key, row.Value })];
+        TableSnapshot snapshot = priorTable is null
+            ? new TableSnapshot(
+                GanttCatalogues.ChartSettingsAnchor,
+                GanttCatalogues.ChartSettingsTableName,
+                false,
+                [],
+                [])
+            : new TableSnapshot(
+                GanttCatalogues.ChartSettingsAnchor,
+                GanttCatalogues.ChartSettingsTableName,
+                true,
+                [.. ReadHeaders(priorTable)],
+                ReadBodyRows(priorTable));
+        List<TableSnapshot> snapshots = [snapshot];
+        Dictionary<string, Excel.Range> written = new(StringComparer.Ordinal);
+
+        bool original = _application!.DisplayAlerts;
+        try
+        {
+            _application.DisplayAlerts = false;
+            if (!TryRewriteTableInPlace(
+                    priorTable,
+                    GanttCatalogues.ChartSettingsAnchor,
+                    GanttCatalogues.ChartSettingsHeaders,
+                    chartRows,
+                    formatValueColumnAsText: true))
+            {
+                _ = WriteOrReplaceTable(
+                    config,
+                    GanttCatalogues.ChartSettingsAnchor,
+                    GanttCatalogues.ChartSettingsTableName,
+                    GanttCatalogues.ChartSettingsHeaders,
+                    chartRows,
+                    written);
+            }
+        }
+#pragma warning disable CA1031
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            RollBack(config, snapshots, written);
+            return ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.HostRejected);
+        }
+        finally
+        {
+            _application.DisplayAlerts = original;
+        }
+
+        return ConfigWriteOutcome.Ok();
+    }
+
     /// <summary>
     /// Rewrites a contract table's body in place when the live table already
     /// matches the contract shape: the approved headers in order, exactly one
@@ -1444,23 +1577,28 @@ public class ExcelConfigCatalogueWriter(
         // the parser can parse deterministically.
         // This is a best-effort operation; if the range is not available (e.g.
         // in tests with fakes), we skip formatting rather than failing.
-        if (tableName == GanttCatalogues.SettingsTableName)
+        // The settings table's Value column (2) and the chart-override table's SettingValue
+        // column (3) hold free text, including plot dates such as "10/01/2025". Written into
+        // a General-format cell via Value2, Excel re-reads that text under the host locale
+        // and stores the serial it parsed (45931 = 1 Oct 2025 for a US host); the next read
+        // then returns the coerced value and the UK date is lost before the parser sees it.
+        // The old guard required three columns on the settings table, so the formatting
+        // never ran and every chart-appearance editor surfaced the coercion as an error.
+        int textColumn = tableName switch
+        {
+            GanttCatalogues.SettingsTableName => 2,
+            GanttCatalogues.ChartSettingsTableName => 3,
+            _ => 0,
+        };
+        if (textColumn > 0)
         {
 #pragma warning disable CA1031 // Best-effort formatting: any COM exception is swallowed
             try
             {
                 ListColumns? listColumns = table.ListColumns;
-
-                // The settings table has TWO columns (SettingKey, SettingValue),
-                // so the Value column is the second one. The guard used to
-                // require three columns, so the formatting never ran and Excel
-                // coerced every free-text value by locale - the plot dates
-                // became serials, and the chart-appearance editors, which are
-                // the only path that rewrites the settings table, were the
-                // ones that surfaced it as errors in the sheet.
-                if (listColumns is not null && listColumns.Count >= 2)
+                if (listColumns is not null && listColumns.Count >= textColumn)
                 {
-                    ListColumn? valueColumn = GetColumnAt(listColumns, 2);
+                    ListColumn? valueColumn = GetColumnAt(listColumns, textColumn);
                     if (valueColumn is not null)
                     {
                         ApplyTextFormat(valueColumn);

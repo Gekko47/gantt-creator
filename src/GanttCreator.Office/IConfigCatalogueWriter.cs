@@ -25,6 +25,12 @@ public enum ConfigWriteRefusalReason
     /// nothing was written.
     /// </summary>
     TargetProtected = 2,
+
+    /// <summary>
+    /// A per-chart settings write named the default chart, whose settings are the global
+    /// <c>tblGanttSettings</c> rows. The caller must use <see cref="IConfigCatalogueWriter.WriteSettings"/>.
+    /// </summary>
+    DefaultChartUsesGlobals = 6,
     /// <summary>Existing configuration content could not be preserved safely.</summary>
     CataloguePreservationInvalid = 3,
 
@@ -125,6 +131,26 @@ public interface IConfigCatalogueWriter
     /// <param name="settings">The key/value pairs to write.</param>
     /// <returns>The typed outcome. On a refusal nothing was mutated.</returns>
     ConfigWriteOutcome WriteSettings(IReadOnlyDictionary<string, string> settings);
+
+    /// <summary>
+    /// Writes one chart's override rows to <c>tblGanttChartSettings</c>, preserving every
+    /// other chart's rows (ADR-0078 D7).
+    /// </summary>
+    /// <param name="chartId">The chart whose overrides are written. The default chart is refused.</param>
+    /// <param name="settings">
+    /// The approved setting keys to override. A <see langword="null"/> value clears that
+    /// key's override, so the read falls back to the global value; a non-null value stores
+    /// the override.
+    /// </param>
+    /// <returns>The typed outcome. On a refusal nothing was mutated.</returns>
+    /// <remarks>
+    /// The table is created on the first override and is never part of the additive schema
+    /// upgrade, so a version-31 workbook that uses no overrides is not restructured. The
+    /// default chart's writes stay in the global settings rows.
+    /// </remarks>
+    ConfigWriteOutcome WriteChartSettings(
+        GanttChartId chartId,
+        IReadOnlyDictionary<string, string?> settings);
 
     /// <summary>
     /// Applies the additive one-step settings upgrade (ADR-0073): appends the

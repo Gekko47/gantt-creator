@@ -328,6 +328,7 @@ public class ExcelWorkbookInitialiser(
                     ConfigWriteRefusalReason.CataloguePreservationInvalid => InitialiseRefusalReason.CatalogueDrift,
                     ConfigWriteRefusalReason.HostRejected or null => InitialiseRefusalReason.CatalogueWriteFailed,
                     ConfigWriteRefusalReason.ThemeValidationFailed => InitialiseRefusalReason.CatalogueWriteFailed,
+                    ConfigWriteRefusalReason.DefaultChartUsesGlobals => InitialiseRefusalReason.CatalogueWriteFailed,
                     _ => InitialiseRefusalReason.CatalogueWriteFailed,
                 };
                 return WorkbookInitialiseOutcome.Refused(reason);
