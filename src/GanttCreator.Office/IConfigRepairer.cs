@@ -23,6 +23,8 @@ public enum ConfigRepairRefusalReason
     IdentityRepairFailed = 7,
     /// <summary>A native-copied chart sheet could not be given a fresh identity.</summary>
     ChartIdentityRepairFailed = 8,
+    /// <summary>Orphaned chart settings could not be pruned.</summary>
+    OrphanChartSettingsPruneFailed = 9,
 }
 
 /// <summary>Typed result of one approved configuration repair.</summary>

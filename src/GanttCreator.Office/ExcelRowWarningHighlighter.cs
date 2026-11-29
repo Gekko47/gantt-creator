@@ -113,9 +113,21 @@ public class ExcelRowWarningHighlighter(
     /// </para>
     /// </remarks>
     internal static string HighlightsNameFor(GanttChartRef? chart) =>
-        chart is null || chart.Id.IsDefault
+        chart is null ? _highlightsPropertyName : HighlightsNameForId(chart.Id);
+
+    /// <summary>
+    /// The persisted highlight name for one chart identity.
+    /// </summary>
+    /// <param name="id">The chart identity.</param>
+    /// <returns>The default name for the default chart, otherwise the per-chart name.</returns>
+    /// <remarks>
+    /// Exposed by identity as well as by chart because the orphan pruner knows only the ids the
+    /// settings table names: it has no live chart to build a <see cref="GanttChartRef"/> from.
+    /// </remarks>
+    internal static string HighlightsNameForId(GanttChartId id) =>
+        id.IsDefault
             ? _highlightsPropertyName
-            : _highlightsPropertyName + "." + chart.Id.Value.Replace("-", string.Empty, StringComparison.Ordinal);
+            : _highlightsPropertyName + "." + id.Value.Replace("-", string.Empty, StringComparison.Ordinal);
 
     /// <summary>
     /// Every address this instance has filled, as <c>(Row, Column)</c> — <c>Column</c> is

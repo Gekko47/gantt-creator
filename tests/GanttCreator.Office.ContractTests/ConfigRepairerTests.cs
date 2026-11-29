@@ -447,6 +447,65 @@ public sealed class ConfigRepairerTests
     }
 
     /// <summary>
+    /// ADR-0078 D11: the confirmed prune removes an orphan's rows and highlight name, and its count
+    /// reaches the outcome.
+    /// </summary>
+    [Fact]
+    public void Repair_prunes_an_orphaned_charts_settings_on_confirmation()
+    {
+        var guard = new Mock<IWorksheetProtectionGuard>();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        var pruner = new Mock<IOrphanChartSettingsPruner>();
+        _ = pruner.Setup(p => p.Prune()).Returns(OrphanChartSettingsPruneOutcome.Ok(2));
+
+        ConfigRepairOutcome outcome = new ExcelConfigRepairer(
+            null, writer.Object, null, guard.Object, orphanSettingsPruner: pruner.Object)
+            .Repair(Plan(ConfigIntegrityFindingKind.OrphanChartSettings), true);
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(2, outcome.RepairedCount);
+        pruner.Verify(p => p.Prune(), Times.Once);
+    }
+
+    /// <summary>
+    /// Declining the confirmation leaves the orphaned rows and names untouched.
+    /// </summary>
+    [Fact]
+    public void Repair_does_not_prune_when_the_confirmation_is_declined()
+    {
+        var guard = new Mock<IWorksheetProtectionGuard>(MockBehavior.Strict);
+        var pruner = new Mock<IOrphanChartSettingsPruner>(MockBehavior.Strict);
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+
+        ConfigRepairOutcome outcome = new ExcelConfigRepairer(
+            null, writer.Object, null, guard.Object, orphanSettingsPruner: pruner.Object)
+            .Repair(Plan(ConfigIntegrityFindingKind.OrphanChartSettings), false);
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(1, outcome.ConfirmationSkippedCount);
+        pruner.Verify(p => p.Prune(), Times.Never);
+        guard.Verify(g => g.Query(), Times.Never);
+    }
+
+    [Fact]
+    public void Repair_refuses_when_the_orphan_prune_fails()
+    {
+        var guard = new Mock<IWorksheetProtectionGuard>();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        var pruner = new Mock<IOrphanChartSettingsPruner>();
+        _ = pruner.Setup(p => p.Prune())
+            .Returns(OrphanChartSettingsPruneOutcome.Refused(OrphanChartSettingsPruneRefusal.NameDeleteFailed));
+
+        ConfigRepairOutcome outcome = new ExcelConfigRepairer(
+            null, writer.Object, null, guard.Object, orphanSettingsPruner: pruner.Object)
+            .Repair(Plan(ConfigIntegrityFindingKind.OrphanChartSettings), true);
+
+        Assert.Equal(ConfigRepairRefusalReason.OrphanChartSettingsPruneFailed, outcome.Refusal);
+    }
+
+    /// <summary>
     /// A copy that carries no table cannot be proved a chart, so the pass refuses and says so rather
     /// than renaming something else.
     /// </summary>

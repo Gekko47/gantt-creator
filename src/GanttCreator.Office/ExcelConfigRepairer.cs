@@ -25,7 +25,8 @@ public class ExcelConfigRepairer(
     IGanttRowIdentityRepairer? identityRepairer = null,
     IConfigSheetVisibilityRepairer? visibilityRepairer = null,
     IWorksheetProtectionPort? protectionPort = null,
-    IGanttChartIdentityRepairer? chartIdentityRepairer = null
+    IGanttChartIdentityRepairer? chartIdentityRepairer = null,
+    IOrphanChartSettingsPruner? orphanSettingsPruner = null
 ) : IConfigRepairer
 {
     private readonly IConfigCatalogueWriter _catalogueWriter =
@@ -40,6 +41,8 @@ public class ExcelConfigRepairer(
         visibilityRepairer ?? new ExcelConfigSheetVisibilityRepairer(application, protectionGuard);
     private readonly IGanttChartIdentityRepairer _chartIdentityRepairer =
         chartIdentityRepairer ?? new ExcelGanttChartIdentityRepairer(application, protectionGuard: protectionGuard);
+    private readonly IOrphanChartSettingsPruner _orphanSettingsPruner =
+        orphanSettingsPruner ?? new ExcelOrphanChartSettingsPruner(application, protectionGuard: protectionGuard);
     private readonly IWorksheetProtectionGuard _protectionGuard = protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <summary>
@@ -187,6 +190,20 @@ public class ExcelConfigRepairer(
             }
 
             repaired += chartIdentity.RepairedCount;
+        }
+
+        // ADR-0078 D11: confirmed removal of the overrides and highlight names of charts no sheet
+        // carries. It runs last, so a repair earlier in the plan cannot make a chart disappear
+        // between detection and pruning.
+        if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.OrphanChartSettings))
+        {
+            OrphanChartSettingsPruneOutcome prune = _orphanSettingsPruner.Prune();
+            if (!prune.Succeeded)
+            {
+                return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.OrphanChartSettingsPruneFailed);
+            }
+
+            repaired += prune.PrunedCount;
         }
 
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.TypeOptionsMissing))

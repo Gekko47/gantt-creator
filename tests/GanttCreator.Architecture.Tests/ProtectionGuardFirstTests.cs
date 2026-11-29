@@ -167,6 +167,7 @@ public sealed class ProtectionGuardFirstTests
         // being respected rather than a host limitation.
         new("src/GanttCreator.Office/ExcelChartSheetDuplicator.cs", "Duplicate"),
         new("src/GanttCreator.Office/ExcelGanttChartIdentityRepairer.cs", "Repair"),
+        new("src/GanttCreator.Office/ExcelOrphanChartSettingsPruner.cs", "Prune"),
     ];
 
     /// <summary>
@@ -534,6 +535,7 @@ public sealed class ProtectionGuardFirstTests
         // registered above as a mutating adapter.
         "src/GanttCreator.Office/IChartSheetDuplicator.cs",
         "src/GanttCreator.Office/IGanttChartIdentityRepairer.cs",
+        "src/GanttCreator.Office/IOrphanChartSettingsPruner.cs",
     ];
 
     /// <summary>
@@ -566,6 +568,10 @@ public sealed class ProtectionGuardFirstTests
         "sheets.Add(",
         "Names.Add(",
         "names.Add(",
+        // R11.3e: deleting a defined name removes workbook state as surely as adding one. The
+        // pattern is the member call, so `definedName.Delete()` matches it and a shape's Delete does
+        // not.
+        "Name.Delete(",
         "_catalogueWriter.Write(",
         // ADR-0055: applying and removing worksheet protection changes workbook state just as
         // surely as a cell write, so the discovery rule must see it. Adding the shape here is

@@ -379,6 +379,8 @@ internal static class RepairConfigCommand
                 "Gantt Creator could not safely repair row identity. No further changes were made.",
             ConfigRepairRefusalReason.ChartIdentityRepairFailed =>
                 "Gantt Creator could not give a copied chart sheet its own identity. No further changes were made.",
+            ConfigRepairRefusalReason.OrphanChartSettingsPruneFailed =>
+                "Gantt Creator could not remove the settings of a chart that no longer exists. No further changes were made.",
             ConfigRepairRefusalReason.TypeOptionsUnavailable =>
                 "Configuration was repaired, but the Type dropdown could not be prepared. No further changes were made.",
             _ => "Gantt Creator could not repair configuration. See the Diagnostics dialog.",
