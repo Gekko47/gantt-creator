@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
@@ -51,19 +53,25 @@ public sealed class WorksheetProtectionArming(
     /// </summary>
     private readonly IProtectionPreferenceSource _preferences = preferences ?? ProtectionPreferences.Shared;
 
-    /// <summary>Gets whether the add-in's protection is already in force this session.</summary>
+    /// <summary>Gets whether the add-in's protection is already in force on the default chart.</summary>
+    public bool IsArmed => IsArmedFor(chart: null);
+
+    /// <summary>Gets whether the add-in's protection is already in force on one chart.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
+    /// <returns><see langword="true"/> when that chart's protection is the add-in's.</returns>
     /// <remarks>
     /// The refresh claims ownership of the sheet's protection only when this is true: a protected
     /// sheet the add-in has not armed is the user's, and the existing `TargetProtected` refusal is
-    /// the right answer for it.
+    /// the right answer for it. Keyed by chart because one sheet's arming says nothing about another.
     /// </remarks>
-    public bool IsArmed => _state.IsArmed;
+    public bool IsArmedFor(GanttChartRef? chart) => _state.IsArmedFor(chart);
 
     /// <summary>
     /// Applies the add-in's own protection when the workbook asks for it, or releases it when the
     /// workbook has opted out and it was armed.
     /// </summary>
     /// <param name="protects">Whether the configuration the refresh already read asks for it.</param>
+    /// <param name="chart">The chart whose sheet is armed, or <see langword="null"/> for the default chart.</param>
     /// <remarks>
     /// <para>
     /// The order is <b>read → release (if protected) → lock the shapes → record armed</b>. The release
@@ -85,25 +93,25 @@ public sealed class WorksheetProtectionArming(
     /// sheet is then the user's to manage.
     /// </para>
     /// </remarks>
-    public void Arm(bool protects)
+    public void Arm(bool protects, GanttChartRef? chart = null)
     {
         if (!protects)
         {
-            if (_state.IsArmed)
+            if (_state.IsArmedFor(chart))
             {
-                Record(_port.Unprotect(), "release");
-                _state.Invalidate();
+                Record(_port.Unprotect(chart), "release");
+                _state.InvalidateFor(chart);
             }
 
             return;
         }
 
-        if (_state.IsArmed)
+        if (_state.IsArmedFor(chart))
         {
             return;
         }
 
-        WorksheetProtectionState? live = _port.Read();
+        WorksheetProtectionState? live = _port.Read(chart);
 
         // Recorded because a live failure is otherwise indistinguishable from "the feature is off":
         // these are the facts that decide whether the write phase can proceed, and none of them was
@@ -114,7 +122,7 @@ public sealed class WorksheetProtectionArming(
 
         if (live is { } current && (current.ContentsProtected || current.ShapesProtected))
         {
-            Record(_port.Unprotect(), "reprotect");
+            Record(_port.Unprotect(chart), "reprotect");
         }
 
         if (_preferences.ChartLocked)
@@ -130,7 +138,7 @@ public sealed class WorksheetProtectionArming(
 
         // No Protect here, on purpose: the window that wraps the write phase re-applies it. See the
         // remarks above and the measured table in ADR-0055.
-        _state.MarkArmed();
+        _state.MarkArmedFor(chart);
         _trace?.Invoke("gantt.protection armed");
     }
 

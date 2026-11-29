@@ -89,7 +89,7 @@ internal static class RefreshSheetCommand
     /// refuses this add-in's writes until protection is re-applied. It is also called before the
     /// next refresh after the user opts out, so the release path runs.
     /// </remarks>
-    internal static void ResetProtectionArming() => _protectionArming.Invalidate();
+    internal static void ResetProtectionArming() => _protectionArming.InvalidateAll();
 
     /// <summary>
     /// Forgets the session's protection window, shape-delta cache and arming memory at teardown.
@@ -111,7 +111,7 @@ internal static class RefreshSheetCommand
     {
         _protectionWindow = null;
         _shapeDeltaCache.Invalidate();
-        _protectionArming.Invalidate();
+        _protectionArming.InvalidateAll();
     }
 
     /// <summary>
@@ -259,7 +259,7 @@ internal static class RefreshSheetCommand
         // close). The explicit Refresh owns them, and the chart reads whichever state it finds.
         try
         {
-            using IDisposable window = ProtectionWindowFor(application).Open(repairCells: false);
+            using IDisposable window = ProtectionWindowFor(application).Open(repairCells: false, chart: chart);
             GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
                 application,
                 useDeltaCache: true,

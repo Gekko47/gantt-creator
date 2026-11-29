@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office.ContractTests;
 
 /// <summary>
@@ -213,5 +215,36 @@ public class WorksheetProtectionWindowTests
         Assert.Contains(
             traces,
             line => line.Contains("window release refused=HostRejected", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A window belongs to one chart: arming chart A must not make a window opened for chart B
+    /// think B is armed and release its sheet (ADR-0078 D7).
+    /// </summary>
+    [Fact]
+    public void A_window_opened_for_one_chart_ignores_another_charts_arming()
+    {
+        FakeWorksheetProtectionPort port = new();
+        ProtectionArmingState state = new();
+        GanttChartRef chartA = new(GanttChartId.New(), "Gantt A", "tblGanttData_2");
+        GanttChartRef chartB = new(GanttChartId.New(), "Gantt B", "tblGanttData_3");
+        state.MarkArmedFor(chartA);
+        WorksheetProtectionWindow window = new(port, state);
+
+        using (window.Open(chart: chartB))
+        {
+        }
+
+        // B is not armed and no foreign release was asked for, so the window is inert.
+        Assert.Empty(port.Calls);
+
+        using (window.Open(chart: chartA))
+        {
+            Assert.Equal(["Unprotect"], port.Calls);
+            Assert.Equal(chartA, port.LastChartRequested);
+        }
+
+        Assert.Equal(["Unprotect", "Protect"], port.Calls);
+        Assert.Equal(chartA, port.LastChartRequested);
     }
 }

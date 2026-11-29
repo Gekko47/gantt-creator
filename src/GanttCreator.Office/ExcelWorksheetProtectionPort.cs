@@ -84,18 +84,18 @@ public class ExcelWorksheetProtectionPort(
     private readonly IProtectionPreferenceSource _preferences = preferences ?? ProtectionPreferences.Shared;
 
     /// <inheritdoc />
-    public WorksheetProtectionState? Read()
+    public WorksheetProtectionState? Read(GanttChartRef? chart = null)
     {
-        Excel._Worksheet? worksheet = TryResolveWorksheet(out _);
+        Excel._Worksheet? worksheet = TryResolveWorksheet(chart, out _);
         return worksheet is null
             ? null
             : new WorksheetProtectionState(ReadContentsProtected(worksheet), ReadShapesProtected(worksheet));
     }
 
     /// <inheritdoc />
-    public ProtectionWriteOutcome Protect(bool repairCells = true)
+    public ProtectionWriteOutcome Protect(bool repairCells = true, GanttChartRef? chart = null)
     {
-        Excel._Worksheet? worksheet = TryResolveWorksheet(out ProtectionWriteRefusal? refusal);
+        Excel._Worksheet? worksheet = TryResolveWorksheet(chart, out ProtectionWriteRefusal? refusal);
         if (worksheet is null)
         {
             return ProtectionWriteOutcome.Refused(refusal!.Value);
@@ -115,9 +115,9 @@ public class ExcelWorksheetProtectionPort(
     }
 
     /// <inheritdoc />
-    public ProtectionWriteOutcome Unprotect()
+    public ProtectionWriteOutcome Unprotect(GanttChartRef? chart = null)
     {
-        Excel._Worksheet? worksheet = TryResolveWorksheet(out ProtectionWriteRefusal? refusal);
+        Excel._Worksheet? worksheet = TryResolveWorksheet(chart, out ProtectionWriteRefusal? refusal);
         if (worksheet is null)
         {
             return ProtectionWriteOutcome.Refused(refusal!.Value);
@@ -134,10 +134,11 @@ public class ExcelWorksheetProtectionPort(
         }
     }
 
-    /// <summary>Resolves the worksheet carrying the Gantt table, or reports why it cannot.</summary>
+    /// <summary>Resolves one chart's worksheet, or reports why it cannot.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the first chart.</param>
     /// <param name="refusal">Why resolution failed, when it did.</param>
     /// <returns>The worksheet, or <see langword="null"/>.</returns>
-    private Excel._Worksheet? TryResolveWorksheet(out ProtectionWriteRefusal? refusal)
+    private Excel._Worksheet? TryResolveWorksheet(GanttChartRef? chart, out ProtectionWriteRefusal? refusal)
     {
         refusal = null;
 
@@ -167,7 +168,7 @@ public class ExcelWorksheetProtectionPort(
             return null;
         }
 
-        Excel._Worksheet? worksheet = FindGanttWorksheet(sheets);
+        Excel._Worksheet? worksheet = FindGanttWorksheet(sheets, chart);
         if (worksheet is null)
         {
             refusal = ProtectionWriteRefusal.WorksheetMissing;
@@ -202,21 +203,24 @@ public class ExcelWorksheetProtectionPort(
         sheets[index] as Excel._Worksheet;
 
     /// <summary>
-    /// Returns the worksheet carrying <c>tblGanttData</c>.
+    /// Returns the worksheet carrying one chart's data table.
     /// </summary>
     /// <param name="sheets">The workbook's sheet collection.</param>
-    /// <returns>The Gantt worksheet, or <see langword="null"/> when absent.</returns>
+    /// <param name="chart">The chart, or <see langword="null"/> for the workbook's first chart.</param>
+    /// <returns>The chart's worksheet, or <see langword="null"/> when absent.</returns>
     /// <remarks>
     /// Identified by its table rather than by its name: the user may rename the worksheet, and the
     /// table name is the schema's identity (as the shape writer and the table reader both assume).
+    /// A requested chart is matched on both its sheet and its table, so protection is never applied
+    /// to a different chart's sheet.
     /// </remarks>
-    internal virtual Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets)
+    internal virtual Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets, GanttChartRef? chart)
     {
         ArgumentNullException.ThrowIfNull(sheets);
 
         if (!GanttChartTableWalk.TryLocate(
                 sheets,
-                chart: null,
+                chart,
                 this,
                 GanttChartContract.IsDataTableNameExact,
                 out Excel.Worksheet? worksheet,

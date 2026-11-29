@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Office;
 
 namespace GanttCreator.AddIn;
@@ -34,6 +35,7 @@ internal static class ToggleChartLockCommand
     internal static void RunForExcel(bool locked)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        GanttChartRef? chart = new ExcelGanttChartLocator(application).FindActiveChart();
 
         Run(
             new ExcelShapeWriter(application, new ExcelWorksheetProtectionGuard(application)),
@@ -41,7 +43,8 @@ internal static class ToggleChartLockCommand
             ProtectionArmingState.Shared,
             ProtectionPreferences.Shared,
             locked,
-            CommandErrorDialog.Show);
+            CommandErrorDialog.Show,
+            chart);
 
         RibbonStateService.Instance.InvalidateControl(RibbonControlIds.ToggleChartLock);
         RibbonStateService.Instance.InvalidateControl(RibbonControlIds.ToggleCellLock);
@@ -57,13 +60,18 @@ internal static class ToggleChartLockCommand
     /// <param name="preferences">The session's toggles; the chart one is set to <paramref name="locked"/>.</param>
     /// <param name="locked">The requested chart lock state.</param>
     /// <param name="presenter">The user-safe refusal presenter.</param>
+    /// <param name="chart">
+    /// The active chart the command acts on, or <see langword="null"/> for the workbook's first
+    /// chart. The protection write and the arming fact are both per chart (ADR-0078 D7).
+    /// </param>
     internal static void Run(
         IShapeWritePort shapes,
         IWorksheetProtectionPort protection,
         ProtectionArmingState arming,
         ProtectionPreferences preferences,
         bool locked,
-        Action<string> presenter)
+        Action<string> presenter,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(shapes);
         ArgumentNullException.ThrowIfNull(protection);
@@ -89,7 +97,7 @@ internal static class ToggleChartLockCommand
             }
         }
 
-        ProtectionWriteOutcome outcome = protection.Protect();
+        ProtectionWriteOutcome outcome = protection.Protect(chart: chart);
         if (outcome.Refusal is { } refusal)
         {
             presenter(
@@ -102,6 +110,6 @@ internal static class ToggleChartLockCommand
         // The protection this command just applied is the add-in's own. Recording that is what makes
         // ExcelWorksheetProtectionGuard authorise the next shape write, including on a sheet whose
         // only protect came from this button rather than from a refresh's arming pass.
-        arming.MarkArmed();
+        arming.MarkArmedFor(chart);
     }
 }

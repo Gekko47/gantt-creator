@@ -1931,6 +1931,28 @@ public class GanttRefreshOrchestratorTests
     }
 
     /// <summary>
+    /// ADR-0078 D7: the pass arms the chart it was handed, and the port is asked for that chart.
+    /// </summary>
+    /// <remarks>
+    /// Arming chart A says nothing about chart B's sheet, so a pass on B that read A's fact would
+    /// skip its own arming and then meet protection it never applied.
+    /// </remarks>
+    [Fact]
+    public void A_pass_handed_a_chart_arms_that_charts_protection()
+    {
+        RefreshFakes fakes = new() { Rows = ValidRows() };
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(chart);
+
+        Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
+        Assert.Equal(["Read"], fakes.SheetProtection.Calls);
+        Assert.Equal(chart, fakes.SheetProtection.LastChartRequested);
+        Assert.True(fakes.SheetProtectionArming.IsArmedFor(chart));
+        Assert.False(fakes.SheetProtectionArming.IsArmed);
+    }
+
+    /// <summary>
     /// The second refresh over the same workbook does not re-arm, because arming is a session fact.
     /// </summary>
     /// <remarks>

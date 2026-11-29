@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
@@ -76,12 +78,13 @@ public sealed record ProtectionWriteOutcome(ProtectionWriteRefusal? Refusal)
 /// </remarks>
 public interface IWorksheetProtectionPort
 {
-    /// <summary>Reads the Gantt worksheet's protection state.</summary>
-    /// <returns>The state, or <see langword="null"/> when no Gantt worksheet can be resolved.</returns>
-    WorksheetProtectionState? Read();
+    /// <summary>Reads one chart's worksheet protection state.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the workbook's first chart.</param>
+    /// <returns>The state, or <see langword="null"/> when no matching worksheet can be resolved.</returns>
+    WorksheetProtectionState? Read(GanttChartRef? chart = null);
 
     /// <summary>
-    /// Protects the Gantt worksheet with shape protection, content protection and
+    /// Protects one chart's worksheet with shape protection, content protection and
     /// interface-only restriction, and no password.
     /// </summary>
     /// <param name="repairCells">
@@ -89,6 +92,7 @@ public interface IWorksheetProtectionPort
     /// while the sheet is protected; <see langword="false"/> to trust the state the last explicit
     /// Refresh left behind and skip that unlock.
     /// </param>
+    /// <param name="chart">The chart, or <see langword="null"/> for the workbook's first chart.</param>
     /// <returns>The typed result.</returns>
     /// <remarks>
     /// <para>
@@ -104,9 +108,10 @@ public interface IWorksheetProtectionPort
     /// who locks a table cell gets it unlocked by the next explicit Refresh.
     /// </para>
     /// </remarks>
-    ProtectionWriteOutcome Protect(bool repairCells = true);
+    ProtectionWriteOutcome Protect(bool repairCells = true, GanttChartRef? chart = null);
 
-    /// <summary>Removes protection from the Gantt worksheet.</summary>
+    /// <summary>Removes protection from one chart's worksheet.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the workbook's first chart.</param>
     /// <returns>The typed result.</returns>
-    ProtectionWriteOutcome Unprotect();
+    ProtectionWriteOutcome Unprotect(GanttChartRef? chart = null);
 }

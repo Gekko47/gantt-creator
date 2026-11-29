@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office.ContractTests;
 
 /// <summary>
@@ -35,17 +37,27 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
     /// <summary>How many times the sheet was unprotected.</summary>
     public int UnprotectCount => Calls.Count(call => call == "Unprotect");
 
+    /// <summary>The chart the last call named, or <see langword="null"/> for the first chart.</summary>
+    public GanttChartRef? LastChartRequested { get; private set; }
+
+    /// <summary>Every chart any call named, in order.</summary>
+    public List<GanttChartRef?> ChartsRequested { get; } = [];
+
     /// <inheritdoc />
-    public WorksheetProtectionState? Read()
+    public WorksheetProtectionState? Read(GanttChartRef? chart = null)
     {
         Calls.Add("Read");
+        LastChartRequested = chart;
+        ChartsRequested.Add(chart);
         return State;
     }
 
     /// <inheritdoc />
-    public ProtectionWriteOutcome Protect(bool repairCells = true)
+    public ProtectionWriteOutcome Protect(bool repairCells = true, GanttChartRef? chart = null)
     {
         Calls.Add("Protect");
+        LastChartRequested = chart;
+        ChartsRequested.Add(chart);
         RepairCellsRequested = repairCells;
         OnProtect?.Invoke();
         if (ProtectRefusal is { } refusal)
@@ -58,9 +70,11 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
     }
 
     /// <inheritdoc />
-    public ProtectionWriteOutcome Unprotect()
+    public ProtectionWriteOutcome Unprotect(GanttChartRef? chart = null)
     {
         Calls.Add("Unprotect");
+        LastChartRequested = chart;
+        ChartsRequested.Add(chart);
         if (UnprotectRefusal is { } refusal)
         {
             return ProtectionWriteOutcome.Refused(refusal);

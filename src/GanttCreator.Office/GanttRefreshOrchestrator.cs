@@ -369,7 +369,7 @@ public sealed class GanttRefreshOrchestrator(
         // previous behaviour and is strictly better than no chart at all — so a refused write is
         // recorded and retried next pass.
         bool protects = ProtectsGanttSheet(config);
-        _protectionArming?.Arm(protects);
+        _protectionArming?.Arm(protects, chart);
 
         // Step 2c. Record protection ownership from the configuration just read (ADR-0055), so the
         // guard below can authorise the add-in's own protection instead of refusing the worksheet
@@ -383,7 +383,7 @@ public sealed class GanttRefreshOrchestrator(
         // halfway through the write.
         if (_protectionOwnership is { } ownership)
         {
-            ownership.Set(protects && (_protectionArming?.IsArmed ?? true));
+            ownership.Set(protects && (_protectionArming?.IsArmedFor(chart) ?? true));
         }
 
         // Step 3. The mutation boundary, consulted before any write. A protected

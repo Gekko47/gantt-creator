@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using Excel = Microsoft.Office.Interop.Excel;
 using Moq;
 
@@ -38,7 +39,7 @@ public class ExcelWorksheetProtectionPortTests
         /// <summary>Whether the last protect was asked to unlock the table's cells.</summary>
         public bool? ProtectRepairCells { get; private set; }
 
-        internal override Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets) =>
+        internal override Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets, GanttChartRef? chart) =>
             ganttWorksheetPresent ? new Mock<Excel._Worksheet>().Object : null;
 
         internal override bool ReadContentsProtected(Excel._Worksheet sheet) => contentsProtected;
@@ -240,7 +241,7 @@ public class ExcelWorksheetProtectionPortTests
             return !RefuseUnlockCells;
         }
 
-        internal override Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets) =>
+        internal override Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets, GanttChartRef? chart) =>
             new Mock<Excel._Worksheet>().Object;
 
         internal override bool ReadContentsProtected(Excel._Worksheet sheet) => Protected;

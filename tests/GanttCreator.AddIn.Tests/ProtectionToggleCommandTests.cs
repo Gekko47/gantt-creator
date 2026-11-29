@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Office;
 
 namespace GanttCreator.AddIn.Tests;
@@ -243,23 +244,52 @@ public class ProtectionToggleCommandTests
         }
     }
 
+    /// <summary>
+    /// ADR-0078 D7: the toggle acts on the chart it is handed, and records arming for that chart
+    /// rather than for the default one.
+    /// </summary>
+    [Fact]
+    public void A_chart_toggle_forwards_the_active_chart_to_the_port_and_the_arming_state()
+    {
+        var protection = new FakeProtection();
+        var arming = new ProtectionArmingState();
+        var preferences = new ProtectionPreferences();
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        List<string> messages = [];
+
+        ToggleChartLockCommand.Run(
+            new FakeShapes(), protection, arming, preferences, locked: true, messages.Add, chart);
+
+        Assert.Equal(chart, protection.LastChartRequested);
+        Assert.True(arming.IsArmedFor(chart));
+        Assert.False(arming.IsArmed);
+    }
+
     private sealed class FakeProtection : IWorksheetProtectionPort
     {
         public ProtectionWriteRefusal? ProtectRefusal { get; init; }
 
         public int ProtectCount { get; private set; }
 
-        public WorksheetProtectionState? Read() => new(ContentsProtected: false, ShapesProtected: false);
+        public GanttChartRef? LastChartRequested { get; private set; }
 
-        public ProtectionWriteOutcome Protect(bool repairCells = true)
+        public WorksheetProtectionState? Read(GanttChartRef? chart = null) =>
+            new(ContentsProtected: false, ShapesProtected: false);
+
+        public ProtectionWriteOutcome Protect(bool repairCells = true, GanttChartRef? chart = null)
         {
             _ = repairCells;
+            LastChartRequested = chart;
             ProtectCount++;
             return ProtectRefusal is { } refusal
                 ? ProtectionWriteOutcome.Refused(refusal)
                 : ProtectionWriteOutcome.Ok();
         }
 
-        public ProtectionWriteOutcome Unprotect() => ProtectionWriteOutcome.Ok();
+        public ProtectionWriteOutcome Unprotect(GanttChartRef? chart = null)
+        {
+            LastChartRequested = chart;
+            return ProtectionWriteOutcome.Ok();
+        }
     }
 }

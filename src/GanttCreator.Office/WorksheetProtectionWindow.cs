@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using GanttCreator.Core;
 
 namespace GanttCreator.Office;
 
@@ -38,6 +39,12 @@ public sealed class WorksheetProtectionWindow(
     private readonly ProtectionArmingState _state = state ?? throw new ArgumentNullException(nameof(state));
     private readonly Action<string>? _trace = trace;
     private int _depth;
+
+    /// <summary>
+    /// The chart whose sheet this window released, recorded at depth 0 so a nested window cannot
+    /// retarget the outermost one.
+    /// </summary>
+    private GanttChartRef? _chart;
 
     /// <summary>
     /// Whether the outermost scope unlocks the table's cells when it re-applies protection.
@@ -83,6 +90,10 @@ public sealed class WorksheetProtectionWindow(
     /// <see langword="true"/> to also release protection the add-in has not armed, and re-apply it on
     /// close. Used only by the explicit Fix command (ADR-0011 amendment 2026-11-21).
     /// </param>
+    /// <param name="chart">
+    /// The chart whose sheet the window covers, or <see langword="null"/> for the workbook's first
+    /// chart. Both the arming fact and the port call are per chart (ADR-0078 D7).
+    /// </param>
     /// <returns>The scope that closes the window.</returns>
     /// <remarks>
     /// <para>
@@ -105,16 +116,20 @@ public sealed class WorksheetProtectionWindow(
     /// perform is a protection it must not silently write through.
     /// </para>
     /// </remarks>
-    public IDisposable Open(bool repairCells = true, bool releaseForeignProtection = false)
+    public IDisposable Open(
+        bool repairCells = true,
+        bool releaseForeignProtection = false,
+        GanttChartRef? chart = null)
     {
         if (_depth == 0)
         {
             _repairCellsOnClose = repairCells;
             _releaseForeignProtection = releaseForeignProtection;
             _releasedForeignProtection = false;
+            _chart = chart;
         }
 
-        bool armed = _state.IsArmed;
+        bool armed = _state.IsArmedFor(_chart);
         bool foreign = _depth == 0 && _releaseForeignProtection && !armed && IsPortProtected();
         if (_depth == 0 && (armed || foreign))
         {
@@ -122,7 +137,7 @@ public sealed class WorksheetProtectionWindow(
             // recorded rather than inferred: `command - total - post` attributed ~31-54 ms per
             // converged pass to "the window or the ribbon", and this separates the two.
             long started = Stopwatch.GetTimestamp();
-            ProtectionWriteOutcome released = _port.Unprotect();
+            ProtectionWriteOutcome released = _port.Unprotect(_chart);
             Record(released, "window release");
             _releasedForeignProtection = foreign && released.Succeeded;
             _trace?.Invoke(string.Create(
@@ -142,10 +157,10 @@ public sealed class WorksheetProtectionWindow(
         }
 
         _depth--;
-        if (_depth == 0 && (_state.IsArmed || _releasedForeignProtection))
+        if (_depth == 0 && (_state.IsArmedFor(_chart) || _releasedForeignProtection))
         {
             long started = Stopwatch.GetTimestamp();
-            ProtectionWriteOutcome protectedOutcome = _port.Protect(_repairCellsOnClose);
+            ProtectionWriteOutcome protectedOutcome = _port.Protect(_repairCellsOnClose, _chart);
             Record(protectedOutcome, "window protect");
             _trace?.Invoke(string.Create(
                 CultureInfo.InvariantCulture,
@@ -160,7 +175,7 @@ public sealed class WorksheetProtectionWindow(
     /// (the add-in armed it), so it spends no host call on this.
     /// </remarks>
     private bool IsPortProtected() =>
-        _port.Read() is { } state && (state.ContentsProtected || state.ShapesProtected);
+        _port.Read(_chart) is { } state && (state.ContentsProtected || state.ShapesProtected);
 
     /// <summary>Records a protection write that did not succeed, or nothing when it did.</summary>
     /// <param name="outcome">The typed result of the write.</param>

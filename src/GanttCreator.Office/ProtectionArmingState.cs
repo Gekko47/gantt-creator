@@ -1,8 +1,10 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
-/// Records whether the add-in has already applied its own protection to the Gantt worksheet
-/// in this Excel session (ADR-0055).
+/// Records which charts the add-in has already protected with its own settings in this Excel
+/// session (ADR-0055, ADR-0078 D7).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -13,6 +15,14 @@ namespace GanttCreator.Office;
 /// the owner ruled out. This object outlives the orchestrator and carries the fact across passes.
 /// </para>
 /// <para>
+/// <b>Why keyed by chart.</b> Arming releases the sheet, locks its shapes and leaves it released
+/// for the write phase, so the fact "this protection is ours" is a fact about ONE sheet. A single
+/// session flag made a pass on the second chart see the first chart's arming, skip its own, and
+/// then meet protection the add-in never armed — which the guard correctly refuses. Each chart now
+/// carries its own fact, keyed by <see cref="GanttChartId"/>; a <see langword="null"/> chart is the
+/// default chart, so a one-chart workbook is unchanged.
+/// </para>
+/// <para>
 /// <b>Why not "is this the same workbook" instead.</b> Excel exposes no property that says whether
 /// <c>UserInterfaceOnly</c> is in force, and the worksheet proxy reached by one read is not
 /// reference-equal to the one reached by the next, so there is no cheap identity to compare. The
@@ -20,13 +30,15 @@ namespace GanttCreator.Office;
 /// changed, which is the only event that can make it wrong.
 /// </para>
 /// <para>
-/// Mutable and explicitly shared, like <see cref="ProtectionOwnershipSource"/>: it is read and
-/// written on the Excel main thread only, and the volatile field keeps a cross-thread read honest.
+/// Mutable and explicitly shared, like <see cref="ProtectionOwnershipSource"/>. The set is touched
+/// from the Excel main thread and from the refresh pipeline's own calls, so every access takes the
+/// same lock; the operations are set membership on a handful of ids, so the cost is irrelevant.
 /// </para>
 /// </remarks>
 public sealed class ProtectionArmingState
 {
-    private volatile bool _armed;
+    private readonly Lock _gate = new();
+    private readonly HashSet<GanttChartId> _armed = [];
 
     /// <summary>
     /// The Excel session's single arming memory, used by the live refresh composition.
@@ -39,25 +51,75 @@ public sealed class ProtectionArmingState
     /// </remarks>
     public static ProtectionArmingState Shared { get; } = new();
 
-    /// <summary>Gets whether the add-in has already applied its own protection this session.</summary>
-    public bool IsArmed => _armed;
+    /// <summary>Gets whether the add-in has already protected the default chart this session.</summary>
+    public bool IsArmed => IsArmedFor(chart: null);
 
-    /// <summary>Records that the add-in's protection is in force.</summary>
+    /// <summary>Gets whether the add-in has already protected one chart this session.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
+    /// <returns><see langword="true"/> when that chart's protection is the add-in's.</returns>
+    public bool IsArmedFor(GanttChartRef? chart)
+    {
+        GanttChartId key = KeyFor(chart);
+        lock (_gate)
+        {
+            return _armed.Contains(key);
+        }
+    }
+
+    /// <summary>Records that the add-in's protection is in force on the default chart.</summary>
+    public void MarkArmed() => MarkArmedFor(chart: null);
+
+    /// <summary>Records that the add-in's protection is in force on one chart.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
     /// <remarks>
     /// Called only after a successful <see cref="IWorksheetProtectionPort.Protect"/>. A refusal
-    /// leaves the state unarmed so the next refresh tries again rather than assuming a lock that
+    /// leaves the chart unarmed so the next refresh tries again rather than assuming a lock that
     /// was never applied.
     /// </remarks>
-    public void MarkArmed() => _armed = true;
+    public void MarkArmedFor(GanttChartRef? chart)
+    {
+        GanttChartId key = KeyFor(chart);
+        lock (_gate)
+        {
+            _ = _armed.Add(key);
+        }
+    }
 
     /// <summary>
-    /// Records that the add-in's protection is no longer known to be in force.
+    /// Records that the default chart's protection is no longer known to be in force.
     /// </summary>
     /// <remarks>
-    /// Called when the active workbook changes (the new workbook may be protected from an earlier
-    /// session without <c>UserInterfaceOnly</c>), when the user opts out of protection, and by the
-    /// unlock command. The cost of being wrong is one re-arm on the next refresh, so this errs
-    /// towards invalidating.
+    /// Called when the user opts out of protection on that chart and by the unlock command. The cost
+    /// of being wrong is one re-arm on the next refresh, so this errs towards invalidating.
     /// </remarks>
-    public void Invalidate() => _armed = false;
+    public void Invalidate() => InvalidateFor(chart: null);
+
+    /// <summary>Records that one chart's protection is no longer known to be in force.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
+    public void InvalidateFor(GanttChartRef? chart)
+    {
+        GanttChartId key = KeyFor(chart);
+        lock (_gate)
+        {
+            _ = _armed.Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// Forgets every chart's arming.
+    /// </summary>
+    /// <remarks>
+    /// Called when the active workbook changes: the new workbook may be protected from an earlier
+    /// session without <c>UserInterfaceOnly</c>, and its chart ids name charts this session has
+    /// never protected.
+    /// </remarks>
+    public void InvalidateAll()
+    {
+        lock (_gate)
+        {
+            _armed.Clear();
+        }
+    }
+
+    private static GanttChartId KeyFor(GanttChartRef? chart) => chart?.Id ?? GanttChartId.Default;
 }
