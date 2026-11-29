@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>Why plot-anchor repair refused to mutate.</summary>
@@ -34,6 +36,10 @@ public sealed record PlotAnchorRepairOutcome(
 public interface IPlotAnchorRepairer
 {
     /// <summary>Re-derives and writes the plot anchor.</summary>
+    /// <param name="chart">
+    /// The chart to repair, or <see langword="null"/> for the workbook's first chart. A chart whose
+    /// sheet or table is missing refuses; it is never retargeted to another chart (ADR-0078 D4).
+    /// </param>
     /// <returns>The typed repair result.</returns>
-    PlotAnchorRepairOutcome Repair();
+    PlotAnchorRepairOutcome Repair(GanttChartRef? chart = null);
 }

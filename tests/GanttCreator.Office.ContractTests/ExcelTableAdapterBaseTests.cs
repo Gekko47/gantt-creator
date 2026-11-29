@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using Moq;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -127,5 +128,80 @@ public sealed class ExcelTableAdapterBaseTests
         });
 
         Assert.Equal("sheets", thrown.ParamName);
+    }
+
+    [Fact]
+    public void A_chart_selects_its_own_table_and_releases_the_other_chart_proxies()
+    {
+        (RecordingAdapter adapter, Mock<Excel.Sheets> sheets, Mock<Excel.Worksheet> first, Mock<Excel.Worksheet> second,
+            Mock<Excel.ListObjects> firstTables, Mock<Excel.ListObjects> secondTables, Mock<Excel.ListObject> firstTable,
+            Mock<Excel.ListObject> secondTable) = TwoChartGraph();
+
+        var chartB = new GanttChartRef(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        bool found = adapter.TryLocateTable(sheets.Object, chartB, out Excel.Worksheet? worksheet, out Excel.ListObject? table);
+
+        Assert.True(found);
+        Assert.Same(second.Object, worksheet);
+        Assert.Same(secondTable.Object, table);
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, firstTable.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, firstTables.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, first.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, secondTables.Object));
+        Assert.DoesNotContain(adapter.Released, released => ReferenceEquals(released, secondTable.Object));
+        Assert.DoesNotContain(adapter.Released, released => ReferenceEquals(released, second.Object));
+    }
+
+    [Fact]
+    public void A_missing_chart_refuses_instead_of_falling_back_to_the_first_table()
+    {
+        (RecordingAdapter adapter, Mock<Excel.Sheets> sheets, Mock<Excel.Worksheet> first, Mock<Excel.Worksheet> second,
+            Mock<Excel.ListObjects> firstTables, Mock<Excel.ListObjects> secondTables, Mock<Excel.ListObject> firstTable,
+            Mock<Excel.ListObject> secondTable) = TwoChartGraph();
+
+        var absent = new GanttChartRef(GanttChartId.New(), "Gantt Data (3)", "tblGanttData_3");
+
+        bool found = adapter.TryLocateTable(sheets.Object, absent, out Excel.Worksheet? worksheet, out Excel.ListObject? table);
+
+        Assert.False(found);
+        Assert.Null(worksheet);
+        Assert.Null(table);
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, firstTable.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, secondTable.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, first.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, second.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, firstTables.Object));
+        Assert.Contains(adapter.Released, released => ReferenceEquals(released, secondTables.Object));
+    }
+
+    /// <summary>
+    /// Two worksheets, each with its own contract table, wired through the release-recording seams.
+    /// </summary>
+    private static (RecordingAdapter Adapter, Mock<Excel.Sheets> Sheets, Mock<Excel.Worksheet> First,
+        Mock<Excel.Worksheet> Second, Mock<Excel.ListObjects> FirstTables, Mock<Excel.ListObjects> SecondTables,
+        Mock<Excel.ListObject> FirstTable, Mock<Excel.ListObject> SecondTable) TwoChartGraph()
+    {
+        var first = new Mock<Excel.Worksheet>();
+        var second = new Mock<Excel.Worksheet>();
+        _ = first.SetupGet(sheet => sheet.Name).Returns("Gantt Data");
+        _ = second.SetupGet(sheet => sheet.Name).Returns("Gantt Data (2)");
+
+        var firstTables = new Mock<Excel.ListObjects>();
+        var secondTables = new Mock<Excel.ListObjects>();
+        _ = first.SetupGet(sheet => sheet.ListObjects).Returns(firstTables.Object);
+        _ = second.SetupGet(sheet => sheet.ListObjects).Returns(secondTables.Object);
+
+        var firstTable = new Mock<Excel.ListObject>();
+        var secondTable = new Mock<Excel.ListObject>();
+        _ = firstTable.SetupGet(table => table.Name).Returns("tblGanttData");
+        _ = secondTable.SetupGet(table => table.Name).Returns("tblGanttData_2");
+
+        var sheets = new Mock<Excel.Sheets>();
+        var adapter = new RecordingAdapter();
+        adapter.Sheets.Add(first.Object);
+        adapter.Sheets.Add(second.Object);
+        adapter.Tables[firstTables.Object] = [firstTable.Object];
+        adapter.Tables[secondTables.Object] = [secondTable.Object];
+        return (adapter, sheets, first, second, firstTables, secondTables, firstTable, secondTable);
     }
 }

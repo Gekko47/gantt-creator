@@ -4,13 +4,19 @@ using Excel = Microsoft.Office.Interop.Excel;
 namespace GanttCreator.Office;
 
 /// <summary>Excel plot-anchor repair adapter.</summary>
-public class ExcelPlotAnchorRepairer(object? application, IWorksheetProtectionGuard? protectionGuard = null) : IPlotAnchorRepairer
+/// <remarks>
+/// The traversal is the shared <see cref="GanttChartTableWalk"/>, so this adapter releases every
+/// proxy it acquires and does not return (D1), and with a chart it repairs only that chart's
+/// anchor instead of the first contract table's.
+/// </remarks>
+public class ExcelPlotAnchorRepairer(object? application, IWorksheetProtectionGuard? protectionGuard = null)
+    : IPlotAnchorRepairer, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IWorksheetProtectionGuard _protectionGuard = protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <inheritdoc />
-    public PlotAnchorRepairOutcome Repair()
+    public PlotAnchorRepairOutcome Repair(GanttChartRef? chart = null)
     {
         Excel.Application? application = _application;
         Excel.Workbook? workbook = application?.ActiveWorkbook;
@@ -19,7 +25,9 @@ public class ExcelPlotAnchorRepairer(object? application, IWorksheetProtectionGu
             return PlotAnchorRepairOutcome.Refused(PlotAnchorRepairRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryFindGanttTable(workbook.Sheets, out Excel.Worksheet? gantt, out Excel.ListObject? table) || gantt is null || table is null)
+        if (!TryFindGanttTable(workbook.Sheets, chart, out Excel.Worksheet? gantt, out Excel.ListObject? table)
+            || gantt is null
+            || table is null)
         {
             return PlotAnchorRepairOutcome.Refused(PlotAnchorRepairRefusalReason.TableMissing);
         }
@@ -58,35 +66,16 @@ public class ExcelPlotAnchorRepairer(object? application, IWorksheetProtectionGu
 
     private bool TryFindGanttTable(
         Excel.Sheets sheets,
+        GanttChartRef? chart,
         out Excel.Worksheet? worksheet,
-        out Excel.ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        int sheetCount = sheets.Count;
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Excel.Worksheet candidate)
-            {
-                continue;
-            }
-
-            Excel.ListObjects objects = candidate.ListObjects;
-            int objectCount = objects.Count;
-            for (int objectIndex = 1; objectIndex <= objectCount; objectIndex++)
-            {
-                Excel.ListObject candidateTable = GetTableAt(objects, objectIndex);
-                if (GanttChartContract.IsDataTableName(candidateTable.Name))
-                {
-                    worksheet = candidate;
-                    table = candidateTable;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        out Excel.ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     private static Excel.Name? FindName(Excel.Names names, string nameText)
     {
@@ -103,7 +92,25 @@ public class ExcelPlotAnchorRepairer(object? application, IWorksheetProtectionGu
         return null;
     }
 
+    /// <summary>Test seam over the COM <c>Sheets.Count</c> property.</summary>
+    internal virtual int GetSheetCount(Excel.Sheets sheets) => sheets.Count;
+
+    /// <summary>Test seam over the COM parameterised <c>Sheets.Item</c> property.</summary>
     internal virtual Excel.Worksheet GetSheetAt(Excel.Sheets sheets, int index) => sheets[index];
 
+    /// <summary>Test seam over the COM <c>ListObjects.Count</c> property.</summary>
+    internal virtual int GetListObjectCount(Excel.ListObjects objects) => objects.Count;
+
+    /// <summary>Test seam over the COM parameterised <c>ListObjects.Item</c> property.</summary>
     internal virtual Excel.ListObject GetTableAt(Excel.ListObjects objects, int index) => objects[index];
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

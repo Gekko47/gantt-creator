@@ -35,7 +35,6 @@ public sealed class OwnTableWalkRatchetTests
         "src/GanttCreator.Office/ExcelInsertedRowSelector.cs",
         "src/GanttCreator.Office/ExcelLabelPositionMutator.cs",
         "src/GanttCreator.Office/ExcelPanelGridMeasurement.cs",
-        "src/GanttCreator.Office/ExcelPlotAnchorRepairer.cs",
         "src/GanttCreator.Office/ExcelRowWarningHighlighter.cs",
         "src/GanttCreator.Office/ExcelSelectionIdentifier.cs",
         "src/GanttCreator.Office/ExcelShapeWriter.Host.cs",
@@ -49,14 +48,13 @@ public sealed class OwnTableWalkRatchetTests
     ];
 
     /// <summary>
-    /// The two files that own the shared walk permanently: the authority that decides which table is a
-    /// chart, and the base whose overload the converted adapters call. They are destinations, not
-    /// targets, so they never leave the set; a test below pins them separately.
+    /// The file that calls the contract predicate directly and forever: the locator, which decides which
+    /// table is a chart's. It is a destination, not a target, so it never leaves the set. The shared walker
+    /// does not call the predicate itself — it applies the one it is handed — and the fact below pins that.
     /// </summary>
     private static readonly string[] _permanentAuthorityFiles =
     [
         "src/GanttCreator.Office/ExcelGanttChartLocator.cs",
-        "src/GanttCreator.Office/ExcelTableAdapterBase.cs",
     ];
 
     [Fact]
@@ -82,13 +80,12 @@ public sealed class OwnTableWalkRatchetTests
     }
 
     [Fact]
-    public void The_authority_and_the_base_still_own_the_walk()
+    public void The_walker_still_applies_the_predicate_it_is_handed()
     {
-        string root = FindRepositoryRoot();
-        string[] missing = [.. _permanentAuthorityFiles
-            .Where(file => !CallsTheSharedPredicate(File.ReadAllText(Path.Combine(root, file))))];
+        string walker = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "src", "GanttCreator.Office", "GanttChartTableWalk.cs"));
 
-        Assert.Empty(missing);
+        Assert.Contains("isContractTable(", walker, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,21 +93,29 @@ public sealed class OwnTableWalkRatchetTests
     {
         Assert.True(CallsTheSharedPredicate("if (GanttChartContract.IsDataTableName(located.Name))"));
         Assert.True(CallsTheSharedPredicate("if (Core.GanttChartContract.IsDataTableName(listObject.Name))"));
+        Assert.True(CallsTheSharedPredicate("if (GanttChartContract.IsDataTableNameExact(table.Name))"));
     }
+
+    [Fact]
+    public void The_detector_ignores_a_method_group_passed_to_the_shared_walker() =>
+        Assert.False(CallsTheSharedPredicate(
+            "GanttChartTableWalk.TryLocate(sheets, chart, this, GanttChartContract.IsDataTableName, out _, out _);"));
 
     [Fact]
     public void The_detector_ignores_a_file_without_the_call() =>
         Assert.False(CallsTheSharedPredicate("string name = table.Name;"));
 
     /// <summary>
-    /// Whether a source text calls the shared predicate: both the owning type and the member name must
-    /// appear, which is what a call site contains and a lone mention of either does not.
+    /// Whether a source text calls the shared predicate: both the owning type and the member name with an
+    /// open parenthesis must appear. A method-group argument (<c>GanttChartContract.IsDataTableName</c>
+    /// passed to the shared walker) has no parenthesis and is therefore not a call site.
     /// </summary>
     /// <param name="text">One source file's text.</param>
     /// <returns><see langword="true"/> when the file calls the predicate.</returns>
     private static bool CallsTheSharedPredicate(string text) =>
         text.Contains("GanttChartContract", StringComparison.Ordinal)
-        && text.Contains("IsDataTableName", StringComparison.Ordinal);
+        && (text.Contains("IsDataTableName(", StringComparison.Ordinal)
+            || text.Contains("IsDataTableNameExact(", StringComparison.Ordinal));
 
     private static string FindRepositoryRoot()
     {

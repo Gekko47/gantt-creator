@@ -362,6 +362,13 @@ public sealed class ProtectionGuardFirstTests
         "src/GanttCreator.Office/IConfigRepairer.cs",
         "src/GanttCreator.Office/IConfigSheetVisibilityRepairer.cs",
         "src/GanttCreator.Office/IPlotAnchorRepairer.cs",
+        // R11.3b: the shared chart-table traversal reads workbook proxies and releases the
+        // ones it does not return; it never mutates. The adapters it serves remain
+        // registered above, and each still consults the guard before its own first write.
+        "src/GanttCreator.Office/GanttChartTableWalk.cs",
+        // R11.3b: the one best-effort proxy release. It frees a proxy the caller acquired
+        // and does not return; it touches no worksheet content.
+        "src/GanttCreator.Office/ComProxyRelease.cs",
         "src/GanttCreator.Office/IGanttRowIdentityRepairer.cs",
         "src/GanttCreator.Office/IExcelApplicationAdapter.cs",
         "src/GanttCreator.Office/ISheetChangeAnalyzer.cs",

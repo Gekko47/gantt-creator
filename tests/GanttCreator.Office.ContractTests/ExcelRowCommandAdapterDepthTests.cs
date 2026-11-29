@@ -172,13 +172,14 @@ public sealed class ExcelRowCommandAdapterDepthTests
         object? application,
         IWorksheetProtectionGuard guard,
         IReadOnlyList<Excel._Worksheet?> sheets,
-        IReadOnlyList<Excel.ListObject> tables) : ExcelPlotAnchorRepairer(application, guard)
+        IReadOnlyList<Excel.ListObject> tables,
+        Func<Excel.ListObjects, int, Excel.ListObject>? tableAt = null) : ExcelPlotAnchorRepairer(application, guard)
     {
         internal override Excel.Worksheet GetSheetAt(Excel.Sheets sheets1, int index) =>
             (Excel.Worksheet)sheets[index - 1]!;
 
         internal override Excel.ListObject GetTableAt(Excel.ListObjects objects, int index) =>
-            tables[index - 1];
+            tableAt is null ? tables[index - 1] : tableAt(objects, index);
     }
 
     private static Mock<IWorksheetProtectionGuard> Guard(ProtectionGuardOutcome target)
@@ -339,5 +340,57 @@ public sealed class ExcelRowCommandAdapterDepthTests
             Table(GanttTableSchema.TableName));
 
         Assert.Equal(PlotAnchorRepairRefusalReason.NameWriteFailed, repairer.Repair().Refusal);
+    }
+
+    [Fact]
+    public void Repair_targets_the_requested_chart_and_not_the_first_table()
+    {
+        Mock<Excel.ListObjects> firstTables = new();
+        _ = firstTables.SetupGet(o => o.Count).Returns(1);
+        Mock<Excel.ListObjects> secondTables = new();
+        _ = secondTables.SetupGet(o => o.Count).Returns(1);
+
+        Excel.ListObject firstTable = Table(GanttTableSchema.TableName);
+        Excel.ListObject secondTable = Table(GanttTableSchema.TableName + "_2");
+
+        Mock<Excel.Worksheet> first = new();
+        _ = first.SetupGet(s => s.Name).Returns("Gantt");
+        _ = first.SetupGet(s => s.ListObjects).Returns(firstTables.Object);
+        _ = first.SetupGet(s => s.Names).Returns(new Mock<Excel.Names>().Object);
+
+        Mock<Excel.Worksheet> second = new();
+        _ = second.SetupGet(s => s.Name).Returns("Gantt (2)");
+        _ = second.SetupGet(s => s.ListObjects).Returns(secondTables.Object);
+        _ = second.SetupGet(s => s.Names).Returns(new Mock<Excel.Names>().Object);
+
+        Mock<IWorksheetProtectionGuard> guard = Guard(ProtectionGuardOutcome.NotProtected);
+        TestableRepairer repairer = new(
+            ApplicationWith(Sheets(2)),
+            guard.Object,
+            [first.Object, second.Object],
+            [firstTable, secondTable],
+            (objects, _) => ReferenceEquals(objects, firstTables.Object) ? firstTable : secondTable);
+
+        var chartB = new GanttChartRef(GanttChartId.New(), "Gantt (2)", GanttTableSchema.TableName + "_2");
+
+        PlotAnchorRepairOutcome outcome = repairer.Repair(chartB);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
+        guard.Verify(g => g.QueryTarget(second.Object), Times.Once);
+        guard.Verify(g => g.QueryTarget(first.Object), Times.Never);
+    }
+
+    [Fact]
+    public void Repair_refuses_an_absent_chart_instead_of_repairing_another_one()
+    {
+        var repairer = Repairer(
+            ApplicationWith(OneSheet()),
+            GanttSheetWithNames(),
+            ProtectionGuardOutcome.NotProtected,
+            Table(GanttTableSchema.TableName));
+
+        var absent = new GanttChartRef(GanttChartId.New(), "Gantt Data (9)", "tblGanttData_9");
+
+        Assert.Equal(PlotAnchorRepairRefusalReason.TableMissing, repairer.Repair(absent).Refusal);
     }
 }

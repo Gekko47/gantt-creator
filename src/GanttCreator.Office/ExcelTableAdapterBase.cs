@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using GanttCreator.Core;
 using Microsoft.Office.Interop.Excel;
 
@@ -26,7 +25,7 @@ namespace GanttCreator.Office;
 /// cannot contain COM indexed properties, and the contract tests substitute them.
 /// </para>
 /// </remarks>
-public abstract class ExcelTableAdapterBase
+public abstract class ExcelTableAdapterBase : ITableWalkSeams
 {
     /// <summary>Reads the sheet count. Test seam over <c>Sheets.Count</c>.</summary>
     internal virtual int GetSheetCount(Sheets sheets) => sheets.Count;
@@ -84,70 +83,14 @@ public abstract class ExcelTableAdapterBase
         Sheets sheets,
         GanttChartRef? activeChart,
         out Worksheet? worksheet,
-        out ListObject? table)
-    {
-        ArgumentNullException.ThrowIfNull(sheets);
-
-        worksheet = null;
-        table = null;
-        int sheetCount = GetSheetCount(sheets);
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            object? sheet = GetSheetAt(sheets, sheetIndex);
-            if (sheet is not Worksheet candidate)
-            {
-                // A chart sheet carries no list objects. The proxy was acquired
-                // here and is not returned, so it is released here (D1).
-                ReleaseAcquired(sheet);
-                continue;
-            }
-
-            bool found = false;
-            ListObjects listObjects = candidate.ListObjects;
-            try
-            {
-                int tableCount = GetListObjectCount(listObjects);
-                for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-                {
-                    ListObject? located = GetTableAt(listObjects, tableIndex);
-                    if (located is null)
-                    {
-                        continue;
-                    }
-
-                    if (!GanttChartContract.IsDataTableName(located.Name)
-                        || !GanttChartResolution.Matches(activeChart, candidate.Name, located.Name))
-                    {
-                        // Skipped: this adapter acquired it and does not return it, or it is
-                        // another chart's table, which the caller never asked for.
-                        ReleaseAcquired(located);
-                        continue;
-                    }
-
-                    worksheet = candidate;
-                    table = located;
-                    found = true;
-                    break;
-                }
-            }
-            finally
-            {
-                ReleaseAcquired(listObjects);
-                if (!found)
-                {
-                    // Not the owning sheet, and the caller never sees it.
-                    ReleaseAcquired(candidate);
-                }
-            }
-
-            if (found)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        out ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            activeChart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     /// <summary>
     /// Builds the schema-column to table-column index map from the live column
@@ -200,20 +143,15 @@ public abstract class ExcelTableAdapterBase
     /// escape into Excel. A non-COM value (a test mock) is ignored, and a refused
     /// release is swallowed because the read has already produced its answer.
     /// </remarks>
-    internal virtual void ReleaseAcquired(object? proxy)
-    {
-        if (proxy is null || !Marshal.IsComObject(proxy))
-        {
-            return;
-        }
+    internal virtual void ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
-        try
-        {
-            _ = Marshal.ReleaseComObject(proxy);
-        }
-        catch (Exception ex) when (ex is ArgumentException or COMException)
-        {
-            _ = ex;
-        }
-    }
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => GetListObjectCount(objects);
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ReleaseAcquired(proxy);
 }
