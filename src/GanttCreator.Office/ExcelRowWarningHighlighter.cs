@@ -93,6 +93,31 @@ public class ExcelRowWarningHighlighter(
     private const string _highlightsPropertyName = "GanttCreator.RowHighlights";
 
     /// <summary>
+    /// The workbook-scoped defined name that persists one chart's highlight addresses.
+    /// </summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the workbook's first chart.</param>
+    /// <returns>
+    /// The historical name for the default chart, or a per-chart name for any other chart.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The default chart keeps the pre-R11.3 name so an existing workbook's persisted highlights
+    /// still load. A non-default chart gets its own name because the persisted form records row and
+    /// column but no sheet: with one shared name, a reconcile on chart B read chart A's addresses as
+    /// its own and cleared the wrong sheet's fills.
+    /// </para>
+    /// <para>
+    /// The suffix is the identifier with its hyphen removed, because an Excel defined name cannot
+    /// contain one. The identifier is fixed-length lowercase hex after a constant prefix, so the
+    /// substitution is unambiguous and stable across sessions.
+    /// </para>
+    /// </remarks>
+    internal static string HighlightsNameFor(GanttChartRef? chart) =>
+        chart is null || chart.Id.IsDefault
+            ? _highlightsPropertyName
+            : _highlightsPropertyName + "." + chart.Id.Value.Replace("-", string.Empty, StringComparison.Ordinal);
+
+    /// <summary>
     /// Every address this instance has filled, as <c>(Row, Column)</c> — <c>Column</c> is
     /// <see langword="null"/> for a whole-row fill — with the severity it was painted at.
     /// Used by <see cref="ReconcileHighlights"/> to compute the minimal diff.
@@ -122,8 +147,11 @@ public class ExcelRowWarningHighlighter(
     /// </remarks>
     private readonly Dictionary<(int Row, int? Column), GanttValidationSeverity?> _previousHighlights = [];
 
-    /// <summary>Set once <see cref="LoadHighlights"/> has run for the current workbook.</summary>
-    private bool _highlightsLoaded;
+    /// <summary>
+    /// The defined name <see cref="LoadHighlights"/> loaded, or <see langword="null"/> when it has
+    /// not run. Keyed by name so one instance asked about two charts cannot skip the second load.
+    /// </summary>
+    private string? _loadedHighlightsName;
 
     /// <summary>Fills or clears the entire visible row of <c>tblGanttData</c> body cells.</summary>
     /// <param name="rowNumber">The one-based body row.</param>
@@ -522,7 +550,7 @@ public class ExcelRowWarningHighlighter(
         {
             try
             {
-                SaveHighlights((Workbook)ws.Parent);
+                SaveHighlights((Workbook)ws.Parent, HighlightsNameFor(chart));
             }
             catch
             {
@@ -570,9 +598,11 @@ public class ExcelRowWarningHighlighter(
     };
 
     /// <summary>Loads previously persisted highlight addresses from a workbook-scoped defined name.</summary>
-    private void LoadHighlights(Workbook workbook)
+    /// <param name="workbook">The active workbook.</param>
+    /// <param name="nameText">The name that persists the chart's addresses.</param>
+    private void LoadHighlights(Workbook workbook, string nameText)
     {
-        if (_highlightsLoaded)
+        if (string.Equals(_loadedHighlightsName, nameText, StringComparison.Ordinal))
         {
             return;
         }
@@ -583,7 +613,7 @@ public class ExcelRowWarningHighlighter(
             Name? name = null;
             try
             {
-                name = workbook.Names.Item(_highlightsPropertyName);
+                name = workbook.Names.Item(nameText);
             }
             catch
             {
@@ -592,14 +622,12 @@ public class ExcelRowWarningHighlighter(
 
             if (name is null)
             {
-                _highlightsLoaded = true;
                 return;
             }
 
             string? refersTo = name.RefersTo;
             if (string.IsNullOrEmpty(refersTo))
             {
-                _highlightsLoaded = true;
                 return;
             }
 
@@ -616,7 +644,6 @@ public class ExcelRowWarningHighlighter(
 
             if (string.IsNullOrEmpty(value))
             {
-                _highlightsLoaded = true;
                 return;
             }
 
@@ -645,13 +672,15 @@ public class ExcelRowWarningHighlighter(
         }
         finally
         {
-            _highlightsLoaded = true;
+            _loadedHighlightsName = nameText;
         }
 #pragma warning restore CA1031
     }
 
     /// <summary>Persists current highlight addresses to a workbook-scoped defined name.</summary>
-    private void SaveHighlights(Workbook workbook)
+    /// <param name="workbook">The active workbook.</param>
+    /// <param name="nameText">The name that persists the chart's addresses.</param>
+    private void SaveHighlights(Workbook workbook, string nameText)
     {
 #pragma warning disable CA1031
         try
@@ -663,7 +692,7 @@ public class ExcelRowWarningHighlighter(
             Name? name = null;
             try
             {
-                name = workbook.Names.Item(_highlightsPropertyName);
+                name = workbook.Names.Item(nameText);
             }
             catch
             {
@@ -676,7 +705,7 @@ public class ExcelRowWarningHighlighter(
                 return;
             }
 
-            _ = workbook.Names.Add(_highlightsPropertyName, refersTo);
+            _ = workbook.Names.Add(nameText, refersTo);
         }
         catch
         {
@@ -708,7 +737,7 @@ public class ExcelRowWarningHighlighter(
 
         // Load previously persisted highlight addresses so corrections made
         // after a close/reopen are still reconciled against the tracking set.
-        LoadHighlights(workbook);
+        LoadHighlights(workbook, HighlightsNameFor(chart));
 
         ProtectionGuardOutcome protection = _protectionGuard.QueryTarget(worksheet);
         return protection != ProtectionGuardOutcome.NotProtected

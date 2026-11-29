@@ -648,6 +648,74 @@ public sealed class ExcelRowWarningHighlighterTests
     }
 
     /// <summary>
+    /// The default chart keeps the historical persisted-highlight name, so an existing workbook's
+    /// fills still load after the upgrade (ADR-0078 D10).
+    /// </summary>
+    [Fact]
+    public void The_default_chart_keeps_the_historical_highlights_name()
+    {
+        GanttChartRef defaultChart = new(GanttChartId.Default, "Gantt Data", GanttTableSchema.TableName);
+
+        Assert.Equal("GanttCreator.RowHighlights", ExcelRowWarningHighlighter.HighlightsNameFor(chart: null));
+        Assert.Equal("GanttCreator.RowHighlights", ExcelRowWarningHighlighter.HighlightsNameFor(defaultChart));
+    }
+
+    /// <summary>
+    /// A second chart gets its own legal defined name, because the persisted payload records row
+    /// and column but no sheet (ADR-0078 D10).
+    /// </summary>
+    /// <remarks>
+    /// An Excel defined name cannot contain a hyphen, so the identifier's constant <c>C-</c> prefix
+    /// separator is removed rather than copied.
+    /// </remarks>
+    [Fact]
+    public void A_non_default_chart_gets_its_own_legal_highlights_name()
+    {
+        GanttChartId id = GanttChartId.New();
+        GanttChartRef chart = new(id, "Gantt Data (2)", "tblGanttData_2");
+
+        string name = ExcelRowWarningHighlighter.HighlightsNameFor(chart);
+
+        Assert.StartsWith("GanttCreator.RowHighlights.", name, StringComparison.Ordinal);
+        Assert.DoesNotContain("-", name, StringComparison.Ordinal);
+        Assert.EndsWith(
+            id.Value.Replace("-", string.Empty, StringComparison.Ordinal), name, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_default_chart_reconcile_reads_and_writes_the_historical_highlights_name()
+    {
+        Harness harness = new();
+        harness.NameExists();
+
+        _ = harness.Highlighter.ReconcileHighlights(
+            [new HighlightTarget(1, null, GanttValidationSeverity.Error)]);
+
+        harness.Names.Verify(n => n.Item("GanttCreator.RowHighlights"), Times.AtLeastOnce);
+        Assert.Equal("=\"1|\"", harness.Name.Object.RefersTo);
+    }
+
+    [Fact]
+    public void A_non_default_chart_reconcile_uses_its_own_highlights_name()
+    {
+        Harness harness = new();
+        harness.NameExists();
+        harness.NameSheet("Gantt Data (2)");
+        harness.RenameTable("tblGanttData_2");
+        GanttChartId id = GanttChartId.New();
+        GanttChartRef chart = new(id, "Gantt Data (2)", "tblGanttData_2");
+
+        GanttValidationReportOutcome outcome = harness.Highlighter.ReconcileHighlights(
+            [new HighlightTarget(1, null, GanttValidationSeverity.Error)],
+            chart: chart);
+
+        Assert.True(outcome.Succeeded);
+        harness.Names.Verify(
+            n => n.Item(ExcelRowWarningHighlighter.HighlightsNameFor(chart)), Times.AtLeastOnce);
+        Assert.Equal("=\"1|\"", harness.Name.Object.RefersTo);
+    }
+
+    /// <summary>
     /// The adapter with its COM indexer seams substituted. Every indexer is a
     /// parameterised COM property, which cannot be expressed in a Moq setup, so the
     /// production seams exist for exactly this substitution.
@@ -848,6 +916,10 @@ public sealed class ExcelRowWarningHighlighterTests
         /// <param name="name">The replacement name.</param>
         public void RenameTable(string name) => _ = Table.SetupGet(t => t.Name).Returns(name);
 
+        /// <summary>Names the worksheet, which a resolved chart's sheet filter compares.</summary>
+        /// <param name="name">The worksheet name.</param>
+        public void NameSheet(string name) => _ = Worksheet.SetupGet(w => w.Name).Returns(name);
+
         /// <summary>Removes the table body, as an empty table reports none.</summary>
         public void RemoveTableBody() => _ = Table
             .SetupGet(t => t.DataBodyRange)
@@ -858,7 +930,14 @@ public sealed class ExcelRowWarningHighlighterTests
             .SetupGet(s => s.Count)
             .Throws(new InvalidOperationException("COM proxy is dead."));
 
-        /// <summary>Makes the workbook name resolve to the persisted-highlight name.</summary>
+        /// <summary>
+        /// Makes the workbook name resolve to the persisted-highlight name, recording which name
+        /// the adapter asked for.
+        /// </summary>
+        /// <remarks>
+        /// <c>Names.Item</c> is a three-parameter COM property, so the callback must match that
+        /// arity even though only the first argument is meaningful.
+        /// </remarks>
         public void NameExists() => _ = Names
             .Setup(n => n.Item(It.IsAny<object>()))
             .Returns(Name.Object);
