@@ -143,4 +143,43 @@ public class GanttChartResolutionTests
         Assert.Null(GanttChartResolution.FindActive([], "Gantt Data"));
         Assert.Null(GanttChartResolution.FindActive([], null));
     }
+
+    [Fact]
+    public void No_requested_chart_matches_any_sheet_and_table() =>
+        Assert.True(GanttChartResolution.Matches(null, "Anything", "AnyTable"));
+
+    [Fact]
+    public void The_requested_chart_matches_its_own_sheet_and_table()
+    {
+        GanttChartRef chart = new(GanttChartId.Default, Sheet(2), GanttChartContract.TableNameForOrdinal(2));
+
+        Assert.True(GanttChartResolution.Matches(chart, Sheet(2), GanttChartContract.TableNameForOrdinal(2)));
+    }
+
+    [Fact]
+    public void The_match_ignores_case_because_Excel_preserves_it()
+    {
+        GanttChartRef chart = new(GanttChartId.Default, Sheet(2), GanttChartContract.TableNameForOrdinal(2));
+
+        Assert.True(GanttChartResolution.Matches(
+            chart,
+            Sheet(2).ToUpperInvariant(),
+            GanttChartContract.TableNameForOrdinal(2).ToUpperInvariant()));
+    }
+
+    [Fact]
+    public void Another_charts_sheet_is_not_a_match()
+    {
+        GanttChartRef chart = new(GanttChartId.Default, Sheet(2), GanttChartContract.TableNameForOrdinal(2));
+
+        Assert.False(GanttChartResolution.Matches(chart, Sheet(1), GanttChartContract.TableNameForOrdinal(2)));
+    }
+
+    [Fact]
+    public void Another_charts_table_is_not_a_match()
+    {
+        GanttChartRef chart = new(GanttChartId.Default, Sheet(2), GanttChartContract.TableNameForOrdinal(2));
+
+        Assert.False(GanttChartResolution.Matches(chart, Sheet(2), GanttChartContract.TableNameForOrdinal(1)));
+    }
 }

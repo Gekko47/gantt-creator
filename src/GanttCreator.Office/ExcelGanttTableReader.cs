@@ -314,7 +314,7 @@ public class ExcelGanttTableReader(
     /// </summary>
     /// <remarks>
     /// This is the reference traversal the shared
-    /// <see cref="ExcelTableAdapterBase.TryLocateTable"/> mirrors, including its
+    /// <c>ExcelTableAdapterBase.TryLocateTable</c> mirrors, including its
     /// release policy: skipped proxies are released, and the returned table and
     /// owner are not. It keeps its own copy because its out-parameter contract and
     /// its <see cref="ReleaseAcquired"/> test seam predate the base, and the reader's

@@ -104,6 +104,25 @@ public static class GanttChartResolution
         GanttChartContract.TryParseTableOrdinal(tableName, out int ordinal) ? ordinal : int.MaxValue;
 
     /// <summary>
+    /// Whether a live sheet and table are the requested chart's.
+    /// </summary>
+    /// <param name="chart">The requested chart, or <see langword="null"/>.</param>
+    /// <param name="sheetName">The candidate worksheet name.</param>
+    /// <param name="tableName">The candidate data-table name.</param>
+    /// <returns>
+    /// <see langword="true"/> when no chart was requested, or when both names match the chart's.
+    /// </returns>
+    /// <remarks>
+    /// Both comparisons are case-insensitive because Excel preserves whatever case a sheet or table was
+    /// created with. This is the filter an adapter applies after it has been handed a resolved chart: a
+    /// table belonging to a different chart is never accepted as a fallback.
+    /// </remarks>
+    public static bool Matches(GanttChartRef? chart, string sheetName, string tableName) =>
+        chart is null
+        || (string.Equals(chart.SheetName, sheetName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(chart.DataTableName, tableName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// The chart a sheet names.
     /// </summary>
     /// <param name="charts">The resolved charts.</param>

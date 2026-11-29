@@ -47,8 +47,42 @@ public abstract class ExcelTableAdapterBase
     /// <param name="worksheet">The resolved worksheet, or <see langword="null"/>.</param>
     /// <param name="table">The resolved table, or <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when the table was found.</returns>
+    /// <remarks>
+    /// The uncharted walk: the first contract table in sheet order, exactly as every adapter has always
+    /// resolved it. An adapter that has been given a resolved chart uses the three-argument overload.
+    /// </remarks>
     internal virtual bool TryLocateTable(
         Sheets sheets,
+        out Worksheet? worksheet,
+        out ListObject? table) =>
+        TryLocateTable(sheets, activeChart: null, out worksheet, out table);
+
+    /// <summary>
+    /// Finds a specific chart's worksheet and table (ADR-0078 D4).
+    /// </summary>
+    /// <param name="sheets">The workbook's sheets.</param>
+    /// <param name="activeChart">
+    /// The chart the caller resolved, or <see langword="null"/> to keep the first-match walk.
+    /// </param>
+    /// <param name="worksheet">The resolved worksheet, or <see langword="null"/>.</param>
+    /// <param name="table">The resolved table, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the requested table was found.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The caller owns the refusal.</b> With a chart supplied, only that chart's sheet and table are
+    /// accepted, and a missing one resolves to nothing rather than falling back to another chart: the
+    /// chart came from the locator, so a different answer would be a wrong-target write. With no chart
+    /// the method is the first-match walk, so every unconverted adapter and every existing contract test
+    /// keeps its behaviour exactly.
+    /// </para>
+    /// <para>
+    /// ADR-0078 D4's "several charts and no active chart refuses" is decided where the chart is resolved,
+    /// not here: this class cannot see which sheet the user is looking at.
+    /// </para>
+    /// </remarks>
+    internal virtual bool TryLocateTable(
+        Sheets sheets,
+        GanttChartRef? activeChart,
         out Worksheet? worksheet,
         out ListObject? table)
     {
@@ -81,16 +115,19 @@ public abstract class ExcelTableAdapterBase
                         continue;
                     }
 
-                    if (GanttChartContract.IsDataTableName(located.Name))
+                    if (!GanttChartContract.IsDataTableName(located.Name)
+                        || !GanttChartResolution.Matches(activeChart, candidate.Name, located.Name))
                     {
-                        worksheet = candidate;
-                        table = located;
-                        found = true;
-                        break;
+                        // Skipped: this adapter acquired it and does not return it, or it is
+                        // another chart's table, which the caller never asked for.
+                        ReleaseAcquired(located);
+                        continue;
                     }
 
-                    // Skipped: this adapter acquired it and does not return it.
-                    ReleaseAcquired(located);
+                    worksheet = candidate;
+                    table = located;
+                    found = true;
+                    break;
                 }
             }
             finally
