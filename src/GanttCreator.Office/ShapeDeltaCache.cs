@@ -1,37 +1,76 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using GanttCreator.Core;
 using GanttCreator.Core.Scene;
 
 namespace GanttCreator.Office;
 
 /// <summary>In-memory signatures for the last fully reconciled shape payloads.</summary>
-/// <remarks>Stores identifiers, hashes, and z-order only; rendered/user text is never retained.</remarks>
+/// <remarks>
+/// <para>
+/// Stores identifiers, hashes, and z-order only; rendered/user text is never retained.
+/// </para>
+/// <para>
+/// <b>One bucket per chart (ADR-0078 D7).</b> Shape ids repeat across charts (the same row id and
+/// primitive suffix), so a single snapshot would let a pass on chart A conclude that chart B's
+/// shapes are already current and skip them. The legacy members (<see cref="Snapshot"/>,
+/// <see cref="Commit"/>) address the no-chart/default bucket and keep the one-chart workbook
+/// byte-identical; the chart-aware members are the surface the per-chart scheduler uses.
+/// </para>
+/// </remarks>
 public sealed class ShapeDeltaCache
 {
-    private IReadOnlyDictionary<string, string>? _signatures;
-    private IReadOnlyDictionary<string, ShapePartSignatures>? _parts;
-    private IReadOnlyList<string>? _backToFront;
-    private string? _layout;
+    private readonly Dictionary<GanttChartId, Entry> _entries = [];
 
-    /// <summary>Gets the last successful snapshot, or null after invalidation.</summary>
-    public ShapeDeltaSnapshot? Snapshot => _signatures is null || _backToFront is null
-        ? null
-        : new ShapeDeltaSnapshot(_signatures, _backToFront)
-        {
-            Parts = _parts ?? new Dictionary<string, ShapePartSignatures>(),
-            Layout = _layout ?? string.Empty,
-        };
+    /// <summary>One chart's last successful snapshot.</summary>
+    private sealed class Entry
+    {
+        public IReadOnlyDictionary<string, string>? Signatures { get; set; }
 
-    /// <summary>Commits desired payload signatures after complete host success.</summary>
+        public IReadOnlyDictionary<string, ShapePartSignatures>? Parts { get; set; }
+
+        public IReadOnlyList<string>? BackToFront { get; set; }
+
+        public string? Layout { get; set; }
+
+        public ShapeDeltaSnapshot? ToSnapshot() => Signatures is null || BackToFront is null
+            ? null
+            : new ShapeDeltaSnapshot(Signatures, BackToFront)
+            {
+                Parts = Parts ?? new Dictionary<string, ShapePartSignatures>(),
+                Layout = Layout ?? string.Empty,
+            };
+    }
+
+    /// <summary>Gets the last successful snapshot for the no-chart/default bucket.</summary>
+    public ShapeDeltaSnapshot? Snapshot => SnapshotFor(chart: null);
+
+    /// <summary>Gets the last successful snapshot committed for one chart.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default bucket.</param>
+    /// <returns>The snapshot, or <see langword="null"/> when that chart has none.</returns>
+    public ShapeDeltaSnapshot? SnapshotFor(GanttChartRef? chart) => EntryFor(chart, create: false)?.ToSnapshot();
+
+    /// <summary>Commits desired payload signatures for the no-chart/default bucket.</summary>
     /// <param name="desired">The desired shape set the host accepted.</param>
     /// <param name="layout">
     /// The measured worksheet layout the shapes were placed against, or null when the caller does
     /// not compute one (in which case the next pass verifies geometry against the host, as before).
     /// </param>
-    public void Commit(IReadOnlyList<OfficeShapeRequest> desired, string? layout = null)
+    public void Commit(IReadOnlyList<OfficeShapeRequest> desired, string? layout = null) =>
+        CommitFor(chart: null, desired, layout);
+
+    /// <summary>Commits desired payload signatures for one chart after complete host success.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default bucket.</param>
+    /// <param name="desired">The desired shape set the host accepted.</param>
+    /// <param name="layout">The measured layout, or null when the caller does not compute one.</param>
+    public void CommitFor(
+        GanttChartRef? chart,
+        IReadOnlyList<OfficeShapeRequest> desired,
+        string? layout = null)
     {
         ArgumentNullException.ThrowIfNull(desired);
-        _layout = layout;
+        Entry entry = EntryFor(chart, create: true)!;
+        entry.Layout = layout;
         Dictionary<string, string> signatures = new(StringComparer.Ordinal);
         Dictionary<string, ShapePartSignatures> parts = new(StringComparer.Ordinal);
         foreach (OfficeShapeRequest request in desired)
@@ -43,9 +82,9 @@ public sealed class ShapeDeltaCache
                 AppearanceSignature(request)));
         }
 
-        _signatures = signatures;
-        _parts = parts;
-        _backToFront = [.. desired.Select(request => request.PrimitiveId)];
+        entry.Signatures = signatures;
+        entry.Parts = parts;
+        entry.BackToFront = [.. desired.Select(request => request.PrimitiveId)];
     }
 
     internal static string Signature(OfficeShapeRequest request)
@@ -110,13 +149,35 @@ public sealed class ShapeDeltaCache
     private static string Hash<T>(T payload) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
 
-    /// <summary>Invalidates the snapshot after a possibly partial host mutation.</summary>
-    public void Invalidate()
+    /// <summary>Invalidates every chart's snapshot after a possibly partial host mutation.</summary>
+    /// <remarks>
+    /// Whole-cache by design: a partial mutation leaves the caller unable to prove which chart
+    /// was affected, so every chart re-verifies. <see cref="InvalidateFor"/> is the scoped form.
+    /// </remarks>
+    public void Invalidate() => _entries.Clear();
+
+    /// <summary>Invalidates one chart's snapshot, leaving every other chart's intact.</summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default bucket.</param>
+    public void InvalidateFor(GanttChartRef? chart) => _ = _entries.Remove(KeyFor(chart));
+
+    private static GanttChartId KeyFor(GanttChartRef? chart) => chart?.Id ?? GanttChartId.Default;
+
+    private Entry? EntryFor(GanttChartRef? chart, bool create)
     {
-        _signatures = null;
-        _parts = null;
-        _backToFront = null;
-        _layout = null;
+        GanttChartId key = KeyFor(chart);
+        if (_entries.TryGetValue(key, out Entry? entry))
+        {
+            return entry;
+        }
+
+        if (!create)
+        {
+            return null;
+        }
+
+        entry = new Entry();
+        _entries[key] = entry;
+        return entry;
     }
 
     /// <summary>
