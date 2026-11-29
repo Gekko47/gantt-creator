@@ -78,6 +78,17 @@ internal static class RefreshSheetCommand
     internal static IDisposable OpenProtectionWindow() =>
         ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application).Open();
 
+    /// <summary>
+    /// Resolves the chart the user is looking at, so an explicit Refresh targets it (R11.3e).
+    /// </summary>
+    /// <param name="application">The Excel application object, or null when there is no host.</param>
+    /// <returns>
+    /// The active chart, or <see langword="null"/> when no chart resolves — which is the
+    /// single-chart workbook and the historical first-match pass.
+    /// </returns>
+    internal static GanttChartRef? ResolveActiveChart(object? application) =>
+        new ExcelGanttChartLocator(application).FindActiveChart();
+
     internal static void ResetDeltaCache() => _shapeDeltaCache.Invalidate();
 
     /// <summary>
@@ -191,16 +202,21 @@ internal static class RefreshSheetCommand
         // Range.Select(), and that restore has to happen before the tab restore below.
         GanttRefreshOutcome? outcome = null;
         long refreshCompleted = Stopwatch.GetTimestamp();
+        // R11.3e: an explicit Refresh targets the chart the user is looking at, not the workbook's
+        // first readable chart. Resolution happens once, before the window opens, so the release and
+        // the pass agree on the same sheet. A null chart is the previous behaviour and every
+        // single-chart workbook.
+        GanttChartRef? chart = ResolveActiveChart(application);
         // The explicit Refresh repairs everything it is given: the classification and the table's
         // cell locks. That is what makes the automatic pass's declining of both safe.
         try
         {
-            using IDisposable window = ProtectionWindowFor(application).Open(repairCells: true);
+            using IDisposable window = ProtectionWindowFor(application).Open(repairCells: true, chart: chart);
             GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
                 application,
                 useDeltaCache: false,
                 repairColumnClassification: true);
-            outcome = orchestrator.Refresh();
+            outcome = orchestrator.Refresh(chart);
             refreshCompleted = Stopwatch.GetTimestamp();
         }
         finally
@@ -374,7 +390,13 @@ internal static class RefreshSheetCommand
     /// <summary>Runs an injected refresh, for tests and for the R4.9 wiring.</summary>
     /// <param name="orchestrator">The refresh service to invoke.</param>
     /// <param name="presenter">The user-facing presenter for a non-success outcome.</param>
-    internal static void Run(IGanttRefreshOrchestrator orchestrator, Action<string> presenter)
+    /// <param name="chart">
+    /// The chart the pass targets, or <see langword="null"/> for the historical first-match pass.
+    /// </param>
+    internal static void Run(
+        IGanttRefreshOrchestrator orchestrator,
+        Action<string> presenter,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(orchestrator);
         ArgumentNullException.ThrowIfNull(presenter);
@@ -382,7 +404,7 @@ internal static class RefreshSheetCommand
         // Exactly one call. A retry loop here would re-run the whole pipeline against
         // a chart the first attempt already partly wrote, which is how a transient
         // COM refusal becomes a corrupted sheet. The user refreshes again instead.
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(chart);
         if (outcome.Succeeded)
         {
             return;

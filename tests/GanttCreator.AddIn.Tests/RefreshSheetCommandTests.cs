@@ -40,11 +40,39 @@ public class RefreshSheetCommandTests
     public void Run_invokes_the_orchestrator_exactly_once()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh()).Returns(Success());
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
 
         RefreshSheetCommand.Run(orchestrator.Object, _ => { });
 
-        orchestrator.Verify(o => o.Refresh(), Times.Once);
+        orchestrator.Verify(o => o.Refresh(It.IsAny<GanttChartRef?>()), Times.Once);
+    }
+
+    /// <summary>
+    /// R11.3e: a supplied chart is forwarded to the orchestrator rather than silently dropped,
+    /// so the pass renders the sheet the user is looking at instead of the first readable chart.
+    /// </summary>
+    [Fact]
+    public void Run_forwards_the_chart_it_was_given()
+    {
+        var orchestrator = new Mock<IGanttRefreshOrchestrator>();
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt 2", "tblGanttData_2");
+
+        RefreshSheetCommand.Run(orchestrator.Object, _ => { }, chart);
+
+        orchestrator.Verify(o => o.Refresh(chart), Times.Once);
+        orchestrator.Verify(o => o.Refresh(null), Times.Never);
+    }
+
+    /// <summary>
+    /// R11.3e: with no Excel host there is no active chart, so the explicit pass keeps the
+    /// historical first-match behaviour instead of failing to resolve.
+    /// </summary>
+    [Fact]
+    public void ResolveActiveChart_returns_null_without_a_host()
+    {
+        Assert.Null(RefreshSheetCommand.ResolveActiveChart(null));
+        Assert.Null(RefreshSheetCommand.ResolveActiveChart(new object()));
     }
 
     /// <summary>
@@ -69,7 +97,7 @@ public class RefreshSheetCommandTests
     public void Run_presents_nothing_when_the_refresh_succeeded()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh()).Returns(Success());
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
         var presented = new List<string>();
 
         RefreshSheetCommand.Run(orchestrator.Object, presented.Add);
@@ -83,7 +111,7 @@ public class RefreshSheetCommandTests
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
         _ = orchestrator
-            .Setup(o => o.Refresh())
+            .Setup(o => o.Refresh(It.IsAny<GanttChartRef?>()))
             .Returns(Refused(GanttRefreshRefusal.BlockingValidationErrors));
         var presented = new List<string>();
 
@@ -104,7 +132,9 @@ public class RefreshSheetCommandTests
     public void A_presenter_that_throws_does_not_escape_into_excel()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh()).Returns(Refused(GanttRefreshRefusal.TargetProtected));
+        _ = orchestrator
+            .Setup(o => o.Refresh(It.IsAny<GanttChartRef?>()))
+            .Returns(Refused(GanttRefreshRefusal.TargetProtected));
 
         RefreshSheetCommand.Run(orchestrator.Object, _ => throw new InvalidOperationException("no UI"));
     }
@@ -124,7 +154,7 @@ public class RefreshSheetCommandTests
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
         _ = orchestrator
-            .Setup(o => o.Refresh())
+            .Setup(o => o.Refresh(It.IsAny<GanttChartRef?>()))
             .Returns(Refused(GanttRefreshRefusal.PartialReconciliation));
         var presented = new List<string>();
 
@@ -138,7 +168,7 @@ public class RefreshSheetCommandTests
     public void Run_refuses_null_arguments()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh()).Returns(Success());
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
 
         Assert.Throws<ArgumentNullException>(() => RefreshSheetCommand.Run(null!, _ => { }));
         Assert.Throws<ArgumentNullException>(() => RefreshSheetCommand.Run(orchestrator.Object, null!));
