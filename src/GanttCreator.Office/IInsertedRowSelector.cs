@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
@@ -23,12 +25,19 @@ public interface IInsertedRowSelector
 {
     /// <summary>Selects the given one-based body row of the visible Gantt table.</summary>
     /// <param name="bodyIndex">The one-based body-row index to select.</param>
-    void SelectBodyRow(int bodyIndex);
+    /// <param name="chart">
+    /// The chart whose row is selected, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
+    void SelectBodyRow(int bodyIndex, GanttChartRef? chart = null);
 
     /// <summary>
     /// Selects the cell in the user's CURRENT column of the given one-based body row.
     /// </summary>
     /// <param name="bodyIndex">The one-based body-row index whose cell is selected.</param>
+    /// <param name="chart">
+    /// The chart whose row is selected, or <see langword="null"/> for the workbook's first chart.
+    /// </param>
     /// <remarks>
     /// <para>
     /// The commands that relocate a row (promote, demote, move up, move down) rewrite
@@ -43,5 +52,5 @@ public interface IInsertedRowSelector
     /// still the user's, and nothing has to be captured before the mutation.
     /// </para>
     /// </remarks>
-    void SelectBodyCell(int bodyIndex);
+    void SelectBodyCell(int bodyIndex, GanttChartRef? chart = null);
 }

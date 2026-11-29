@@ -830,7 +830,7 @@ internal sealed class RefreshFakes
 
     private sealed class FakeIdentityRepairer(RefreshFakes owner) : IGanttRowIdentityRepairer
     {
-        public GanttRowIdentityRepairOutcome Repair()
+        public GanttRowIdentityRepairOutcome Repair(GanttChartRef? chart = null)
         {
             owner.Steps.Add("Identity");
             return owner.IdentityRefused
@@ -877,18 +877,29 @@ internal sealed class RefreshFakes
 
     private sealed class FakeRowWarningHighlighter(RefreshFakes owner) : IRowWarningHighlighter
     {
-        public GanttValidationReportOutcome HighlightRow(int rowNumber, GanttValidationSeverity severity) =>
+        public GanttValidationReportOutcome HighlightRow(
+            int rowNumber,
+            GanttValidationSeverity severity,
+            GanttChartRef? chart = null) =>
             GanttValidationReportOutcome.Ok(0);
 
-        public GanttValidationReportOutcome HighlightCell(int rowNumber, int column, GanttValidationSeverity severity) =>
+        public GanttValidationReportOutcome HighlightCell(
+            int rowNumber,
+            int column,
+            GanttValidationSeverity severity,
+            GanttChartRef? chart = null) =>
             GanttValidationReportOutcome.Ok(0);
 
-        public GanttValidationReportOutcome ClearHighlight(int rowNumber, int? column = null) =>
+        public GanttValidationReportOutcome ClearHighlight(
+            int rowNumber,
+            int? column = null,
+            GanttChartRef? chart = null) =>
             GanttValidationReportOutcome.Ok(0);
 
         public GanttValidationReportOutcome ReconcileHighlights(
             IReadOnlyList<HighlightTarget> currentTargets,
-            IReadOnlyList<int>? rowsToReconcile = null)
+            IReadOnlyList<int>? rowsToReconcile = null,
+            GanttChartRef? chart = null)
         {
             owner.Steps.Add("Highlights");
             owner.HighlightReconciliations.Add(currentTargets);

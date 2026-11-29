@@ -72,7 +72,7 @@ public class ExcelWorkbookInitialiser(
     IConfigCatalogueWriter? catalogueWriter = null,
     IWorksheetProtectionGuard? protectionGuard = null,
     ITypeOptionsMaterialiser? typeOptionsMaterialiser = null,
-    Action<string>? trace = null) : IWorkbookInitialiser
+    Action<string>? trace = null) : IWorkbookInitialiser, ITableWalkSeams
 {
     /// <summary>
     /// Optional technical-record sink. When supplied, one
@@ -501,28 +501,24 @@ public class ExcelWorkbookInitialiser(
     /// <returns><see langword="true"/> when the table name is already taken on any worksheet.</returns>
     private bool AnyWorksheetContainsTable(Sheets sheets)
     {
-        int count = sheets.Count;
-        for (int index = 1; index <= count; index++)
+        ArgumentNullException.ThrowIfNull(sheets);
+
+        if (!GanttChartTableWalk.TryLocate(
+                sheets,
+                chart: null,
+                this,
+                GanttChartContract.IsDataTableName,
+                out Worksheet? worksheet,
+                out ListObject? table)
+            || worksheet is null
+            || table is null)
         {
-            // Only worksheets carry ListObjects; chart sheets are skipped
-            // because the cast to Excel.Worksheet fails for them.
-            object sheet = GetSheetAt(sheets, index);
-            if (sheet is Worksheet worksheet)
-            {
-                ListObjects listObjects = worksheet.ListObjects;
-                int tableCount = listObjects.Count;
-                for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-                {
-                    ListObject table = GetTableAt(listObjects, tableIndex);
-                    if (GanttChartContract.IsDataTableName(table.Name))
-                    {
-                        return true;
-                    }
-                }
-            }
+            return false;
         }
 
-        return false;
+        ComProxyRelease.Release(table);
+        ComProxyRelease.Release(worksheet);
+        return true;
     }
 
     /// <summary>
@@ -907,15 +903,13 @@ public class ExcelWorkbookInitialiser(
             // yields two RCWs for one host collection, which is exactly the chained
             // access the COM-ownership rule forbids.
             ListObjects listObjects = target.ListObjects;
-            int tableCount = listObjects.Count;
-            for (int index = 1; index <= tableCount; index++)
-            {
-                ListObject table = GetTableAt(listObjects, index);
-                if (GanttChartContract.IsDataTableName(table.Name))
-                {
-                    return table;
-                }
-            }
+            return GanttChartTableWalk.TryLocate(
+                listObjects,
+                this,
+                GanttChartContract.IsDataTableName,
+                out ListObject? table)
+                ? table
+                : null;
         }
         catch (System.Runtime.InteropServices.COMException)
         {
@@ -924,6 +918,18 @@ public class ExcelWorkbookInitialiser(
 
         return null;
     }
+
+    // ---- ITableWalkSeams (explicit: the seams stay internal to this initialiser) ----
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => sheets.Count;
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => objects.Count;
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>
     /// Determines whether the worksheet is protected against edits.

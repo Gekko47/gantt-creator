@@ -50,11 +50,18 @@ public interface IRowWarningHighlighter
     /// <see cref="GanttValidationSeverity.Warning"/> for pastel amber fill,
     /// or any other value to clear.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose table is filled, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
     /// <returns>
     /// The count of cells filled or cleared, or a typed refusal. On a refusal
     /// nothing was mutated.
     /// </returns>
-    GanttValidationReportOutcome HighlightRow(int rowNumber, GanttValidationSeverity severity);
+    GanttValidationReportOutcome HighlightRow(
+        int rowNumber,
+        GanttValidationSeverity severity,
+        GanttChartRef? chart = null);
 
     /// <summary>
     /// Fills or clears a single user-visible data cell at
@@ -67,11 +74,16 @@ public interface IRowWarningHighlighter
     /// <see cref="GanttValidationSeverity.Warning"/> for pastel amber fill,
     /// or any other value to clear.
     /// </param>
+    /// <param name="chart">The chart whose table is filled, or <see langword="null"/>.</param>
     /// <returns>
     /// The count of cells filled or cleared, or a typed refusal. On a refusal
     /// nothing was mutated.
     /// </returns>
-    GanttValidationReportOutcome HighlightCell(int rowNumber, int column, GanttValidationSeverity severity);
+    GanttValidationReportOutcome HighlightCell(
+        int rowNumber,
+        int column,
+        GanttValidationSeverity severity,
+        GanttChartRef? chart = null);
 
     /// <summary>
     /// Clears the highlight fill from <paramref name="rowNumber"/>, or from a
@@ -79,11 +91,15 @@ public interface IRowWarningHighlighter
     /// </summary>
     /// <param name="rowNumber">The one-based body-row index.</param>
     /// <param name="column">The optional 1-based body-column index.</param>
+    /// <param name="chart">The chart whose table is cleared, or <see langword="null"/>.</param>
     /// <returns>
     /// The count of cells cleared, or a typed refusal. On a refusal nothing
     /// was mutated.
     /// </returns>
-    GanttValidationReportOutcome ClearHighlight(int rowNumber, int? column = null);
+    GanttValidationReportOutcome ClearHighlight(
+        int rowNumber,
+        int? column = null,
+        GanttChartRef? chart = null);
 
     /// <summary>
     /// Reconciles the highlight fills against the supplied targets, performing
@@ -116,13 +132,15 @@ public interface IRowWarningHighlighter
     /// all previously highlighted rows are reconciled (the full-refresh
     /// behaviour).
     /// </param>
+    /// <param name="chart">The chart whose table is reconciled, or <see langword="null"/>.</param>
     /// <returns>
     /// The count of cells cleared or filled, or a typed refusal. On a refusal
     /// nothing was mutated.
     /// </returns>
     GanttValidationReportOutcome ReconcileHighlights(
         IReadOnlyList<HighlightTarget> currentTargets,
-        IReadOnlyList<int>? rowsToReconcile = null);
+        IReadOnlyList<int>? rowsToReconcile = null,
+        GanttChartRef? chart = null);
 }
 
 /// <summary>

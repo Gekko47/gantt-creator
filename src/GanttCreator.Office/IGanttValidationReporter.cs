@@ -30,9 +30,15 @@ public interface IGanttValidationReporter
     /// <c>Severity → Row → Field → Code</c> order produced by
     /// <see cref="Core.GanttRowValidator.Validate(IReadOnlyList{Core.GanttRowDto})"/>.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose cells are annotated, or <see langword="null"/> for the workbook's first
+    /// chart (ADR-0078 D4).
+    /// </param>
     /// <returns>
     /// The typed outcome: the count of notes written on success, or the refusal
     /// reason with <c>0</c> written. On a refusal nothing was mutated.
     /// </returns>
-    GanttValidationReportOutcome Report(IReadOnlyList<Core.GanttValidationIssue> issues);
+    GanttValidationReportOutcome Report(
+        IReadOnlyList<Core.GanttValidationIssue> issues,
+        Core.GanttChartRef? chart = null);
 }

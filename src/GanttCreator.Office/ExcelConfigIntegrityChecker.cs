@@ -9,7 +9,7 @@ public class ExcelConfigIntegrityChecker(
     object? application,
     IConfigCatalogueReader? catalogueReader = null,
     IGanttTableReader? tableReader = null
-) : IConfigIntegrityChecker
+) : IConfigIntegrityChecker, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IConfigCatalogueReader _catalogueReader = catalogueReader ?? new ExcelConfigCatalogueReader(application);
@@ -272,34 +272,26 @@ public class ExcelConfigIntegrityChecker(
             $"Catalogue reader refused: {refusal}."));
     }
 
-    private bool TryFindGanttTable(Excel.Sheets sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        int count = sheets.Count;
-        for (int sheetIndex = 1; sheetIndex <= count; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Excel.Worksheet candidate)
-            {
-                continue;
-            }
+    private bool TryFindGanttTable(Excel.Sheets sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart: null,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
-            Excel.ListObjects objects = candidate.ListObjects;
-            int objectCount = objects.Count;
-            for (int objectIndex = 1; objectIndex <= objectCount; objectIndex++)
-            {
-                Excel.ListObject listObject = objects[objectIndex];
-                if (GanttChartContract.IsDataTableName(listObject.Name))
-                {
-                    worksheet = candidate;
-                    table = listObject;
-                    return true;
-                }
-            }
-        }
+    // ---- ITableWalkSeams (explicit: the seams stay internal to this checker) ----
 
-        return false;
-    }
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => sheets.Count;
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => objects.Count;
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => objects[index];
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     private static Excel.Name? FindName(Excel.Names names, string nameText)
     {

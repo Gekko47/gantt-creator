@@ -18,17 +18,21 @@ public partial class ExcelShapeWriter
     {
         ArgumentNullException.ThrowIfNull(sheets);
 
-        int count = GetSheetCount(sheets);
-        for (int index = 1; index <= count; index++)
+        if (!GanttChartTableWalk.TryLocate(
+                sheets,
+                chart: null,
+                this,
+                GanttChartContract.IsDataTableNameExact,
+                out Excel.Worksheet? worksheet,
+                out Excel.ListObject? table)
+            || worksheet is null)
         {
-            Excel._Worksheet? sheet = GetSheetAt(sheets, index);
-            if (sheet is not null && HasGanttTable(sheet))
-            {
-                return sheet;
-            }
+            return null;
         }
 
-        return null;
+        // The traversal returns the owning table too; this adapter only needs the sheet.
+        ComProxyRelease.Release(table);
+        return worksheet;
     }
 
     /// <summary>Reads the sheet count. Test seam over <c>Worksheets.Count</c>.</summary>
@@ -59,17 +63,18 @@ public partial class ExcelShapeWriter
             return false;
         }
 
-        int count = GetListObjectCount(objects);
-        for (int index = 1; index <= count; index++)
+        if (!GanttChartTableWalk.TryLocate(
+                objects,
+                this,
+                GanttChartContract.IsDataTableNameExact,
+                out Excel.ListObject? table)
+            || table is null)
         {
-            Excel.ListObject? table = GetListObjectAt(objects, index);
-            if (table is not null && GanttChartContract.IsDataTableNameExact(table.Name))
-            {
-                return true;
-            }
+            return false;
         }
 
-        return false;
+        ComProxyRelease.Release(table);
+        return true;
     }
 
     /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
@@ -83,6 +88,19 @@ public partial class ExcelShapeWriter
     /// <returns>The table, or <see langword="null"/> when the index does not resolve.</returns>
     internal virtual Excel.ListObject? GetListObjectAt(Excel.ListObjects objects, int index) =>
         objects[index];
+
+    // ---- ITableWalkSeams (explicit: the seams stay internal to this writer) ----
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) =>
+        GetListObjectAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>Reads a worksheet's shapes collection. Test seam over the <c>_Worksheet.Shapes</c> cast.</summary>
     /// <param name="sheet">The worksheet.</param>

@@ -28,7 +28,7 @@ namespace GanttCreator.Office;
 public class ExcelLabelPositionMutator(
     object? application,
     IWorksheetProtectionGuard? protectionGuard = null,
-    IConfigCatalogueReader? catalogueReader = null) : ILabelPositionMutator
+    IConfigCatalogueReader? catalogueReader = null) : ILabelPositionMutator, ITableWalkSeams
 {
     // object? rather than the interop Application so the AddIn can pass
     // ExcelDnaUtil.Application without naming the interop type (the CS0433
@@ -41,7 +41,9 @@ public class ExcelLabelPositionMutator(
         catalogueReader ?? new ExcelConfigCatalogueReader(application);
 
     /// <inheritdoc />
-    public LabelPositionMutationOutcome SetLabelPosition(GanttLabelPosition? position)
+    public LabelPositionMutationOutcome SetLabelPosition(
+        GanttLabelPosition? position,
+        GanttChartRef? chart = null)
     {
         // ADR-0008 D4: the shared protection guard is intentionally the first
         // operation in this mutating entry point, before any workbook access.
@@ -62,7 +64,7 @@ public class ExcelLabelPositionMutator(
         }
 
         Sheets sheets = workbook.Sheets;
-        if (!TryFindTable(sheets, out Worksheet? worksheet, out ListObject? table) || worksheet is null || table is null)
+        if (!TryFindTable(sheets, chart, out Worksheet? worksheet, out ListObject? table) || worksheet is null || table is null)
         {
             return LabelPositionMutationOutcome.Refused(LabelPositionMutationRefusalReason.TableMissing);
         }
@@ -179,36 +181,16 @@ public class ExcelLabelPositionMutator(
 
     private bool TryFindTable(
         Sheets sheets,
+        GanttChartRef? chart,
         out Worksheet? worksheet,
-        out ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-
-        int sheetCount = GetSheetCount(sheets);
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Worksheet candidate)
-            {
-                continue;
-            }
-
-            ListObjects listObjects = candidate.ListObjects;
-            int tableCount = listObjects.Count;
-            for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-            {
-                ListObject located = GetTableAt(listObjects, tableIndex);
-                if (GanttChartContract.IsDataTableName(located.Name))
-                {
-                    worksheet = candidate;
-                    table = located;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        out ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     /// <summary>
     /// Builds the schema-column to table-column index map through the shared
@@ -340,6 +322,9 @@ public class ExcelLabelPositionMutator(
     /// <summary>Test seam over the COM <c>Sheets.Count</c> property.</summary>
     internal virtual int GetSheetCount(Sheets sheets) => sheets.Count;
 
+    /// <summary>Test seam over the COM <c>ListObjects.Count</c> property.</summary>
+    internal virtual int GetListObjectCount(ListObjects listObjects) => listObjects.Count;
+
     /// <summary>Test seam over the COM parameterised <c>Sheets.Item</c> property.</summary>
     internal virtual object GetSheetAt(Sheets sheets, int index) => sheets[index];
 
@@ -356,4 +341,14 @@ public class ExcelLabelPositionMutator(
 
     /// <summary>Test seam over the COM <c>ListRows.Count</c> property.</summary>
     internal virtual int GetListRowCount(ListRows rows) => rows.Count;
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => GetListObjectCount(objects);
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

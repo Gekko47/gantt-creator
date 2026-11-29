@@ -46,7 +46,7 @@ namespace GanttCreator.Office;
 /// <c>ProtectionGuardFirstTests</c> classifies it read-only.
 /// </para>
 /// </remarks>
-public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurementPort
+public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurementPort, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
 
@@ -670,33 +670,21 @@ public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurem
     {
         ArgumentNullException.ThrowIfNull(sheets);
 
-        int sheetCount = GetSheetCount(sheets);
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
+        if (!GanttChartTableWalk.TryLocate(
+                sheets,
+                chart: null,
+                this,
+                GanttChartContract.IsDataTableNameExact,
+                out Excel.Worksheet? worksheet,
+                out Excel.ListObject? table)
+            || table is null)
         {
-            Excel._Worksheet? sheet = GetSheetAt(sheets, sheetIndex);
-            if (sheet is null)
-            {
-                continue;
-            }
-
-            Excel.ListObjects? objects = sheet.ListObjects;
-            if (objects is null)
-            {
-                continue;
-            }
-
-            int tableCount = GetListObjectCount(objects);
-            for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-            {
-                Excel.ListObject? table = GetListObjectAt(objects, tableIndex);
-                if (table is not null && GanttChartContract.IsDataTableNameExact(table.Name))
-                {
-                    return table;
-                }
-            }
+            return null;
         }
 
-        return null;
+        // The traversal returns the owning worksheet too; this adapter only needs the table.
+        ComProxyRelease.Release(worksheet);
+        return table;
     }
 
     /// <summary>Reads the sheet count. Test seam over <c>Worksheets.Count</c>.</summary>
@@ -722,6 +710,19 @@ public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurem
     /// <returns>The table, or <see langword="null"/>.</returns>
     internal virtual Excel.ListObject? GetListObjectAt(Excel.ListObjects objects, int index) =>
         objects[index];
+
+    // ---- ITableWalkSeams (explicit: the seams stay internal to this adapter) ----
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) =>
+        GetListObjectAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>
     /// Finds a table column by its exact schema display name. Test seam over the

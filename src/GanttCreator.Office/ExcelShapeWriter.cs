@@ -72,7 +72,7 @@ public partial class ExcelShapeWriter(
     IWorksheetProtectionGuard? protectionGuard = null,
     Action<string>? trace = null,
     ShapeOwnershipScheme? ownershipScheme = null,
-    bool reuseTemplates = false) : IShapeWritePort, IShapeAppearanceHost
+    bool reuseTemplates = false) : IShapeWritePort, IShapeAppearanceHost, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IWorksheetProtectionGuard _protectionGuard =

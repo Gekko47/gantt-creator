@@ -16,7 +16,7 @@ public class ExcelGanttRowInserter(
     ITypeOptionsMaterialiser? typeOptionsMaterialiser = null,
     IRowHeightNormalisationPort? rowHeightNormaliser = null,
     IOutlineGroupPort? outlineGroups = null,
-    Action<string>? trace = null) : IGanttRowInserter
+    Action<string>? trace = null) : IGanttRowInserter, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
 
@@ -72,7 +72,10 @@ public class ExcelGanttRowInserter(
         rowHeightNormaliser ?? new ExcelRowHeightNormaliser(application);
 
     /// <inheritdoc />
-    public GanttRowInsertOutcome Insert(GanttEntityType type, Func<GanttRowId> nextId)
+    public GanttRowInsertOutcome Insert(
+        GanttEntityType type,
+        Func<GanttRowId> nextId,
+        GanttChartRef? chart = null)
     {
         // ADR-0008 D4: this is intentionally the first operation in the
         // mutating entry point, before any application/workbook/table access.
@@ -93,7 +96,7 @@ public class ExcelGanttRowInserter(
         }
 
         Excel.Sheets sheets = workbook.Sheets;
-        if (!TryFindTable(sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table) || worksheet is null || table is null
+        if (!TryFindTable(sheets, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table) || worksheet is null || table is null
             || !TryBuildColumnMap(table, out int[]? columnMap) || columnMap is null)
         {
             return GanttRowInsertOutcome.Refused(GanttRowInsertRefusalReason.TableMissing);
@@ -610,35 +613,16 @@ public class ExcelGanttRowInserter(
 
     private bool TryFindTable(
         Excel.Sheets sheets,
+        GanttChartRef? chart,
         out Excel.Worksheet? worksheet,
-        out Excel.ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        int sheetCount = sheets.Count;
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Excel.Worksheet candidate)
-            {
-                continue;
-            }
-
-            Excel.ListObjects listObjects = candidate.ListObjects;
-            int tableCount = listObjects.Count;
-            for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-            {
-                Excel.ListObject candidateTable = GetTableAt(listObjects, tableIndex);
-                if (GanttChartContract.IsDataTableName(candidateTable.Name))
-                {
-                    worksheet = candidate;
-                    table = candidateTable;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        out Excel.ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     private bool TryBuildColumnMap(Excel.ListObject table, out int[]? columnMap)
     {
@@ -1089,7 +1073,11 @@ public class ExcelGanttRowInserter(
 #pragma warning restore CA1814
     }
 
+    internal virtual int GetSheetCount(Excel.Sheets sheets) => sheets.Count;
+
     internal virtual Excel.Worksheet GetSheetAt(Excel.Sheets sheets, int index) => sheets[index];
+
+    internal virtual int GetListObjectCount(Excel.ListObjects listObjects) => listObjects.Count;
 
     internal virtual Excel.ListObject GetTableAt(Excel.ListObjects listObjects, int index) =>
         listObjects[index];
@@ -1205,4 +1193,14 @@ public class ExcelGanttRowInserter(
     internal virtual Excel.Range GetRowRange(Excel.ListRow row) => row.Range;
 
     internal virtual void DeleteRow(Excel.ListRow row) => row.Delete();
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

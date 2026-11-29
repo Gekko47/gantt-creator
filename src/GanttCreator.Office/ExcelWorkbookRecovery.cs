@@ -30,7 +30,7 @@ public class ExcelWorkbookRecovery(
     Action<string>? trace = null,
     ExcelConfigSheetInspector? configSheetInspector = null,
     IConfigCatalogueReader? catalogueReader = null,
-    IColumnVisibilityPort? columnVisibilityPort = null) : IWorkbookRecovery
+    IColumnVisibilityPort? columnVisibilityPort = null) : IWorkbookRecovery, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IGanttTableReader _tableReader = tableReader ?? new ExcelGanttTableReader(application);
@@ -1102,34 +1102,27 @@ public class ExcelWorkbookRecovery(
     private bool TryFindTable(
         Excel.Sheets sheets,
         out Excel.Worksheet? worksheet,
-        out Excel.ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        int sheetCount = GetSheetCount(sheets);
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Excel.Worksheet candidate)
-            {
-                continue;
-            }
+        out Excel.ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart: null,
+            this,
+            GanttChartContract.IsDataTableName,
+            name => GetTableName(name),
+            out worksheet,
+            out table);
 
-            Excel.ListObjects objects = candidate.ListObjects;
-            int objectCount = GetTableCount(objects);
-            for (int objectIndex = 1; objectIndex <= objectCount; objectIndex++)
-            {
-                Excel.ListObject candidateTable = GetTableAt(objects, objectIndex);
-                if (GanttChartContract.IsDataTableName(GetTableName(candidateTable)))
-                {
-                    worksheet = candidate;
-                    table = candidateTable;
-                    return true;
-                }
-            }
-        }
+    // ---- ITableWalkSeams (explicit: the seams stay internal to this recovery) ----
 
-        return false;
-    }
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetTableCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     private bool HasAnyTable(Excel.Worksheet worksheet)
     {

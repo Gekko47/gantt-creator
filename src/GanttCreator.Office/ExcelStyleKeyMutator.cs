@@ -29,7 +29,7 @@ namespace GanttCreator.Office;
 public class ExcelStyleKeyMutator(
     object? application,
     IWorksheetProtectionGuard? protectionGuard = null,
-    IConfigCatalogueReader? catalogueReader = null) : IStyleKeyMutator
+    IConfigCatalogueReader? catalogueReader = null) : IStyleKeyMutator, ITableWalkSeams
 {
     // object? rather than the interop Application so the AddIn can pass
     // ExcelDnaUtil.Application without naming the interop type (the CS0433
@@ -42,7 +42,7 @@ public class ExcelStyleKeyMutator(
         catalogueReader ?? new ExcelConfigCatalogueReader(application);
 
     /// <inheritdoc />
-    public StyleKeyMutationOutcome SetStyleKey(string styleKey)
+    public StyleKeyMutationOutcome SetStyleKey(string styleKey, GanttChartRef? chart = null)
     {
         // ADR-0008 D4: the shared protection guard is intentionally the first
         // operation in this mutating entry point, before any workbook access.
@@ -63,7 +63,7 @@ public class ExcelStyleKeyMutator(
         }
 
         Sheets sheets = workbook.Sheets;
-        if (!TryFindTable(sheets, out Worksheet? worksheet, out ListObject? table) || worksheet is null || table is null)
+        if (!TryFindTable(sheets, chart, out Worksheet? worksheet, out ListObject? table) || worksheet is null || table is null)
         {
             return StyleKeyMutationOutcome.Refused(StyleKeyMutationRefusalReason.TableMissing);
         }
@@ -159,36 +159,16 @@ public class ExcelStyleKeyMutator(
 
     private bool TryFindTable(
         Sheets sheets,
+        GanttChartRef? chart,
         out Worksheet? worksheet,
-        out ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-
-        int sheetCount = GetSheetCount(sheets);
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Worksheet candidate)
-            {
-                continue;
-            }
-
-            ListObjects listObjects = candidate.ListObjects;
-            int tableCount = listObjects.Count;
-            for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-            {
-                ListObject located = GetTableAt(listObjects, tableIndex);
-                if (GanttChartContract.IsDataTableName(located.Name))
-                {
-                    worksheet = candidate;
-                    table = located;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        out ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     /// <summary>
     /// Builds the schema-column to table-column index map through the shared
@@ -335,4 +315,17 @@ public class ExcelStyleKeyMutator(
 
     /// <summary>Test seam over the COM <c>ListRows.Count</c> property.</summary>
     internal virtual int GetListRowCount(ListRows rows) => rows.Count;
+
+    /// <summary>Test seam over the COM <c>ListObjects.Count</c> property.</summary>
+    internal virtual int GetListObjectCount(ListObjects listObjects) => listObjects.Count;
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => GetListObjectCount(objects);
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

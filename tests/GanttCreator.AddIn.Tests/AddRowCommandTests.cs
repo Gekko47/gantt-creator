@@ -26,7 +26,7 @@ public class AddRowCommandTests
 
         public bool Throws { get; set; }
 
-        public void SelectBodyRow(int bodyIndex)
+        public void SelectBodyRow(int bodyIndex, GanttChartRef? chart = null)
         {
             Calls++;
             if (Throws)
@@ -43,7 +43,7 @@ public class AddRowCommandTests
         /// relocation commands too.
         /// </summary>
         /// <param name="bodyIndex">The one-based body-row index.</param>
-        public void SelectBodyCell(int bodyIndex)
+        public void SelectBodyCell(int bodyIndex, GanttChartRef? chart = null)
         {
             Calls++;
             if (Throws)

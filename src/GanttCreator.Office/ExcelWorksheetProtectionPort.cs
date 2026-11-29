@@ -60,7 +60,7 @@ public class ExcelWorksheetProtectionPort(
     Action<string>? trace = null,
     IProtectionPreferenceSource? preferences = null,
     object? target = null)
-    : IWorksheetProtectionPort
+    : IWorksheetProtectionPort, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly Action<string>? _trace = trace;
@@ -214,17 +214,21 @@ public class ExcelWorksheetProtectionPort(
     {
         ArgumentNullException.ThrowIfNull(sheets);
 
-        int count = GetSheetCount(sheets);
-        for (int index = 1; index <= count; index++)
+        if (!GanttChartTableWalk.TryLocate(
+                sheets,
+                chart: null,
+                this,
+                GanttChartContract.IsDataTableNameExact,
+                out Excel.Worksheet? worksheet,
+                out Excel.ListObject? table)
+            || worksheet is null)
         {
-            Excel._Worksheet? sheet = GetSheetAt(sheets, index);
-            if (sheet is not null && HasGanttTable(sheet))
-            {
-                return sheet;
-            }
+            return null;
         }
 
-        return null;
+        // The traversal returns the owning table too; this port only needs the sheet.
+        ComProxyRelease.Release(table);
+        return worksheet;
     }
 
     /// <summary>Whether a sheet carries <c>tblGanttData</c>. Test seam over the table collection.</summary>
@@ -240,17 +244,18 @@ public class ExcelWorksheetProtectionPort(
             return false;
         }
 
-        int count = GetListObjectCount(objects);
-        for (int index = 1; index <= count; index++)
+        if (!GanttChartTableWalk.TryLocate(
+                objects,
+                this,
+                GanttChartContract.IsDataTableNameExact,
+                out Excel.ListObject? table)
+            || table is null)
         {
-            Excel.ListObject? table = GetListObjectAt(objects, index);
-            if (table is not null && GanttChartContract.IsDataTableNameExact(table.Name))
-            {
-                return true;
-            }
+            return false;
         }
 
-        return false;
+        ComProxyRelease.Release(table);
+        return true;
     }
 
     /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
@@ -264,6 +269,19 @@ public class ExcelWorksheetProtectionPort(
     /// <returns>The table, or <see langword="null"/> when the index does not resolve.</returns>
     internal virtual Excel.ListObject? GetListObjectAt(Excel.ListObjects objects, int index) =>
         objects[index];
+
+    // ---- ITableWalkSeams (explicit: the seams stay internal to this port) ----
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) =>
+        GetListObjectAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>
     /// Unlocks the visible table's data cells, so the user can copy, paste and format them while the
@@ -328,15 +346,18 @@ public class ExcelWorksheetProtectionPort(
             return null;
         }
 
-        int count = GetListObjectCount(objects);
-        for (int index = 1; index <= count; index++)
+        if (!GanttChartTableWalk.TryLocate(
+                objects,
+                this,
+                GanttChartContract.IsDataTableNameExact,
+                out Excel.ListObject? table)
+            || table is null)
         {
-            Excel.ListObject? table = GetListObjectAt(objects, index);
-            if (table is null || !GanttChartContract.IsDataTableNameExact(table.Name))
-            {
-                continue;
-            }
+            return null;
+        }
 
+        try
+        {
             // A freshly initialised table has a header and no body rows, so DataBodyRange is null.
             // The blank entry row the user types into is the one directly below the header; the
             // header itself must stay locked, because renaming a schema column breaks every
@@ -350,8 +371,10 @@ public class ExcelWorksheetProtectionPort(
             Excel.Range? headerRow = table.HeaderRowRange;
             return headerRow?.Offset[1, 0];
         }
-
-        return null;
+        finally
+        {
+            ComProxyRelease.Release(table);
+        }
     }
 
     /// <summary>Reads <c>ProtectContents</c>. Test seam over the COM property.</summary>

@@ -23,25 +23,12 @@ public sealed class OwnTableWalkRatchetTests
     /// The Office files that must pass a resolved chart to the shared walk, in place of their own
     /// first-match resolution. Conversion deletes the entry.
     /// </summary>
-    private static readonly string[] _filesToConvert =
-    [
-        "src/GanttCreator.Office/ExcelConfigIntegrityChecker.cs",
-        "src/GanttCreator.Office/ExcelGanttRowIdentityRepairer.cs",
-        "src/GanttCreator.Office/ExcelGanttRowInserter.cs",
-        "src/GanttCreator.Office/ExcelGanttValidationReporter.cs",
-        "src/GanttCreator.Office/ExcelInsertedRowSelector.cs",
-        "src/GanttCreator.Office/ExcelLabelPositionMutator.cs",
-        "src/GanttCreator.Office/ExcelPanelGridMeasurement.cs",
-        "src/GanttCreator.Office/ExcelRowWarningHighlighter.cs",
-        "src/GanttCreator.Office/ExcelShapeWriter.Host.cs",
-        "src/GanttCreator.Office/ExcelSheetChangeAnalyzer.cs",
-        "src/GanttCreator.Office/ExcelStyleKeyMutator.cs",
-        "src/GanttCreator.Office/ExcelTypeChangeNormaliser.cs",
-        "src/GanttCreator.Office/ExcelWorkbookInitialiser.cs",
-        "src/GanttCreator.Office/ExcelWorkbookRecovery.cs",
-        "src/GanttCreator.Office/ExcelWorksheetProtectionPort.cs",
-        "src/GanttCreator.Office/StagingShapeAdapter.cs",
-    ];
+    /// <remarks>
+    /// Empty: conversion commit seven moved the last pinned adapter onto
+    /// <see cref="GanttChartTableWalk"/>. The list stays so a new adapter that starts its own
+    /// walk is caught by the exact-set assertion below rather than being added silently.
+    /// </remarks>
+    private static readonly string[] _filesToConvert = [];
 
     /// <summary>
     /// The file that calls the contract predicate directly and forever: the locator, which decides which

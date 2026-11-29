@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
@@ -84,6 +86,10 @@ public interface IStyleKeyMutator
     /// Sets the <c>StyleKey</c> cell of the row under the active cell.
     /// </summary>
     /// <param name="styleKey">The exact style key to write.</param>
+    /// <param name="chart">
+    /// The chart whose table is written, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
     /// <returns>The typed mutation outcome.</returns>
-    StyleKeyMutationOutcome SetStyleKey(string styleKey);
+    StyleKeyMutationOutcome SetStyleKey(string styleKey, GanttChartRef? chart = null);
 }

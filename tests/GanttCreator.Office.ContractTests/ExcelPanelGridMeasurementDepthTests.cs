@@ -77,7 +77,9 @@ public sealed class ExcelPanelGridMeasurementDepthTests
 
     private static Excel._Worksheet Sheet(Excel.ListObjects? tables)
     {
-        Mock<Excel._Worksheet> sheet = new();
+        // The shared traversal walks worksheets (`Worksheet`, not the `_Worksheet`
+        // base interface), so the mock must be the concrete interop class.
+        Mock<Excel.Worksheet> sheet = new();
         if (tables is not null)
         {
             _ = sheet.SetupGet(s => s.ListObjects).Returns(tables);

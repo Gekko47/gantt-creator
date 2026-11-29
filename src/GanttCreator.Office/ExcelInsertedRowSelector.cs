@@ -40,7 +40,7 @@ namespace GanttCreator.Office;
 /// <c>ProtectionGuardFirstTests</c> — it mutates no cell, table, sheet, or name.
 /// </para>
 /// </remarks>
-public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelector
+public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelector, ITableWalkSeams
 {
     private readonly Workbook? _workbook = CaptureWorkbook(application);
 
@@ -82,7 +82,7 @@ public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelecto
     }
 
     /// <inheritdoc />
-    public void SelectBodyRow(int bodyIndex)
+    public void SelectBodyRow(int bodyIndex, GanttChartRef? chart = null)
     {
         Workbook? workbook = _workbook;
         if (workbook is null)
@@ -104,7 +104,7 @@ public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelecto
 #pragma warning disable CA1031
         try
         {
-            SelectRowCore(workbook, bodyIndex, worksheetColumn: null);
+            SelectRowCore(workbook, bodyIndex, worksheetColumn: null, chart);
         }
         catch
         {
@@ -115,7 +115,7 @@ public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelecto
     }
 
     /// <inheritdoc />
-    public void SelectBodyCell(int bodyIndex)
+    public void SelectBodyCell(int bodyIndex, GanttChartRef? chart = null)
     {
         Workbook? workbook = _workbook;
         if (workbook is null)
@@ -131,7 +131,7 @@ public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelecto
 #pragma warning disable CA1031
         try
         {
-            SelectRowCore(workbook, bodyIndex, ReadActiveColumn());
+            SelectRowCore(workbook, bodyIndex, ReadActiveColumn(), chart);
         }
         catch
         {
@@ -149,66 +149,57 @@ public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelecto
     /// The worksheet column whose cell is selected, or <see langword="null"/> to select
     /// the row's full width.
     /// </param>
+    /// <param name="chart">The chart whose table is selected, or <see langword="null"/>.</param>
     /// <remarks>
     /// Split out of the public members so a single best-effort guard covers the sheet,
     /// table, and row lookups as well as <c>Activate</c> and <c>Select</c>. Every proxy
     /// is held in a local and used without chained member expressions.
     /// </remarks>
-    private void SelectRowCore(Workbook workbook, int bodyIndex, int? worksheetColumn)
+    private void SelectRowCore(Workbook workbook, int bodyIndex, int? worksheetColumn, GanttChartRef? chart)
     {
-        Sheets sheets = workbook.Sheets;
-        int count = sheets.Count;
-        for (int sheetIndex = 1; sheetIndex <= count; sheetIndex++)
+        if (!GanttChartTableWalk.TryLocate(
+                workbook.Sheets,
+                chart,
+                this,
+                GanttChartContract.IsDataTableName,
+                out Worksheet? worksheet,
+                out ListObject? table)
+            || worksheet is null
+            || table is null)
         {
-            object sheet = GetSheetAt(sheets, sheetIndex);
-            if (sheet is not Worksheet worksheet)
-            {
-                continue;
-            }
-
-            ListObjects listObjects = worksheet.ListObjects;
-            int tableCount = listObjects.Count;
-            for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-            {
-                ListObject table = GetTableAt(listObjects, tableIndex);
-                if (!GanttChartContract.IsDataTableName(table.Name))
-                {
-                    continue;
-                }
-
-                // ListRows is table-relative, so body row N is ListRows[N]
-                // whatever worksheet row the table starts on. Indexing
-                // table.Range.Rows by an absolute worksheet row only agrees with
-                // the body index when the table happens to start at row 1.
-                //
-                // The ListRows proxy is held in a local rather than passed inline
-                // so the ownership rule holds: every proxy is named once and used
-                // through that name. It is Excel-owned and shared, reached from the
-                // captured workbook, so it is not force-released - see the class
-                // remarks.
-                ListRows listRows = GetListRows(table);
-                ListRow targetRow = GetListRowAt(listRows, bodyIndex);
-
-                Excel.Range rowRange = GetRowRange(targetRow);
-
-                // A supplied column selects ONE CELL of the row rather than its full
-                // width. The address is built from the worksheet, not an offset into the
-                // row range, so a column outside the table still selects the cell the
-                // user was working in -- which is where they expect the cursor to be
-                // after the row moved.
-                Excel.Range target = worksheetColumn is { } column
-                    ? GetCell(worksheet, GetRangeRow(rowRange), column)
-                    : rowRange;
-
-                // Range.Select only works on the active sheet, so the Gantt
-                // worksheet is activated first. A refused activation or selection
-                // degrades to no selection change for the reason the enclosing
-                // guard records.
-                worksheet.Activate();
-                target.Select();
-                return;
-            }
+            return;
         }
+
+        // ListRows is table-relative, so body row N is ListRows[N]
+        // whatever worksheet row the table starts on. Indexing
+        // table.Range.Rows by an absolute worksheet row only agrees with
+        // the body index when the table happens to start at row 1.
+        //
+        // The ListRows proxy is held in a local rather than passed inline
+        // so the ownership rule holds: every proxy is named once and used
+        // through that name. It is Excel-owned and shared, reached from the
+        // captured workbook, so it is not force-released - see the class
+        // remarks.
+        ListRows listRows = GetListRows(table);
+        ListRow targetRow = GetListRowAt(listRows, bodyIndex);
+
+        Excel.Range rowRange = GetRowRange(targetRow);
+
+        // A supplied column selects ONE CELL of the row rather than its full
+        // width. The address is built from the worksheet, not an offset into the
+        // row range, so a column outside the table still selects the cell the
+        // user was working in -- which is where they expect the cursor to be
+        // after the row moved.
+        Excel.Range target = worksheetColumn is { } column
+            ? GetCell(worksheet, GetRangeRow(rowRange), column)
+            : rowRange;
+
+        // Range.Select only works on the active sheet, so the Gantt
+        // worksheet is activated first. A refused activation or selection
+        // degrades to no selection change for the reason the enclosing
+        // guard records.
+        worksheet.Activate();
+        target.Select();
     }
 
     /// <summary>Returns the sheet object at the one-based index.</summary>
@@ -216,6 +207,22 @@ public class ExcelInsertedRowSelector(object? application) : IInsertedRowSelecto
     /// <param name="index">The one-based sheet index.</param>
     /// <returns>The sheet object.</returns>
     internal virtual object GetSheetAt(Sheets sheets, int index) => sheets[index];
+
+    /// <summary>Reads the sheet count. Test seam over <c>Sheets.Count</c>.</summary>
+    internal virtual int GetSheetCount(Sheets sheets) => sheets.Count;
+
+    /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
+    internal virtual int GetListObjectCount(ListObjects listObjects) => listObjects.Count;
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => GetListObjectCount(objects);
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>Returns the list object at the one-based index.</summary>
     /// <param name="listObjects">The worksheet list-object collection.</param>

@@ -5,17 +5,17 @@ namespace GanttCreator.Office;
 
 /// <summary>Excel identity repair adapter for the visible Gantt table.</summary>
 public class ExcelGanttRowIdentityRepairer(object? application, IWorksheetProtectionGuard? protectionGuard = null)
-    : IGanttRowIdentityRepairer
+    : IGanttRowIdentityRepairer, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IWorksheetProtectionGuard _protectionGuard = protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <inheritdoc />
-    public GanttRowIdentityRepairOutcome Repair()
+    public GanttRowIdentityRepairOutcome Repair(GanttChartRef? chart = null)
     {
         Excel.Application? application = _application;
         Excel.Workbook? workbook = application?.ActiveWorkbook;
-        if (workbook is null || !TryFindTable(workbook.Sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table) || worksheet is null || table is null)
+        if (workbook is null || !TryFindTable(workbook.Sheets, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table) || worksheet is null || table is null)
         {
             return GanttRowIdentityRepairOutcome.Refused(GanttRowIdentityRepairRefusalReason.TableMissing);
         }
@@ -128,35 +128,16 @@ public class ExcelGanttRowIdentityRepairer(object? application, IWorksheetProtec
 
     private bool TryFindTable(
         Excel.Sheets sheets,
+        GanttChartRef? chart,
         out Excel.Worksheet? worksheet,
-        out Excel.ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        int sheetCount = sheets.Count;
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Excel.Worksheet candidate)
-            {
-                continue;
-            }
-
-            Excel.ListObjects objects = candidate.ListObjects;
-            int objectCount = objects.Count;
-            for (int objectIndex = 1; objectIndex <= objectCount; objectIndex++)
-            {
-                Excel.ListObject candidateTable = GetTableAt(objects, objectIndex);
-                if (GanttChartContract.IsDataTableName(candidateTable.Name))
-                {
-                    worksheet = candidate;
-                    table = candidateTable;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        out Excel.ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     private static int FindColumnIndex(Excel.ListObject table, string name)
     {
@@ -187,11 +168,25 @@ public class ExcelGanttRowIdentityRepairer(object? application, IWorksheetProtec
         return cells[row, column];
     }
 
+    internal virtual int GetSheetCount(Excel.Sheets sheets) => sheets.Count;
+
     internal virtual Excel.Worksheet GetSheetAt(Excel.Sheets sheets, int index) => sheets[index];
+
+    internal virtual int GetListObjectCount(Excel.ListObjects objects) => objects.Count;
 
     internal virtual Excel.ListObject GetTableAt(Excel.ListObjects objects, int index) => objects[index];
 
     internal virtual Excel.Range? GetTableBody(Excel.ListObject table) => table.DataBodyRange;
 
     internal virtual object? GetBodyValues(Excel.Range body) => body.Value2;
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

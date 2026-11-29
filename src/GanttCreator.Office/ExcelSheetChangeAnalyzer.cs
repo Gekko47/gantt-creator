@@ -24,7 +24,7 @@ namespace GanttCreator.Office;
 /// the active workbook's Gantt table are ignored.
 /// </para>
 /// </remarks>
-public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChangeAnalyzer
+public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChangeAnalyzer, ITableWalkSeams
 {
     private readonly Application? _application = application as Application;
 
@@ -199,7 +199,7 @@ public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChang
         return false;
     }
 
-    private static bool TryFindTable(
+    private bool TryFindTable(
         Sheets sheets,
         out ListObject? table,
         out string? sheetName)
@@ -208,23 +208,20 @@ public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChang
         sheetName = null;
         try
         {
-            foreach (object? sheet in sheets)
+            if (!GanttChartTableWalk.TryLocate(
+                    sheets,
+                    chart: null,
+                    this,
+                    GanttChartContract.IsDataTableName,
+                    out Worksheet? worksheet,
+                    out table)
+                || worksheet is null)
             {
-                if (sheet is not Worksheet ws)
-                {
-                    continue;
-                }
-
-                foreach (ListObject listObject in ws.ListObjects)
-                {
-                    if (GanttChartContract.IsDataTableName(listObject.Name))
-                    {
-                        table = listObject;
-                        sheetName = ws.Name;
-                        return true;
-                    }
-                }
+                return false;
             }
+
+            sheetName = worksheet.Name;
+            return true;
         }
 #pragma warning disable CA1031
         catch
@@ -234,6 +231,18 @@ public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChang
 
         return false;
     }
+
+    // ---- ITableWalkSeams ----
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => sheets.Count;
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => sheets[index];
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => objects.Count;
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => objects[index];
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     private static bool TryBuildColumnMap(
         ListObject table,

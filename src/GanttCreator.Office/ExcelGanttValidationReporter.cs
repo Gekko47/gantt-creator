@@ -49,7 +49,7 @@ namespace GanttCreator.Office;
 /// <param name="protectionGuard">The shared read-only workbook-protection guard; defaults to a live guard over <paramref name="application"/>.</param>
 public class ExcelGanttValidationReporter(
     object? application,
-    IWorksheetProtectionGuard? protectionGuard = null) : IGanttValidationReporter
+    IWorksheetProtectionGuard? protectionGuard = null) : IGanttValidationReporter, ITableWalkSeams
 {
     private readonly Application? _application = application as Application;
     private readonly IWorksheetProtectionGuard _protectionGuard =
@@ -62,11 +62,17 @@ public class ExcelGanttValidationReporter(
     /// <param name="issues">
     /// Findings in <c>Severity → Row → Field → Code</c> order.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose cells are annotated, or <see langword="null"/> for the workbook's first
+    /// chart (ADR-0078 D4).
+    /// </param>
     /// <returns>
     /// The count of notes written, or a typed refusal. On a refusal nothing
     /// was mutated.
     /// </returns>
-    public GanttValidationReportOutcome Report(IReadOnlyList<Core.GanttValidationIssue> issues)
+    public GanttValidationReportOutcome Report(
+        IReadOnlyList<Core.GanttValidationIssue> issues,
+        Core.GanttChartRef? chart = null)
     {
         Application? application = _application;
         if (application is null)
@@ -94,7 +100,7 @@ public class ExcelGanttValidationReporter(
         }
 
         Sheets sheets = workbook.Sheets;
-        if (!TryFindTable(sheets, out Worksheet? worksheet, out ListObject? table) || worksheet is null || table is null)
+        if (!TryFindTable(sheets, chart, out Worksheet? worksheet, out ListObject? table) || worksheet is null || table is null)
         {
             return GanttValidationReportOutcome.Refused(
                 GanttValidationReportRefusalReason.TableMissing);
@@ -332,42 +338,25 @@ public class ExcelGanttValidationReporter(
     }
 
     /// <summary>
-    /// Scans every worksheet for a table named <c>tblGanttData</c>.
+    /// Finds the requested chart's table through the shared traversal.
     /// </summary>
     /// <param name="sheets">The workbook's sheets.</param>
+    /// <param name="chart">The chart, or <see langword="null"/> for the first-match walk.</param>
     /// <param name="worksheet">The worksheet containing the located table.</param>
     /// <param name="table">The located table, or <see lang="null"/>.</param>
     /// <returns><see lang="true"/> when the table was found.</returns>
     private bool TryFindTable(
         Sheets sheets,
+        Core.GanttChartRef? chart,
         out Worksheet? worksheet,
-        out ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        int count = sheets.Count;
-        for (int index = 1; index <= count; index++)
-        {
-            object sheet = GetSheetAt(sheets, index);
-            if (sheet is Worksheet candidate)
-            {
-                ListObjects listObjects = candidate.ListObjects;
-                int tableCount = listObjects.Count;
-                for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-                {
-                    ListObject candidateTable = GetTableAt(listObjects, tableIndex);
-                    if (Core.GanttChartContract.IsDataTableName(candidateTable.Name))
-                    {
-                        worksheet = candidate;
-                        table = candidateTable;
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
+        out ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            Core.GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     /// <summary>
     /// Builds the schema-column to table-column index map from live header
@@ -462,4 +451,20 @@ public class ExcelGanttValidationReporter(
             }
         }
     }
+
+    /// <summary>Reads the sheet count. Test seam over <c>Sheets.Count</c>.</summary>
+    internal virtual int GetSheetCount(Sheets sheets) => sheets.Count;
+
+    /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
+    internal virtual int GetListObjectCount(ListObjects listObjects) => listObjects.Count;
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => GetListObjectCount(objects);
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

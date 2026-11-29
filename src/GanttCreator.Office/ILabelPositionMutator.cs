@@ -83,6 +83,10 @@ public interface ILabelPositionMutator
     /// A null position clears the cell (blank = Default per §22).
     /// </summary>
     /// <param name="position">The position to write, or null to clear.</param>
+    /// <param name="chart">
+    /// The chart whose table is written, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
     /// <returns>The typed mutation outcome.</returns>
-    LabelPositionMutationOutcome SetLabelPosition(GanttLabelPosition? position);
+    LabelPositionMutationOutcome SetLabelPosition(GanttLabelPosition? position, GanttChartRef? chart = null);
 }

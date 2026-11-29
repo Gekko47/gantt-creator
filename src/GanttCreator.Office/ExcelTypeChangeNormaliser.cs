@@ -32,7 +32,7 @@ public class ExcelTypeChangeNormaliser(
     object? application,
     IWorksheetProtectionGuard? protectionGuard = null,
     Action<string>? trace = null)
-    : ITypeChangeNormaliser
+    : ITypeChangeNormaliser, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IWorksheetProtectionGuard _protectionGuard = protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
@@ -47,15 +47,20 @@ public class ExcelTypeChangeNormaliser(
     /// Resolves a row's previous Type by its engine Id, or null for the every-pass sweep,
     /// which cannot know it.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose table is healed, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
     /// <returns>The write outcome.</returns>
     public GanttTypeChangeNormaliseOutcome Normalise(
         GanttStyleRegistry? styles,
-        Func<GanttRowId, GanttEntityType?>? oldTypeOf)
+        Func<GanttRowId, GanttEntityType?>? oldTypeOf,
+        GanttChartRef? chart = null)
     {
         Excel.Application? application = _application;
         Excel.Workbook? workbook = application?.ActiveWorkbook;
         if (workbook is null ||
-            !TryFindTable(workbook.Sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table) ||
+            !TryFindTable(workbook.Sheets, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table) ||
             worksheet is null || table is null)
         {
             return GanttTypeChangeNormaliseOutcome.Ok(0);
@@ -239,39 +244,36 @@ public class ExcelTypeChangeNormaliser(
 
     private bool TryFindTable(
         Excel.Sheets sheets,
+        GanttChartRef? chart,
         out Excel.Worksheet? worksheet,
-        out Excel.ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        int sheetCount = sheets.Count;
-        for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-        {
-            if (GetSheetAt(sheets, sheetIndex) is not Excel.Worksheet candidate)
-            {
-                continue;
-            }
-
-            Excel.ListObjects objects = candidate.ListObjects;
-            int objectCount = objects.Count;
-            for (int objectIndex = 1; objectIndex <= objectCount; objectIndex++)
-            {
-                Excel.ListObject candidateTable = GetTableAt(objects, objectIndex);
-                if (GanttChartContract.IsDataTableName(candidateTable.Name))
-                {
-                    worksheet = candidate;
-                    table = candidateTable;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        out Excel.ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out worksheet,
+            out table);
 
     internal virtual Excel.Worksheet GetSheetAt(Excel.Sheets sheets, int index) => sheets[index];
 
     internal virtual Excel.ListObject GetTableAt(Excel.ListObjects objects, int index) => objects[index];
 
     internal virtual Excel.ListColumn GetColumnAt(Excel.ListColumns columns, int index) => columns[index];
+
+    /// <summary>Test seam over the COM <c>Sheets.Count</c> property.</summary>
+    internal virtual int GetSheetCount(Excel.Sheets sheets) => sheets.Count;
+
+    /// <summary>Test seam over the COM <c>ListObjects.Count</c> property.</summary>
+    internal virtual int GetListObjectCount(Excel.ListObjects objects) => objects.Count;
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

@@ -93,11 +93,41 @@ internal static class GanttChartTableWalk
         ITableWalkSeams seams,
         Func<string?, bool> isContractTable,
         out Worksheet? worksheet,
+        out ListObject? table) =>
+        TryLocate(sheets, chart, seams, isContractTable, static located => located.Name, out worksheet, out table);
+
+    /// <summary>
+    /// Finds the requested chart's worksheet and table, reading each candidate's name through the
+    /// caller's own seam.
+    /// </summary>
+    /// <param name="sheets">The workbook's sheets.</param>
+    /// <param name="chart">
+    /// The chart the caller resolved, or <see langword="null"/> for the first-match walk.
+    /// </param>
+    /// <param name="seams">The caller's COM indexer and release seams.</param>
+    /// <param name="isContractTable">
+    /// The caller's contract-name predicate, at the strength its own contract documents.
+    /// </param>
+    /// <param name="readTableName">
+    /// The caller's table-name reader. An adapter whose tests set table names through its own
+    /// seam passes that seam here rather than letting the walk read <c>ListObject.Name</c>.
+    /// </param>
+    /// <param name="worksheet">The resolved worksheet, or <see langword="null"/>.</param>
+    /// <param name="table">The resolved table, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the requested table was found.</returns>
+    internal static bool TryLocate(
+        Sheets sheets,
+        GanttChartRef? chart,
+        ITableWalkSeams seams,
+        Func<string?, bool> isContractTable,
+        Func<ListObject, string?> readTableName,
+        out Worksheet? worksheet,
         out ListObject? table)
     {
         ArgumentNullException.ThrowIfNull(sheets);
         ArgumentNullException.ThrowIfNull(seams);
         ArgumentNullException.ThrowIfNull(isContractTable);
+        ArgumentNullException.ThrowIfNull(readTableName);
 
         worksheet = null;
         table = null;
@@ -126,8 +156,9 @@ internal static class GanttChartTableWalk
                         continue;
                     }
 
-                    if (!isContractTable(located.Name)
-                        || !GanttChartResolution.Matches(chart, candidate.Name, located.Name))
+                    string locatedName = readTableName(located) ?? string.Empty;
+                    if (!isContractTable(locatedName)
+                        || !GanttChartResolution.Matches(chart, candidate.Name, locatedName))
                     {
                         // Skipped: this adapter acquired it and does not return it, or it is
                         // another chart's table, which the caller never asked for.
@@ -155,6 +186,55 @@ internal static class GanttChartTableWalk
             {
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Finds a contract table on one already-resolved worksheet's table collection.
+    /// </summary>
+    /// <param name="objects">The worksheet's table collection.</param>
+    /// <param name="seams">The caller's COM indexer and release seams.</param>
+    /// <param name="isContractTable">
+    /// The caller's contract-name predicate, at the strength its own contract documents.
+    /// </param>
+    /// <param name="table">The resolved table, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when a contract table was found.</returns>
+    /// <remarks>
+    /// For an adapter that already holds a worksheet and only asks "does this sheet carry the
+    /// table". The collection belongs to the caller and is never released here; every table
+    /// acquired and skipped is. The caller releases the returned table once it has read what
+    /// it needs.
+    /// </remarks>
+    internal static bool TryLocate(
+        ListObjects objects,
+        ITableWalkSeams seams,
+        Func<string?, bool> isContractTable,
+        out ListObject? table)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        ArgumentNullException.ThrowIfNull(seams);
+        ArgumentNullException.ThrowIfNull(isContractTable);
+
+        table = null;
+        int tableCount = seams.GetListObjectCount(objects);
+        for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
+        {
+            ListObject? located = seams.GetTableAt(objects, tableIndex);
+            if (located is null)
+            {
+                continue;
+            }
+
+            if (!isContractTable(located.Name))
+            {
+                seams.ReleaseAcquired(located);
+                continue;
+            }
+
+            table = located;
+            return true;
         }
 
         return false;

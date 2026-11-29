@@ -327,13 +327,17 @@ public sealed class ExcelSheetChangeAnalyzerDecisionTests
             : [worksheet.Object];
         if (sheetEnumerationFails)
         {
-            _ = sheets.Setup(s => s.GetEnumerator())
+            // The adapter now walks `Sheets.Count` + `Sheets.Item` (the shared traversal),
+            // so a dead host fails at the count, which is the walk's first host call.
+            _ = sheets.SetupGet(s => s.Count)
                 .Throws(new InvalidOperationException("COM proxy is dead."));
         }
         else
         {
-            _ = sheets.Setup(s => s.GetEnumerator())
-                .Returns(() => ((IEnumerable)sheetEntries).GetEnumerator());
+            _ = sheets.SetupGet(s => s.Count).Returns(sheetEntries.Count);
+            _ = sheets
+                .Setup(s => s[It.IsAny<int>()])
+                .Returns<int>(index => sheetEntries[index - 1]);
         }
 
         if (!tablePresent)
@@ -342,9 +346,9 @@ public sealed class ExcelSheetChangeAnalyzerDecisionTests
         }
         else
         {
-            List<Excel.ListObject> tables = [table.Object];
-            _ = listObjects.Setup(l => l.GetEnumerator())
-                .Returns(() => ((IEnumerable)tables).GetEnumerator());
+            // The shared traversal reads the table collection by Count + Item, not by
+            // enumeration; the mock follows the seam the adapter now uses.
+            _ = listObjects.Setup(l => l[It.IsAny<int>()]).Returns(table.Object);
         }
 
         return new AnalyzerGraph(new ExcelSheetChangeAnalyzer(application.Object));

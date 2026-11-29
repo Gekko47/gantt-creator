@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>Why row-identity repair refused to mutate.</summary>
@@ -36,6 +38,9 @@ public sealed record GanttRowIdentityRepairOutcome(
 public interface IGanttRowIdentityRepairer
 {
     /// <summary>Repairs only the Id column of the visible Gantt table.</summary>
+    /// <param name="chart">
+    /// The chart to repair, or <see langword="null"/> for the workbook's first chart (ADR-0078 D4).
+    /// </param>
     /// <returns>The typed repair result.</returns>
-    GanttRowIdentityRepairOutcome Repair();
+    GanttRowIdentityRepairOutcome Repair(GanttChartRef? chart = null);
 }

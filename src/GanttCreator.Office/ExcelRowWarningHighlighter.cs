@@ -74,7 +74,7 @@ namespace GanttCreator.Office;
 /// <param name="protectionGuard">The shared read-only workbook-protection guard; defaults to a live guard over <paramref name="application"/>.</param>
 public class ExcelRowWarningHighlighter(
     object? application,
-    IWorksheetProtectionGuard? protectionGuard = null) : IRowWarningHighlighter
+    IWorksheetProtectionGuard? protectionGuard = null) : IRowWarningHighlighter, ITableWalkSeams
 {
     private readonly Application? _application = application as Application;
     private readonly IWorksheetProtectionGuard _protectionGuard =
@@ -126,7 +126,17 @@ public class ExcelRowWarningHighlighter(
     private bool _highlightsLoaded;
 
     /// <summary>Fills or clears the entire visible row of <c>tblGanttData</c> body cells.</summary>
-    public GanttValidationReportOutcome HighlightRow(int rowNumber, GanttValidationSeverity severity)
+    /// <param name="rowNumber">The one-based body row.</param>
+    /// <param name="severity">The highlight severity to apply.</param>
+    /// <param name="chart">
+    /// The chart whose table is filled, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
+    /// <returns>The typed outcome.</returns>
+    public GanttValidationReportOutcome HighlightRow(
+        int rowNumber,
+        GanttValidationSeverity severity,
+        GanttChartRef? chart = null)
     {
         ProtectionGuardOutcome activeProtection = _protectionGuard.Query();
         if (activeProtection != ProtectionGuardOutcome.NotProtected)
@@ -134,7 +144,7 @@ public class ExcelRowWarningHighlighter(
             return ProtectionRefusal(activeProtection);
         }
 
-        HighlightSetup? setup = ResolveSetup();
+        HighlightSetup? setup = ResolveSetup(chart);
         if (setup is null)
         {
             return GanttValidationReportOutcome.Refused(GanttValidationReportRefusalReason.NoActiveWorkbook);
@@ -175,7 +185,18 @@ public class ExcelRowWarningHighlighter(
     }
 
     /// <summary>Fills or clears a single user-visible data cell.</summary>
-    public GanttValidationReportOutcome HighlightCell(int rowNumber, int column, GanttValidationSeverity severity)
+    /// <param name="rowNumber">The one-based body row.</param>
+    /// <param name="column">The one-based table column.</param>
+    /// <param name="severity">The highlight severity to apply.</param>
+    /// <param name="chart">
+    /// The chart whose table is filled, or <see langword="null"/> for the workbook's first chart.
+    /// </param>
+    /// <returns>The typed outcome.</returns>
+    public GanttValidationReportOutcome HighlightCell(
+        int rowNumber,
+        int column,
+        GanttValidationSeverity severity,
+        GanttChartRef? chart = null)
     {
         ProtectionGuardOutcome activeProtection = _protectionGuard.Query();
         if (activeProtection != ProtectionGuardOutcome.NotProtected)
@@ -183,7 +204,7 @@ public class ExcelRowWarningHighlighter(
             return ProtectionRefusal(activeProtection);
         }
 
-        HighlightSetup? setup = ResolveSetup();
+        HighlightSetup? setup = ResolveSetup(chart);
         if (setup is null)
         {
             return GanttValidationReportOutcome.Refused(GanttValidationReportRefusalReason.NoActiveWorkbook);
@@ -223,7 +244,14 @@ public class ExcelRowWarningHighlighter(
     }
 
     /// <summary>Clears the highlight fill from a row, or from a single cell.</summary>
-    public GanttValidationReportOutcome ClearHighlight(int rowNumber, int? column = null)
+    /// <param name="rowNumber">The one-based body row.</param>
+    /// <param name="column">The one-based table column, or null for the whole row.</param>
+    /// <param name="chart">The chart whose table is cleared, or <see langword="null"/>.</param>
+    /// <returns>The typed outcome.</returns>
+    public GanttValidationReportOutcome ClearHighlight(
+        int rowNumber,
+        int? column = null,
+        GanttChartRef? chart = null)
     {
         ProtectionGuardOutcome activeProtection = _protectionGuard.Query();
         if (activeProtection != ProtectionGuardOutcome.NotProtected)
@@ -231,7 +259,7 @@ public class ExcelRowWarningHighlighter(
             return ProtectionRefusal(activeProtection);
         }
 
-        HighlightSetup? setup = ResolveSetup();
+        HighlightSetup? setup = ResolveSetup(chart);
         if (setup is null)
         {
             return GanttValidationReportOutcome.Refused(GanttValidationReportRefusalReason.NoActiveWorkbook);
@@ -283,9 +311,14 @@ public class ExcelRowWarningHighlighter(
     /// Reconciles the highlight fills against the supplied targets, performing
     /// only the minimal set of COM writes needed.
     /// </summary>
+    /// <param name="currentTargets">The highlight targets the current validation produced.</param>
+    /// <param name="rowsToReconcile">The body rows to reconcile, or null for every row.</param>
+    /// <param name="chart">The chart whose table is reconciled, or <see langword="null"/>.</param>
+    /// <returns>The typed outcome.</returns>
     public GanttValidationReportOutcome ReconcileHighlights(
         IReadOnlyList<HighlightTarget> currentTargets,
-        IReadOnlyList<int>? rowsToReconcile = null)
+        IReadOnlyList<int>? rowsToReconcile = null,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(currentTargets);
         ProtectionGuardOutcome activeProtection = _protectionGuard.Query();
@@ -294,7 +327,7 @@ public class ExcelRowWarningHighlighter(
             return ProtectionRefusal(activeProtection);
         }
 
-        HighlightSetup? setup = ResolveSetup();
+        HighlightSetup? setup = ResolveSetup(chart);
         if (setup is null)
         {
             return GanttValidationReportOutcome.Refused(GanttValidationReportRefusalReason.NoActiveWorkbook);
@@ -652,7 +685,7 @@ public class ExcelRowWarningHighlighter(
 #pragma warning restore CA1031
     }
 
-    private HighlightSetup? ResolveSetup()
+    private HighlightSetup? ResolveSetup(GanttChartRef? chart)
     {
         Application? application = _application;
         if (application is null)
@@ -667,7 +700,7 @@ public class ExcelRowWarningHighlighter(
         }
 
         Sheets sheets = workbook.Sheets;
-        if (!TryFindTable(sheets, out Worksheet? worksheet, out ListObject? table) ||
+        if (!TryFindTable(sheets, chart, out Worksheet? worksheet, out ListObject? table) ||
             worksheet is null || table is null)
         {
             return new HighlightSetup(null, null, GanttValidationReportRefusalReason.TableMissing);
@@ -704,11 +737,13 @@ public class ExcelRowWarningHighlighter(
     /// walk also avoids the <c>GetEnumerator</c> cast the old loop needed.
     /// </remarks>
     /// <param name="sheets">The workbook's sheets collection.</param>
+    /// <param name="chart">The chart, or <see langword="null"/> for the first-match walk.</param>
     /// <param name="worksheet">The sheet holding the data table, when found.</param>
     /// <param name="table">The data table, when found.</param>
     /// <returns><see langword="true"/> when the data table was found.</returns>
     private bool TryFindTable(
         Sheets sheets,
+        GanttChartRef? chart,
         out Worksheet? worksheet,
         out ListObject? table)
     {
@@ -717,27 +752,13 @@ public class ExcelRowWarningHighlighter(
 
         try
         {
-            int sheetCount = sheets.Count;
-            for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-            {
-                if (GetSheetAt(sheets, sheetIndex) is not Worksheet ws)
-                {
-                    continue;
-                }
-
-                ListObjects listObjects = ws.ListObjects;
-                int tableCount = listObjects.Count;
-                for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-                {
-                    ListObject listObject = GetTableAt(listObjects, tableIndex);
-                    if (GanttChartContract.IsDataTableName(listObject.Name))
-                    {
-                        worksheet = ws;
-                        table = listObject;
-                        return true;
-                    }
-                }
-            }
+            return GanttChartTableWalk.TryLocate(
+                sheets,
+                chart,
+                this,
+                GanttChartContract.IsDataTableName,
+                out worksheet,
+                out table);
         }
 #pragma warning disable CA1031
         catch
@@ -790,4 +811,20 @@ public class ExcelRowWarningHighlighter(
         }
 #pragma warning restore CA1031
     }
+
+    /// <summary>Reads the sheet count. Test seam over <c>Sheets.Count</c>.</summary>
+    internal virtual int GetSheetCount(Sheets sheets) => sheets.Count;
+
+    /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
+    internal virtual int GetListObjectCount(ListObjects listObjects) => listObjects.Count;
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => GetListObjectCount(objects);
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 }

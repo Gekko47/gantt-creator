@@ -142,7 +142,9 @@ public class ValidateSheetCommandTests
         var message = Assert.Single(messages);
         Assert.Contains("all rows valid", message, StringComparison.OrdinalIgnoreCase);
         reporter.Verify(
-            r => r.Report(It.IsAny<IReadOnlyList<GanttValidationIssue>>()),
+            r => r.Report(
+                It.IsAny<IReadOnlyList<GanttValidationIssue>>(),
+                It.IsAny<GanttChartRef?>()),
             Times.Once);
     }
 
@@ -159,8 +161,11 @@ public class ValidateSheetCommandTests
         var forwarded = new List<GanttValidationIssue>();
         var reporter = new Mock<IGanttValidationReporter>();
         _ = reporter
-            .Setup(r => r.Report(It.IsAny<IReadOnlyList<GanttValidationIssue>>()))
-            .Callback<IReadOnlyList<GanttValidationIssue>>(issues => forwarded.AddRange(issues))
+            .Setup(r => r.Report(
+                It.IsAny<IReadOnlyList<GanttValidationIssue>>(),
+                It.IsAny<GanttChartRef?>()))
+            .Callback<IReadOnlyList<GanttValidationIssue>, GanttChartRef?>(
+                (issues, _) => forwarded.AddRange(issues))
             .Returns(GanttValidationReportOutcome.Ok(1));
 
         ValidateSheetCommand.Run(reader.Object, reporter.Object, messages.Add);
