@@ -568,7 +568,7 @@ Test at phase exits and before release:
 | Dimension | Minimum coverage |
 | --- | --- |
 | Office architecture | x64 primary; x86 only if approved as supported |
-| Workbook structure | one visible Gantt sheet, one valid `_GanttCreatorConfig` VeryHidden sheet, no others |
+| Workbook structure | one or more visible Gantt chart sheets (each with a contract-named table and a sheet-scoped `ChartId`), one valid `_GanttCreatorConfig` VeryHidden sheet, no others; a hand-made "Move or Copy" duplicate is reported and repaired by Fix |
 | Excel zoom | 75%, 100%, 125%, 150% visual check |
 | Windows display scale | 100%, 150%, 200% visual check |
 | Workbook date system | 1900 required; 1904 either supported by tests or rejected clearly |

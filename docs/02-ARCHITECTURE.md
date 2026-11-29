@@ -7,13 +7,15 @@ Product boundary, worksheet contracts, scene-first rendering model,
 and COM/error-handling rules for the add-in.
 
 Do not get wrong:
-- Exactly one visible worksheet plus one `xlSheetVeryHidden`
-  `_GanttCreatorConfig` worksheet for the adopted-blank target, or two
-  visible worksheets for the create path (the preserved original worksheet
-  plus the new `Gantt Data` sheet) plus one `xlSheetVeryHidden`
-  `_GanttCreatorConfig` worksheet — never a second helper sheet, never
-  schedule rows, shapes, or logs on the VeryHidden sheet, and never hiding
-  an existing worksheet during initialization.
+- One or more visible Gantt chart sheets plus exactly one `xlSheetVeryHidden`
+  `_GanttCreatorConfig` worksheet (R11.3, ADR-0078). A sheet is a chart when it
+  carries a contract-named data table (`tblGanttData`, `tblGanttData_2`, …) and a
+  sheet-scoped `GanttCreator.ChartId`; the Duplicate command is the only path that
+  creates a second chart. Initialisation still produces one visible worksheet for
+  the adopted-blank target, or two for the create path (the preserved original plus
+  the new `Gantt Data` sheet) — never a second helper sheet, never schedule rows,
+  shapes, or logs on the VeryHidden sheet, and never hiding an existing worksheet
+  during initialization.
 - `verify-quick.ps1`/`verify.ps1` are the only authoritative producers
   of `bin/`, `publish/`, and `coverage/` — a test that reads one of
   these artifacts without naming the producing step is a drift risk
@@ -95,7 +97,7 @@ See `docs/work-items/R2.2-initialise-sheet.md` decisions D1/D2/D3/D4/D7.
 
 The workbook contains exactly:
 
-- one visible user worksheet containing `tblGanttData` and the live Gantt; and
+- one or more visible Gantt chart sheets, each containing its contract-named data table and the live Gantt; and
 - one add-in-managed `_GanttCreatorConfig` worksheet with `xlSheetVeryHidden` visibility.
 
 The configuration worksheet contains versioned tables/ranges only:

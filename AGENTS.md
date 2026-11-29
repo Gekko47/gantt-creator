@@ -1,6 +1,6 @@
 # Gantt Creator agent contract — revision 3
 
-Applies to every coding agent and every repository change. Reflects the approved architecture: one visible Gantt worksheet plus one `_GanttCreatorConfig` worksheet (`xlSheetVeryHidden`).
+Applies to every coding agent and every repository change. Reflects the approved architecture: one or more visible Gantt chart sheets (R11.3, ADR-0078) plus one `_GanttCreatorConfig` worksheet (`xlSheetVeryHidden`).
 
 Detailed elaboration for each section below lives in the matching on-demand skill under `.cline/skills/`. This file is deliberately short because it is loaded on every turn; the skills are loaded only when the conversation matches them.
 
@@ -26,7 +26,7 @@ At session start, read [the repository map](docs/REPO-MAP.md) for project respon
 ## Non-negotiable product invariants
 
 - Windows desktop Excel add-in: Excel-DNA 1.9, C#, `.NET 10`, `net10.0-windows`, x64 first.
-- Exactly one visible user worksheet plus one add-in-managed `xlSheetVeryHidden` configuration worksheet named `_GanttCreatorConfig`. Never create another helper sheet.
+- One or more visible Gantt chart sheets plus exactly one add-in-managed `xlSheetVeryHidden` configuration worksheet named `_GanttCreatorConfig`. A sheet is a chart when it carries a contract-named data table (`tblGanttData`, `tblGanttData_2`, …) and a sheet-scoped `GanttCreator.ChartId`; the Duplicate command is the only path that creates a second chart. Never create another helper sheet.
 - The VeryHidden worksheet stores only versioned catalogues, styles, metrics, label options, defined-name sources, and configuration metadata. Never store activity rows, schedule descriptions/dates, rendered shapes, scene data, calculations, logs, or export staging there.
 - The worksheet data table stays on the visible worksheet directly beside the live Gantt and is never moved to a helper sheet. Every user-visible column may be hidden on request from the ribbon's Columns control and restored from the same control; zero visible columns is a supported state (ADR-0065).
 - The `Type` column uses the single code-owned catalogue in `docs/07-GANTT-ENTITY-GUIDE.md`, materialised to the VeryHidden configuration worksheet for data validation; do not duplicate, extend, or infer type values elsewhere.
