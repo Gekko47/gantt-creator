@@ -287,6 +287,45 @@ public class GanttRibbon : ExcelRibbon
     private static void RunRefreshSheet() => RefreshSheetCommand.RunForExcel();
 
     /// <summary>
+    /// Called when the user clicks Duplicate chart (R11.3e). The callback is a thin error
+    /// boundary exactly like Refresh: the command runs across the project-wide
+    /// <see cref="CommandBoundary"/>.
+    /// </summary>
+    /// <param name="control">The ribbon control that raised the event.</param>
+    /// <remarks>
+    /// No completion callback republishes the snapshot here: the command's own postlude calls
+    /// <see cref="RibbonStateService.RefreshAfterTableChange"/> for every terminal outcome, so a
+    /// second capture of the same sheet would be pure waste.
+    /// </remarks>
+    public void OnDuplicateChartClick(IRibbonControl control)
+        => OnDuplicateChartClick(control, CommandBoundary.Instance, RunDuplicateChart);
+
+    /// <summary>
+    /// Runs the Duplicate-chart command across an injected boundary. Internal so contract tests
+    /// can verify the routing without the singletons or a live workbook.
+    /// </summary>
+    /// <param name="control">The ribbon control that raised the event, or null when unavailable.</param>
+    /// <param name="boundary">The command boundary to run the command across.</param>
+    /// <param name="command">The duplicate command delegate.</param>
+    /// <param name="onCompleted">Invoked once after the boundary run, or null to skip it.</param>
+    internal static void OnDuplicateChartClick(
+        IRibbonControl? control,
+        CommandBoundary boundary,
+        Action command,
+        Action? onCompleted = null)
+    {
+        ArgumentNullException.ThrowIfNull(boundary);
+        ArgumentNullException.ThrowIfNull(command);
+        boundary.Run(() => ResolveCommandName(control, nameof(OnDuplicateChartClick)), command, nameof(OnDuplicateChartClick));
+        onCompleted?.Invoke();
+    }
+
+    /// <summary>
+    /// The Duplicate-chart command: copies the active chart sheet and refreshes the copy.
+    /// </summary>
+    private static void RunDuplicateChart() => DuplicateChartCommand.RunForExcel();
+
+    /// <summary>
     /// Called when the user clicks Copy Editable (R6.8). The callback is a thin error
     /// boundary exactly like Refresh: the command runs across the project-wide
     /// <see cref="CommandBoundary"/> and the ribbon state is refreshed afterwards.

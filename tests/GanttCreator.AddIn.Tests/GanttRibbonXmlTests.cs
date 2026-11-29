@@ -162,7 +162,14 @@ public sealed class GanttRibbonXmlTests
         Assert.Equal("vertical", (string?)stack.Attribute("boxStyle"));
         string?[] stacked = [.. stack.Elements().Select(element => (string?)element.Attribute("id"))];
         Assert.Equal(
-            new string?[] { RibbonControlIds.Warnings, RibbonControlIds.ToggleCellLock, RibbonControlIds.ToggleChartLock },
+            new string?[]
+            {
+                RibbonControlIds.Warnings,
+                RibbonControlIds.ToggleCellLock,
+                RibbonControlIds.ToggleChartLock,
+                // R11.3e: Duplicate chart is the stack's fourth row, below the two toggles.
+                RibbonControlIds.DuplicateChart,
+            },
             stacked);
     }
 
@@ -400,6 +407,10 @@ public sealed class GanttRibbonXmlTests
                 RibbonControlIds.PlotFinishCalendar,
                 RibbonControlIds.RefreshSheet,
                 RibbonControlIds.Warnings,
+                // R11.3e: Duplicate chart is a button in the Sheet group's stack, gated on the
+                // same Ready + active-Gantt-sheet fact as the Export group's chart commands,
+                // so the query names it here between Warnings and Copy Editable.
+                RibbonControlIds.DuplicateChart,
                 // R6.8: Copy Editable sits in the new Export group, between the Sheet and
                 // Diagnostics groups in document order, and carries the same R5.16b gate.
                 RibbonControlIds.CopyEditable,
@@ -730,6 +741,7 @@ public sealed class GanttRibbonXmlTests
                      RibbonControlIds.ChartTitle,
                      RibbonControlIds.RefreshSheet,
                      RibbonControlIds.Warnings,
+                     RibbonControlIds.DuplicateChart,
                  })
         {
             Assert.Equal("GetGlyph", ImageCallback(id));

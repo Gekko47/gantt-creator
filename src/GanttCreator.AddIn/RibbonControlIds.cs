@@ -41,6 +41,18 @@ internal static class RibbonControlIds
     /// <summary>The explicit scene-warning list button.</summary>
     internal const string Warnings = "btnWarnings";
 
+    /// <summary>
+    /// The Duplicate chart button (R11.3e, ADR-0078). It copies the active Gantt sheet into a
+    /// new sheet with its own table name and chart identity, so the two charts are edited
+    /// independently.
+    /// </summary>
+    /// <remarks>
+    /// Gated exactly like the rest of the Export group's chart commands — a readable table
+    /// and a present configuration on the active Gantt sheet — because the command resolves
+    /// the active chart and would refuse at the configuration or table read otherwise.
+    /// </remarks>
+    internal const string DuplicateChart = "btnDuplicateChart";
+
     /// <summary>The Repair configuration button (<c>getEnabled</c> driven by workbook presence).</summary>
     internal const string RepairConfig = "btnRepairConfig";
 

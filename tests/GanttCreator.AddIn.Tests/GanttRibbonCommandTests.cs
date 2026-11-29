@@ -284,6 +284,49 @@ public sealed class GanttRibbonCommandTests
             () => GanttRibbon.OnRefreshSheetClick(control.Object, boundary, null!));
     }
 
+    /// <summary>
+    /// R11.3e: the Duplicate callback routes across the same single boundary and names the
+    /// control it ran for, exactly like Refresh.
+    /// </summary>
+    [Fact]
+    public void OnDuplicateChartClick_routes_across_the_boundary_and_names_the_control()
+    {
+        var written = new List<string>();
+        var log = new Mock<IRollingLog>();
+        log
+            .Setup(l => l.Write(It.IsAny<string>(), It.IsAny<object?[]>()))
+            .Callback<string, object?[]>(
+                (fmt, args) => written.Add(string.Format(CultureInfo.InvariantCulture, fmt, args)));
+        var boundary = new CommandBoundary(presenter: _ => { });
+        boundary.SetLog(log.Object);
+
+        var control = new Mock<IRibbonControl>();
+        control.SetupGet(c => c.Id).Returns(RibbonControlIds.DuplicateChart);
+        var completed = 0;
+
+        GanttRibbon.OnDuplicateChartClick(
+            control.Object,
+            boundary,
+            () => throw new InvalidOperationException("simulated"),
+            () => completed++);
+
+        var record = Assert.Single(written);
+        Assert.Contains("command=btnDuplicateChart", record, StringComparison.Ordinal);
+        Assert.Equal(1, completed);
+    }
+
+    [Fact]
+    public void OnDuplicateChartClick_throws_for_a_null_boundary_or_command()
+    {
+        var control = new Mock<IRibbonControl>();
+        var boundary = new CommandBoundary(presenter: _ => { });
+
+        Assert.Throws<ArgumentNullException>(
+            () => GanttRibbon.OnDuplicateChartClick(control.Object, null!, () => { }));
+        Assert.Throws<ArgumentNullException>(
+            () => GanttRibbon.OnDuplicateChartClick(control.Object, boundary, null!));
+    }
+
     [Fact]
     public void OnValidateSheetClick_throws_for_a_null_boundary_or_command()
     {

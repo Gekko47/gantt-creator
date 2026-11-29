@@ -266,7 +266,11 @@ internal sealed record RibbonState(
         // Ready rule — a readable table AND a present configuration — plus the Gantt sheet
         // being active. SheetInitialised alone is true in a NeedsRepair workbook whose
         // configuration is missing, where the command would refuse at the configuration read.
-        RibbonControlIds.CopyEditable or RibbonControlIds.SendToPowerPoint =>
+        // R11.3e: Duplicate chart is the same kind of explicit chart command and shares the
+        // gate — it resolves the active chart and reads both the configuration and the table.
+        RibbonControlIds.CopyEditable
+            or RibbonControlIds.SendToPowerPoint
+            or RibbonControlIds.DuplicateChart =>
             Mode == RibbonMode.Ready && ActiveSheetIsGanttSheet,
         RibbonControlIds.Warnings =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,

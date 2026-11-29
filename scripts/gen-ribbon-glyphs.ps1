@@ -74,6 +74,11 @@ $glyphs = [ordered]@{
         'M8 12h6'
         'M11 16h5'
     )
+    # Lucide `copy`: two overlapping rounded rectangles, the duplicate verb.
+    'duplicate-chart'   = @(
+        'rect:8,8,14,14,2'
+        'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'
+    )
     'repair'            = @(
         'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z'
     )
@@ -336,6 +341,7 @@ $controlGlyphs = [ordered]@{
     btnSendToPowerPoint     = @{ Glyph = 'send-to-powerpoint'; Size = 32 }
     btnExportPng            = @{ Glyph = 'export-png'; Size = 32 }
     btnWarnings             = @{ Glyph = 'warnings'; Size = 16 }
+    btnDuplicateChart       = @{ Glyph = 'duplicate-chart'; Size = 16 }
     btnDiagnostics          = @{ Glyph = 'diagnostics'; Size = 16 }
     btnOpenLog              = @{ Glyph = 'open-log'; Size = 16 }
 }

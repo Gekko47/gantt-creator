@@ -103,6 +103,7 @@ internal static class RibbonGlyphCatalog
         ["btnSendToPowerPoint"] = new Entry("send-to-powerpoint", 32),
         ["btnExportPng"] = new Entry("export-png", 32),
         ["btnWarnings"] = new Entry("warnings", 16),
+        ["btnDuplicateChart"] = new Entry("duplicate-chart", 16),
         ["btnDiagnostics"] = new Entry("diagnostics", 16),
         ["btnOpenLog"] = new Entry("open-log", 16),
     };

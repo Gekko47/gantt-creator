@@ -72,6 +72,35 @@ public sealed class RibbonStateGateTests : IDisposable
         Assert.False(service.GetEnabled(RibbonControlIds.CriticalIntervalMenuItem));
     }
 
+    /// <summary>
+    /// R11.3e: Duplicate chart is a chart command, so it carries the Export group's Ready +
+    /// active-Gantt-sheet gate rather than the looser workbook-presence one.
+    /// </summary>
+    [Fact]
+    public void Duplicate_chart_is_enabled_on_a_ready_workbook_on_the_gantt_sheet()
+    {
+        // Ready needs a readable table AND a present configuration; the configuration is
+        // explicit here for the same reason the Export-group pins state it.
+        var service = ArmedWithTableRead(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            GanttTableReadOutcome.Ok([Row(1, "As-Planned Activity")], configurationPresent: true));
+
+        Assert.True(service.GetEnabled(RibbonControlIds.DuplicateChart));
+    }
+
+    /// <summary>
+    /// The negative half: on a workbook with no configuration and no readable table the
+    /// command would refuse at the configuration read, so the button is greyed rather than
+    /// offered.
+    /// </summary>
+    [Fact]
+    public void Duplicate_chart_is_disabled_when_the_workbook_is_not_ready()
+    {
+        var service = Arm(new TestExcelApplicationAdapter { ActiveWorkbook = true });
+
+        Assert.False(service.GetEnabled(RibbonControlIds.DuplicateChart));
+    }
+
     [Fact]
     public void GetEnabled_is_deterministic_and_never_probes_the_state_source()
     {
