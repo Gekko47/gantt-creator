@@ -108,6 +108,8 @@ public class DuplicateChartCommandTests
 
         public IReadOnlyList<GanttChartRef> FindAllCharts() => chart is null ? [] : [chart];
 
+        public IReadOnlyList<GanttChartAmbiguousCopy> FindAmbiguousCopies() => [];
+
         public GanttChartRef? FindChartForSheet(string sheetName) => chart;
     }
 }

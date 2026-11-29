@@ -128,6 +128,99 @@ public class ExcelGanttChartLocator(object? application) : IGanttChartLocator
     public GanttChartRef? FindChartForSheet(string sheetName) =>
         GanttChartResolution.FindForSheet(FindAllCharts(), sheetName);
 
+    /// <inheritdoc />
+    public IReadOnlyList<GanttChartAmbiguousCopy> FindAmbiguousCopies()
+    {
+        Excel.Application? app = _application;
+        if (app is null)
+        {
+            return [];
+        }
+
+        Excel.Workbook? workbook = GetActiveWorkbook(app);
+        if (workbook is null)
+        {
+            return [];
+        }
+
+        // Named 'entries' rather than 'sheets': the architecture discovery treats `sheets.Add(` as a
+        // workbook mutation, and a plain list of observations is not one.
+        List<(string SheetName, GanttChartId Id, string? FirstTable, bool ContractNamed)> entries = [];
+        Excel.Sheets sheetCollection = GetSheets(workbook);
+        int count = GetSheetCount(sheetCollection);
+        for (int index = 1; index <= count; index++)
+        {
+            object? sheet = GetSheetAt(sheetCollection, index);
+            try
+            {
+                if (sheet is not Excel.Worksheet worksheet)
+                {
+                    continue;
+                }
+
+                Excel.ListObjects? tables = GetListObjects(worksheet);
+                string? firstTable = null;
+                bool contractNamed = false;
+                if (tables is not null)
+                {
+                    try
+                    {
+                        int tableCount = GetTableCount(tables);
+                        for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
+                        {
+                            object? table = GetTableAt(tables, tableIndex);
+                            try
+                            {
+                                if (table is not Excel.ListObject located)
+                                {
+                                    continue;
+                                }
+
+                                firstTable ??= located.Name;
+                                contractNamed |= GanttChartContract.IsDataTableNameExact(located.Name);
+                            }
+                            finally
+                            {
+                                ReleaseAcquired(table);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        ReleaseAcquired(tables);
+                    }
+                }
+
+                entries.Add((GetSheetName(worksheet), ReadChartId(worksheet), firstTable, contractNamed));
+            }
+            finally
+            {
+                ReleaseAcquired(sheet);
+            }
+        }
+
+        return
+        [
+            .. entries
+                .Where(entry => entry.Id != GanttChartId.Default)
+                .GroupBy(entry => entry.Id)
+                .Where(group => group.Count() > 1)
+                .SelectMany(group =>
+                {
+                    // The contract-named sheet is the original: Excel forces the copied table to a
+                    // new name, so a shared id with one contract table proves which sheet is the copy.
+                    bool anyContract = group.Any(entry => entry.ContractNamed);
+                    return anyContract
+                        ? group
+                            .Where(entry => !entry.ContractNamed)
+                            .Select(entry => new GanttChartAmbiguousCopy(entry.SheetName, entry.FirstTable, entry.Id))
+                        : [];
+                })
+                .OrderBy(copy => copy.SheetName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(copy => copy.SheetName, StringComparer.Ordinal),
+        ];
+    }
+
     /// <summary>
     /// Reads a sheet's stored chart identity, or <see cref="GanttChartId.Default"/> when it has none.
     /// </summary>

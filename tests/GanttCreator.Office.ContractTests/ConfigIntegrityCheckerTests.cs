@@ -183,6 +183,26 @@ public sealed class ConfigIntegrityCheckerTests
     }
 
     /// <summary>
+    /// ADR-0078 D9: a worksheet that kept another chart's identity is reported as a native copy,
+    /// with the repair that gives it its own identity, and is classified for confirmation.
+    /// </summary>
+    [Fact]
+    public void Check_reports_a_native_copied_chart_identity()
+    {
+        GanttChartId shared = GanttChartId.New();
+        ConfigIntegrityCheckOutcome outcome = CheckWithChartSettings(
+            [],
+            [new GanttChartRef(shared, "Gantt", "tblGanttData")],
+            [new GanttChartAmbiguousCopy("Gantt (2)", "tblGanttData8", shared)]);
+
+        ConfigIntegrityFinding finding = Assert.Single(outcome.Findings);
+        Assert.Equal(ConfigIntegrityFindingKind.ChartIdAmbiguous, finding.Kind);
+        Assert.Equal("tblGanttData8", finding.TableName);
+        Assert.Contains("Gantt (2)", finding.Detail, StringComparison.Ordinal);
+        Assert.Equal(ConfigRepairClassification.ConfirmRequired, ConfigIntegrityPlan.Classify(finding));
+    }
+
+    /// <summary>
     /// ADR-0078 D11: settings rows whose chart no sheet carries are reported, one finding per
     /// orphan id, and classified for confirmation so nothing is pruned silently.
     /// </summary>
@@ -217,7 +237,8 @@ public sealed class ConfigIntegrityCheckerTests
 
     private static ConfigIntegrityCheckOutcome CheckWithChartSettings(
         IReadOnlyList<GanttChartId> settingsCharts,
-        IReadOnlyList<GanttChartRef> charts)
+        IReadOnlyList<GanttChartRef> charts,
+        IReadOnlyList<GanttChartAmbiguousCopy>? ambiguousCopies = null)
     {
         var application = new Mock<Excel.Application>();
         var workbook = new Mock<Excel.Workbook>();
@@ -252,6 +273,7 @@ public sealed class ConfigIntegrityCheckerTests
             { ChartSettings = overrides });
         _ = tableReader.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Ok([]));
         _ = locator.Setup(l => l.FindAllCharts()).Returns(charts);
+        _ = locator.Setup(l => l.FindAmbiguousCopies()).Returns(ambiguousCopies ?? []);
 
         return new ExcelConfigIntegrityChecker(
             application.Object,

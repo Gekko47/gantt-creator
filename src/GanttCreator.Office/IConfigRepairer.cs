@@ -21,6 +21,8 @@ public enum ConfigRepairRefusalReason
     PlotAnchorRepairFailed = 6,
     /// <summary>Row-identity repair failed.</summary>
     IdentityRepairFailed = 7,
+    /// <summary>A native-copied chart sheet could not be given a fresh identity.</summary>
+    ChartIdentityRepairFailed = 8,
 }
 
 /// <summary>Typed result of one approved configuration repair.</summary>

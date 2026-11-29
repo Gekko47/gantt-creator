@@ -587,6 +587,9 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         public IReadOnlyList<GanttChartRef> FindAllCharts() => chart is null ? [] : [chart];
 
         /// <inheritdoc />
+        public IReadOnlyList<GanttChartAmbiguousCopy> FindAmbiguousCopies() => [];
+
+        /// <inheritdoc />
         public GanttChartRef? FindChartForSheet(string sheetName) => chart;
     }
 }

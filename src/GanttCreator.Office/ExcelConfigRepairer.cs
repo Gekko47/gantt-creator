@@ -24,7 +24,8 @@ public class ExcelConfigRepairer(
     IPlotAnchorRepairer? plotAnchorRepairer = null,
     IGanttRowIdentityRepairer? identityRepairer = null,
     IConfigSheetVisibilityRepairer? visibilityRepairer = null,
-    IWorksheetProtectionPort? protectionPort = null
+    IWorksheetProtectionPort? protectionPort = null,
+    IGanttChartIdentityRepairer? chartIdentityRepairer = null
 ) : IConfigRepairer
 {
     private readonly IConfigCatalogueWriter _catalogueWriter =
@@ -37,6 +38,8 @@ public class ExcelConfigRepairer(
         identityRepairer ?? new ExcelGanttRowIdentityRepairer(application, protectionGuard);
     private readonly IConfigSheetVisibilityRepairer _visibilityRepairer =
         visibilityRepairer ?? new ExcelConfigSheetVisibilityRepairer(application, protectionGuard);
+    private readonly IGanttChartIdentityRepairer _chartIdentityRepairer =
+        chartIdentityRepairer ?? new ExcelGanttChartIdentityRepairer(application, protectionGuard: protectionGuard);
     private readonly IWorksheetProtectionGuard _protectionGuard = protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <summary>
@@ -173,6 +176,17 @@ public class ExcelConfigRepairer(
             }
 
             repaired += identity.RepairedCount;
+        }
+
+        if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.ChartIdAmbiguous))
+        {
+            GanttChartIdentityRepairOutcome chartIdentity = _chartIdentityRepairer.Repair();
+            if (!chartIdentity.Succeeded)
+            {
+                return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.ChartIdentityRepairFailed);
+            }
+
+            repaired += chartIdentity.RepairedCount;
         }
 
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.TypeOptionsMissing))

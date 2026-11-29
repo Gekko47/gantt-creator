@@ -423,4 +423,47 @@ public sealed class ConfigRepairerTests
         Assert.Throws<ArgumentNullException>(() =>
             new ExcelConfigRepairer(null, writer.Object, null, guard.Object).Repair(null!, true));
     }
+
+    /// <summary>
+    /// ADR-0078 D9: a native-copied chart sheet is repaired by the plan, and the count reaches the
+    /// outcome the user sees.
+    /// </summary>
+    [Fact]
+    public void Repair_gives_a_native_copied_chart_a_fresh_identity()
+    {
+        var guard = new Mock<IWorksheetProtectionGuard>();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        var identity = new Mock<IGanttChartIdentityRepairer>();
+        _ = identity.Setup(r => r.Repair()).Returns(GanttChartIdentityRepairOutcome.Ok(1));
+
+        ConfigRepairOutcome outcome = new ExcelConfigRepairer(
+            null, writer.Object, null, guard.Object, chartIdentityRepairer: identity.Object)
+            .Repair(Plan(ConfigIntegrityFindingKind.ChartIdAmbiguous), true);
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(1, outcome.RepairedCount);
+        identity.Verify(r => r.Repair(), Times.Once);
+    }
+
+    /// <summary>
+    /// A copy that carries no table cannot be proved a chart, so the pass refuses and says so rather
+    /// than renaming something else.
+    /// </summary>
+    [Fact]
+    public void Repair_refuses_when_the_chart_identity_repair_cannot_prove_a_copy()
+    {
+        var guard = new Mock<IWorksheetProtectionGuard>();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        var identity = new Mock<IGanttChartIdentityRepairer>();
+        _ = identity.Setup(r => r.Repair())
+            .Returns(GanttChartIdentityRepairOutcome.Refused(GanttChartIdentityRepairRefusal.NotAChart));
+
+        ConfigRepairOutcome outcome = new ExcelConfigRepairer(
+            null, writer.Object, null, guard.Object, chartIdentityRepairer: identity.Object)
+            .Repair(Plan(ConfigIntegrityFindingKind.ChartIdAmbiguous), true);
+
+        Assert.Equal(ConfigRepairRefusalReason.ChartIdentityRepairFailed, outcome.Refusal);
+    }
 }

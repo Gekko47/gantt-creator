@@ -166,6 +166,7 @@ public sealed class ProtectionGuardFirstTests
         // probe measured that a protected sheet copies, so the refusal here is the user's lock
         // being respected rather than a host limitation.
         new("src/GanttCreator.Office/ExcelChartSheetDuplicator.cs", "Duplicate"),
+        new("src/GanttCreator.Office/ExcelGanttChartIdentityRepairer.cs", "Repair"),
     ];
 
     /// <summary>
@@ -532,6 +533,7 @@ public sealed class ProtectionGuardFirstTests
         // records - no interop proxy, no statement, nothing to guard. Its implementation is
         // registered above as a mutating adapter.
         "src/GanttCreator.Office/IChartSheetDuplicator.cs",
+        "src/GanttCreator.Office/IGanttChartIdentityRepairer.cs",
     ];
 
     /// <summary>

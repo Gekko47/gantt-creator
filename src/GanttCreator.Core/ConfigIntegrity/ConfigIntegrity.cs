@@ -75,6 +75,19 @@ public enum ConfigIntegrityFindingKind
     /// (ADR-0008). Appended at 19 so the existing finding order is unchanged.
     /// </remarks>
     OrphanChartSettings = 19,
+
+    /// <summary>
+    /// Two worksheets carry the same non-default chart identity, so the sheet is a native
+    /// "Move or Copy" duplicate (ADR-0078 D9).
+    /// </summary>
+    /// <remarks>
+    /// Only the add-in writes this name and the Duplicate command always writes a fresh id, so a
+    /// shared id can only come from the user copying the sheet by hand. Repair assigns the copy a
+    /// fresh id and the next free contract table name, which is what makes the copy a chart the
+    /// add-in can resolve (D1). Confirmation is required because the repair renames a table the user
+    /// created; the rename preserves every row.
+    /// </remarks>
+    ChartIdAmbiguous = 20,
 }
 
 /// <summary>The safe-repair classification for one integrity finding.</summary>
@@ -241,7 +254,8 @@ public sealed record ConfigIntegrityPlan(IReadOnlyList<ConfigIntegrityFinding> F
             or ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag
             or ConfigIntegrityFindingKind.Unknown => ConfigRepairClassification.Refuse,
             ConfigIntegrityFindingKind.UserStyleQuarantined
-            or ConfigIntegrityFindingKind.OrphanChartSettings => ConfigRepairClassification.ConfirmRequired,
+            or ConfigIntegrityFindingKind.OrphanChartSettings
+            or ConfigIntegrityFindingKind.ChartIdAmbiguous => ConfigRepairClassification.ConfirmRequired,
             _ => ConfigRepairClassification.Refuse,
         };
     }

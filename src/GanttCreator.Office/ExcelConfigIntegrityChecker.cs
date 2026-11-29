@@ -199,6 +199,8 @@ public class ExcelConfigIntegrityChecker(
             AddOrphanChartSettingsFindings(findings, catalogue);
         }
 
+        AddAmbiguousChartIdentityFindings(findings);
+
         GanttTableReadOutcome rows = _tableReader.Read();
         if (rows.Succeeded)
         {
@@ -278,6 +280,34 @@ public class ExcelConfigIntegrityChecker(
         findings.Add(new ConfigIntegrityFinding(
             kind,
             $"Catalogue reader refused: {refusal}."));
+    }
+
+    /// <summary>
+    /// Reports worksheets that kept another chart's identity (ADR-0078 D9).
+    /// </summary>
+    /// <param name="findings">The finding list to append to.</param>
+    private void AddAmbiguousChartIdentityFindings(List<ConfigIntegrityFinding> findings)
+    {
+        IReadOnlyList<GanttChartAmbiguousCopy> copies;
+        try
+        {
+            copies = _chartLocator.FindAmbiguousCopies();
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return;
+        }
+
+        foreach (GanttChartAmbiguousCopy copy in copies)
+        {
+            findings.Add(
+                new ConfigIntegrityFinding(
+                    ConfigIntegrityFindingKind.ChartIdAmbiguous,
+                    $"Worksheet '{copy.SheetName}' carries the same chart identity as another sheet (a native Move or Copy). Fix gives it a fresh identity and the next free table name; every row is preserved.",
+                    TableName: copy.TableName
+                )
+            );
+        }
     }
 
     /// <summary>
