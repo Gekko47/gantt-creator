@@ -72,9 +72,10 @@ public class GanttTableReaderTests
             Func<Excel.Range, int>? bodyRowCount = null,
             Func<Excel.Range, int, Excel.Range>? bodyRow = null,
             Func<Excel.Application, object?>? activeSheet = null,
-            Action<object?>? releaseAcquired = null
+            Action<object?>? releaseAcquired = null,
+            GanttChartRef? chart = null
         )
-            : base(application, dateSystemConverter)
+            : base(application, dateSystemConverter, chart)
         {
             SheetAt = sheetAt ?? ((_, _) => throw new InvalidOperationException("should not be called"));
             TableAt = tableAt ?? ((_, _) => throw new InvalidOperationException("should not be called"));
@@ -223,6 +224,69 @@ public class GanttTableReaderTests
             (wb) => false,
             bodyValues
         );
+    }
+
+    [Fact]
+    public void Read_reads_the_requested_charts_table_and_not_the_first_one()
+    {
+        // ADR-0078: with a chart, the read resolves that chart's table. The two tables
+        // carry different row counts so the assertion names which body was read.
+        TableGraph first = new("tblGanttData", SchemaHeaders());
+        TableGraph second = new("tblGanttData_2", SchemaHeaders());
+        SheetGraph firstSheet = new(first);
+        SheetGraph secondSheet = new(second);
+        _ = firstSheet.Worksheet.SetupGet(w => w.Name).Returns("Gantt Data");
+        _ = secondSheet.Worksheet.SetupGet(w => w.Name).Returns("Gantt Data (2)");
+
+        Mock<Excel.Application> application = new();
+        Mock<Excel.Workbook> workbook = new();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = workbook.SetupGet(w => w.Sheets).Returns(CreateSheetsMock([firstSheet, secondSheet]).Object);
+
+        TestableReader reader = new(
+            application.Object,
+            sheetAt: (_, index) => index == 1 ? firstSheet.Worksheet.Object : secondSheet.Worksheet.Object,
+            tableAt: (objects, index) => ReferenceEquals(objects, secondSheet.ListObjects.Object)
+                ? second.Table.Object
+                : first.Table.Object,
+            columnAt: (columns, index) => ReferenceEquals(columns, second.Columns.Object)
+                ? second.ColumnAt(index)
+                : first.ColumnAt(index),
+            date1904: _ => false,
+            bodyValues: body => ReferenceEquals(body, second.Body.Object)
+                ? BodyMatrix(FullRow(id: "B"), FullRow(id: "C"))
+                : BodyMatrix(FullRow(id: "A")),
+            chart: new GanttChartRef(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2"));
+
+        GanttTableReadOutcome outcome = reader.Read();
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
+        Assert.Equal(2, outcome.Rows.Count);
+    }
+
+    [Fact]
+    public void Read_refuses_an_absent_chart_table_without_reading_another_one()
+    {
+        TableGraph first = new("tblGanttData", SchemaHeaders());
+        SheetGraph firstSheet = new(first);
+
+        Mock<Excel.Application> application = new();
+        Mock<Excel.Workbook> workbook = new();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = workbook.SetupGet(w => w.Sheets).Returns(CreateSheetsMock([firstSheet]).Object);
+
+        TestableReader reader = new(
+            application.Object,
+            sheetAt: (_, _) => firstSheet.Worksheet.Object,
+            tableAt: (_, index) => first.Table.Object,
+            date1904: _ => false,
+            chart: new GanttChartRef(GanttChartId.New(), "Gantt Data (9)", "tblGanttData_9"));
+
+        GanttTableReadOutcome outcome = reader.Read();
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
+        Assert.True(outcome.GanttSheetPresent);
     }
 
     [Fact]

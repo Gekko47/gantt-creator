@@ -18,6 +18,11 @@ namespace GanttCreator.Office;
 /// no-active-workbook refusal with no mutation.
 /// </param>
 /// <param name="dateSystemConverter">The Office-free date-system converter; defaults to the shared Windows-1900 implementation.</param>
+/// <param name="chart">
+/// The chart to read, or <see langword="null"/> for the workbook's first chart (ADR-0078 D4). The
+/// refresh supplies the chart it captured at event time; with none, the read is the historical
+/// first-match, so a one-chart workbook is unchanged.
+/// </param>
 /// <remarks>
 /// <para>
 /// COM ownership: the <c>Application</c>, <c>Workbook</c>, <c>Worksheet</c>,
@@ -47,11 +52,13 @@ namespace GanttCreator.Office;
 /// </remarks>
 public class ExcelGanttTableReader(
     object? application,
-    IExcelDateSystemConverter? dateSystemConverter = null) : IGanttTableReader
+    IExcelDateSystemConverter? dateSystemConverter = null,
+    GanttChartRef? chart = null) : IGanttTableReader, ITableWalkSeams
 {
     private readonly Application? _application = application as Application;
     private readonly IExcelDateSystemConverter _dateSystemConverter =
         dateSystemConverter ?? ExcelDateSystemConverter.Instance;
+    private readonly GanttChartRef? _chart = chart;
 
     /// <inheritdoc />
     public GanttTableReadOutcome Read()
@@ -76,8 +83,8 @@ public class ExcelGanttTableReader(
 
         Sheets sheets = workbook.Sheets;
         bool configurationPresent = HasConfigurationSheet(sheets);
-        bool ganttSheetPresent = HasGanttSheet(sheets);
-        if (!TryFindTable(sheets, out ListObject? table, out Worksheet? tableSheet) || table is null)
+        bool ganttSheetPresent = _chart is not null || HasGanttSheet(sheets);
+        if (!TryFindTable(sheets, _chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
         {
             return RefuseTableMissing(
                 configurationPresent,
@@ -146,8 +153,8 @@ public class ExcelGanttTableReader(
 
         Sheets sheets = workbook.Sheets;
         bool configurationPresent = HasConfigurationSheet(sheets);
-        bool ganttSheetPresent = HasGanttSheet(sheets);
-        if (!TryFindTable(sheets, out ListObject? table, out Worksheet? tableSheet) || table is null)
+        bool ganttSheetPresent = _chart is not null || HasGanttSheet(sheets);
+        if (!TryFindTable(sheets, _chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
         {
             return GanttTableReadOutcome.Refused(
                 GanttTableReadRefusalReason.TableMissing,
@@ -309,76 +316,27 @@ public class ExcelGanttTableReader(
     }
 
     /// <summary>
-    /// Finds <c>tblGanttData</c> on any worksheet. Chart sheets carry no
-    /// list objects and are skipped via the worksheet cast.
+    /// Finds the requested chart's <c>tblGanttData</c> through the shared traversal. Chart sheets
+    /// carry no list objects and are skipped via the worksheet cast.
     /// </summary>
     /// <remarks>
-    /// This is the reference traversal the shared
-    /// <c>ExcelTableAdapterBase.TryLocateTable</c> mirrors, including its
-    /// release policy: skipped proxies are released, and the returned table and
-    /// owner are not. It keeps its own copy because its out-parameter contract and
-    /// its <see cref="ReleaseAcquired"/> test seam predate the base, and the reader's
-    /// contract tests substitute them directly.
+    /// The traversal is <see cref="GanttChartTableWalk"/>, so the release policy is the shared one:
+    /// skipped proxies are released, and the returned table and owner are not. The reader's contract
+    /// tests substitute the same seams as the adapters that use the base class.
     /// </remarks>
     /// <param name="sheets">The workbook's sheets.</param>
+    /// <param name="chart">The chart to read, or <see langword="null"/> for the first-match walk.</param>
     /// <param name="table">The table when found.</param>
     /// <param name="owner">The worksheet that carries the table, when found.</param>
     /// <returns><see langword="true"/> when the table was found.</returns>
-    private bool TryFindTable(Sheets sheets, out ListObject? table, out Worksheet? owner)
-    {
-        table = null;
-        owner = null;
-        int count = sheets.Count;
-        for (int index = 1; index <= count; index++)
-        {
-            object sheet = GetSheetAt(sheets, index);
-            if (sheet is not Worksheet worksheet)
-            {
-                // A chart sheet carries no list objects; the proxy was still
-                // acquired here, so it is released here.
-                ReleaseAcquired(sheet);
-                continue;
-            }
-
-            ListObjects listObjects = worksheet.ListObjects;
-            bool found = false;
-            try
-            {
-                int tableCount = listObjects.Count;
-                for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-                {
-                    ListObject candidate = GetTableAt(listObjects, tableIndex);
-                    if (GanttChartContract.IsDataTableName(candidate.Name))
-                    {
-                        // The matched table and its sheet are RETURNED, so they
-                        // stay un-released: the caller owns them from here.
-                        table = candidate;
-                        owner = worksheet;
-                        found = true;
-                        break;
-                    }
-
-                    ReleaseAcquired(candidate);
-                }
-            }
-            finally
-            {
-                ReleaseAcquired(listObjects);
-                if (!found)
-                {
-                    // Not the owning sheet, and the caller never sees it.
-                    ReleaseAcquired(sheet);
-                }
-            }
-
-            if (found)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private bool TryFindTable(Sheets sheets, GanttChartRef? chart, out ListObject? table, out Worksheet? owner) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableName,
+            out owner,
+            out table);
 
     /// <summary>
     /// Builds the schema-column to table-column index map from live header
@@ -603,6 +561,16 @@ public class ExcelGanttTableReader(
             : string.Equals(activeName, tableSheet.Name, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Reads the sheet count. Test seam over <c>Sheets.Count</c>.</summary>
+    /// <param name="sheets">The workbook's sheets.</param>
+    /// <returns>The number of entries.</returns>
+    internal virtual int GetSheetCount(Sheets sheets) => sheets.Count;
+
+    /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
+    /// <param name="listObjects">The sheet's table collection.</param>
+    /// <returns>The number of tables.</returns>
+    internal virtual int GetListObjectCount(ListObjects listObjects) => listObjects.Count;
+
     /// <summary>
     /// Returns the sheet at the one-based index. Test seam over the COM
     /// parameterised <c>Sheets.Item</c> property.
@@ -611,6 +579,16 @@ public class ExcelGanttTableReader(
     /// <param name="index">The one-based sheet index.</param>
     /// <returns>The sheet at the index.</returns>
     internal virtual object GetSheetAt(Sheets sheets, int index) => sheets[index];
+
+    int ITableWalkSeams.GetSheetCount(Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(ListObjects objects) => GetListObjectCount(objects);
+
+    ListObject? ITableWalkSeams.GetTableAt(ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ReleaseAcquired(proxy);
 
     /// <summary>
     /// Releases a proxy this adapter acquired itself, so a body that reads the

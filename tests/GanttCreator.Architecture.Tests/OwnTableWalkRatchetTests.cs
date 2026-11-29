@@ -30,7 +30,6 @@ public sealed class OwnTableWalkRatchetTests
         "src/GanttCreator.Office/ExcelConfigIntegrityChecker.cs",
         "src/GanttCreator.Office/ExcelGanttRowIdentityRepairer.cs",
         "src/GanttCreator.Office/ExcelGanttRowInserter.cs",
-        "src/GanttCreator.Office/ExcelGanttTableReader.cs",
         "src/GanttCreator.Office/ExcelGanttValidationReporter.cs",
         "src/GanttCreator.Office/ExcelInsertedRowSelector.cs",
         "src/GanttCreator.Office/ExcelLabelPositionMutator.cs",
