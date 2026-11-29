@@ -35,8 +35,11 @@ lives in `docs/0N-*.md` and the skill bodies under `.roo/skills/` and `.cline/sk
 The complete invariant list is `AGENTS.md`, loaded on every turn; this is the subset agents get
 wrong most often or that stale sources still contradict. Do not read it as exhaustive.
 
-- Exactly one visible worksheet plus one `xlSheetVeryHidden` `_GanttCreatorConfig`; never a
-  second helper sheet; never schedule data, shapes, or logs on the VeryHidden sheet.
+- One or more visible Gantt chart sheets plus exactly one `xlSheetVeryHidden`
+  `_GanttCreatorConfig`; a sheet is a chart when it carries a contract-named data table and a
+  sheet-scoped `GanttCreator.ChartId`, and Duplicate is the only path that creates a second
+  chart; never a second helper sheet; never schedule data, shapes, or logs on the VeryHidden
+  sheet.
 - `Core` has no Office/Excel-DNA/SkiaSharp/clipboard/dialog/UI dependency; never call Excel
   or PowerPoint from `Core`.
 - Scene-first: all positioning comes from the scene model; renderers consume, never

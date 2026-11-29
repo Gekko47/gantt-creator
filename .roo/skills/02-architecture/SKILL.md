@@ -1,6 +1,6 @@
 ---
 name: 02-architecture
-description: Product boundary and binding architecture rules for the Gantt Creator add-in — the one-visible-worksheet plus xlSheetVeryHidden _GanttCreatorConfig contract, scene-first rendering and renderer equivalence, build-pipeline artifact traceability, COM ownership and application-state scope, Excel/PowerPoint/PNG/ribbon boundaries, and the C# conventions (nullable/analyzers, immutability, DateOnly, geometry rounding, DI boundaries, XML docs). Part of the gantt-creator index. Trigger on architecture, worksheet-schema, COM, or C#-convention questions.
+description: Product boundary and binding architecture rules for the Gantt Creator add-in — the one-or-more-chart-sheets plus one xlSheetVeryHidden _GanttCreatorConfig contract (court table plus sheet-scoped ChartId), scene-first rendering and renderer equivalence, build-pipeline artifact traceability, COM ownership and application-state scope, Excel/PowerPoint/PNG/ribbon boundaries, and the C# conventions (nullable/analyzers, immutability, DateOnly, geometry rounding, DI boundaries, XML docs). Part of the gantt-creator index. Trigger on architecture, worksheet-schema, COM, or C#-convention questions.
 ---
 
 # Architecture and C# conventions
@@ -17,10 +17,13 @@ wins on any disagreement; this summary is not the contract.
 
 ## Do not get wrong
 
-- Exactly one visible worksheet plus one `xlSheetVeryHidden` `_GanttCreatorConfig` for the
-  adopted-blank target, or two visible worksheets for the create path (the preserved original
-  plus the new `Gantt Data` sheet) plus one `_GanttCreatorConfig` — never a second helper
-  sheet, never schedule rows, shapes, or logs on the VeryHidden sheet, and never hide an
+- One or more visible Gantt chart sheets plus exactly one `xlSheetVeryHidden`
+  `_GanttCreatorConfig` worksheet (R11.3, ADR-0078). A sheet is a chart when it carries a
+  contract-named data table (`tblGanttData`, `tblGanttData_2`, …) and a sheet-scoped
+  `GanttCreator.ChartId`; the Duplicate command is the only path that creates a second chart.
+  Initialisation still produces one visible worksheet for the adopted-blank target, or two for
+  the create path (the preserved original plus the new `Gantt Data` sheet) — never a second
+  helper sheet, never schedule rows, shapes, or logs on the VeryHidden sheet, and never hide an
   existing worksheet during initialization.
 - `verify-quick.ps1` / `verify.ps1` are the only authoritative producers of `bin/`,
   `publish/`, and `coverage/` — a test that reads one of those artifacts without naming the

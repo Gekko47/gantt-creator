@@ -52,8 +52,11 @@ skill and no `SKILL-SUMMARY` block.
 
 ## Non-negotiables (condensed; `AGENTS.md` is authoritative)
 
-- Exactly one visible worksheet plus one `xlSheetVeryHidden` `_GanttCreatorConfig`; never a
-  second helper sheet; never schedule rows, shapes, or logs on the VeryHidden sheet.
+- One or more visible Gantt chart sheets plus exactly one `xlSheetVeryHidden`
+  `_GanttCreatorConfig`; a sheet is a chart when it carries a contract-named data table and a
+  sheet-scoped `GanttCreator.ChartId`, and Duplicate is the only path that creates a second
+  chart; never a second helper sheet; never schedule rows, shapes, or logs on the VeryHidden
+  sheet.
 - `Core` has no Office, Excel-DNA, SkiaSharp, clipboard, file-dialog, or UI dependency;
   never call Excel/PowerPoint from `Core`.
 - The scene model owns all positioning; renderers consume the scene and never recalculate
