@@ -30,7 +30,8 @@ public class ExcelWorkbookRecovery(
     Action<string>? trace = null,
     ExcelConfigSheetInspector? configSheetInspector = null,
     IConfigCatalogueReader? catalogueReader = null,
-    IColumnVisibilityPort? columnVisibilityPort = null) : IWorkbookRecovery, ITableWalkSeams
+    IColumnVisibilityPort? columnVisibilityPort = null,
+    IGanttChartLocator? chartLocator = null) : IWorkbookRecovery, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IGanttTableReader _tableReader = tableReader ?? new ExcelGanttTableReader(application);
@@ -62,6 +63,11 @@ public class ExcelWorkbookRecovery(
     /// <summary>Applies the stored column visibility to the live table (R5.18h).</summary>
     private readonly IColumnVisibilityPort _columnVisibilityPort =
         columnVisibilityPort ?? new ExcelColumnVisibilityPort(application);
+
+    /// <summary>
+    /// Resolves the chart the user is looking at, so recovery targets that chart (ADR-0078 D11).
+    /// </summary>
+    private readonly IGanttChartLocator _chartLocator = chartLocator ?? new ExcelGanttChartLocator(application);
 
     /// <inheritdoc />
     public WorkbookRecoveryInspection Inspect()
@@ -206,7 +212,7 @@ public class ExcelWorkbookRecovery(
         bool configurationMissing,
         bool configurationNeedsRename)
     {
-        List<Excel.Worksheet> labelled = FindLabelledSheets(sheets);
+        List<Excel.Worksheet> labelled = FindChartSheets(sheets);
         if (labelled.Count == 0)
         {
             return !configurationPresent
@@ -232,7 +238,20 @@ public class ExcelWorkbookRecovery(
 
         if (labelled.Count > 1)
         {
-            return Refused(WorkbookRecoveryRefusalReason.TargetAmbiguous, configurationPresent);
+            // ADR-0078 D11: ambiguity survives only when no active chart resolves. A user looking at
+            // one of the charts gets that chart repaired; the refusal is for "several charts, none
+            // named", where choosing would repair a sheet they are not looking at.
+            GanttChartRef? active = _chartLocator.FindActiveChart();
+            Excel.Worksheet? chosen = active is null
+                ? null
+                : labelled.FirstOrDefault(sheet =>
+                    string.Equals(GetSheetName(sheet), active.SheetName, StringComparison.OrdinalIgnoreCase));
+            if (chosen is null)
+            {
+                return Refused(WorkbookRecoveryRefusalReason.TargetAmbiguous, configurationPresent);
+            }
+
+            labelled = [chosen];
         }
 
         Excel.Worksheet target = labelled[0];
@@ -1058,20 +1077,72 @@ public class ExcelWorkbookRecovery(
     private static bool IsBlank(object? value) =>
         value is null || (value is string text && string.IsNullOrWhiteSpace(text));
 
-    private List<Excel.Worksheet> FindLabelledSheets(Excel.Sheets sheets)
+    /// <summary>
+    /// The workbook's chart sheets: by the standard label OR by a sheet-scoped chart identity
+    /// (ADR-0078 D11, "labelled becomes label-or-<c>ChartId</c>").
+    /// </summary>
+    /// <param name="sheets">The workbook's sheets.</param>
+    /// <returns>The chart sheets, in workbook order.</returns>
+    /// <remarks>
+    /// The identity half is what makes a renamed chart sheet recoverable without teaching the user a
+    /// label rule the add-in itself no longer relies on. The configuration sheet never carries this
+    /// name, so it cannot be mistaken for a chart here.
+    /// </remarks>
+    private List<Excel.Worksheet> FindChartSheets(Excel.Sheets sheets)
     {
-        List<Excel.Worksheet> labelled = [];
+        List<Excel.Worksheet> charts = [];
         int count = GetSheetCount(sheets);
         for (int index = 1; index <= count; index++)
         {
-            if (GetSheetAt(sheets, index) is Excel.Worksheet worksheet
-                && GanttWorkbookContract.IsGanttSheetLabel(GetSheetName(worksheet)))
+            if (GetSheetAt(sheets, index) is not Excel.Worksheet worksheet)
             {
-                labelled.Add(worksheet);
+                continue;
+            }
+
+            if (GanttWorkbookContract.IsGanttSheetLabel(GetSheetName(worksheet)) || HasChartIdentity(worksheet))
+            {
+                charts.Add(worksheet);
             }
         }
 
-        return labelled;
+        return charts;
+    }
+
+    /// <summary>Whether a sheet carries a sheet-scoped chart identity.</summary>
+    /// <param name="worksheet">The sheet to inspect.</param>
+    /// <returns><see langword="true"/> when the identity name exists on it.</returns>
+    /// <remarks>
+    /// Indexed access through the existing name seams, not <c>foreach</c>: a COM collection's
+    /// enumerator is not a member a contract test can supply, and the locator reads names the same way.
+    /// </remarks>
+    private bool HasChartIdentity(Excel.Worksheet worksheet)
+    {
+        Excel.Names names = worksheet.Names;
+        try
+        {
+            int count = GetNameCount(names);
+            for (int index = 1; index <= count; index++)
+            {
+                Excel.Name located = GetNameAt(names, index);
+                try
+                {
+                    if (GanttWorkbookContract.IsChartIdName(GetNameText(located)))
+                    {
+                        return true;
+                    }
+                }
+                finally
+                {
+                    ComProxyRelease.Release(located);
+                }
+            }
+        }
+        finally
+        {
+            ComProxyRelease.Release(names);
+        }
+
+        return false;
     }
 
     private bool TryFindSheetByName(

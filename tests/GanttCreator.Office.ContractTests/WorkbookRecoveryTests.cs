@@ -54,8 +54,10 @@ public class WorkbookRecoveryTests
         IWorksheetProtectionGuard guard,
         ExcelConfigSheetInspector inspector,
         IConfigCatalogueWriter? writer,
+        IGanttChartLocator? locator = null,
         params SheetGraph[] sheets)
-        : ExcelWorkbookRecovery(application, reader, guard, null, writer, null, inspector)
+        : ExcelWorkbookRecovery(
+            application, reader, guard, null, writer, null, inspector, chartLocator: locator)
     {
         private readonly List<SheetGraph> _sheets = [.. sheets];
         private readonly Dictionary<Excel.ListObject, string> _tableNames = [];
@@ -64,7 +66,16 @@ public class WorkbookRecoveryTests
         private readonly Dictionary<Excel.Worksheet, object?[][]> _bodies = [];
         private readonly Dictionary<Excel.Range, Excel.Worksheet> _ranges = [];
         private readonly Mock<Excel.Name> _anchorName = new();
+        private readonly Mock<Excel.Name> _identityName = new();
+        private readonly HashSet<Excel.Worksheet> _identitySheets = [];
         private int _nameCount;
+
+        /// <summary>Gives a sheet a sheet-scoped chart identity, so recovery counts it as a chart.</summary>
+        public TestableRecovery WithChartIdentity(SheetGraph sheet)
+        {
+            _ = _identitySheets.Add(sheet.Worksheet.Object);
+            return this;
+        }
 
         public TestableRecovery WithAlignedHeader(SheetGraph sheet)
         {
@@ -286,12 +297,22 @@ public class WorkbookRecoveryTests
 
         internal override object? GetRangeValues(Excel.Range range) => BodyMatrix(_bodies[_ranges[range]]);
 
-        internal override int GetNameCount(Excel.Names names) => _nameCount;
+        internal override int GetNameCount(Excel.Names names) =>
+            IsIdentitySheet(names) ? 1 : _nameCount;
 
-        internal override Excel.Name GetNameAt(Excel.Names names, int index) => _anchorName.Object;
+        internal override Excel.Name GetNameAt(Excel.Names names, int index) =>
+            IsIdentitySheet(names) ? _identityName.Object : _anchorName.Object;
 
         internal override string GetNameText(Excel.Name name) =>
-            GanttWorkbookContract.PlotAnchorDefinedName;
+            ReferenceEquals(name, _identityName.Object)
+                ? GanttWorkbookContract.ChartIdDefinedName
+                : GanttWorkbookContract.PlotAnchorDefinedName;
+
+        /// <summary>Whether the names collection belongs to a sheet marked with a chart identity.</summary>
+        private bool IsIdentitySheet(Excel.Names names) =>
+            _sheets.Any(sheet =>
+                ReferenceEquals(sheet.Worksheet.Object.Names, names)
+                && _identitySheets.Contains(sheet.Worksheet.Object));
 
         private SheetGraph Graph(Excel.Worksheet worksheet) =>
             _sheets.First(s => ReferenceEquals(s.Worksheet.Object, worksheet));
@@ -359,6 +380,7 @@ public class WorkbookRecoveryTests
             guard.Object,
             new FixedInspector(config),
             writer?.Object,
+            locator: null,
             sheets);
     }
 
@@ -489,6 +511,54 @@ public class WorkbookRecoveryTests
         WorkbookRecoveryInspection inspection = recovery.Inspect();
 
         Assert.Equal(WorkbookRecoveryRefusalReason.TargetAmbiguous, inspection.Refusal);
+    }
+
+    /// <summary>
+    /// ADR-0078 D11: with several chart sheets, the chart the user is looking at is the target;
+    /// ambiguity survives only when no active chart resolves.
+    /// </summary>
+    [Fact]
+    public void Inspect_targets_the_active_chart_when_several_charts_exist()
+    {
+        Mock<IGanttTableReader> reader = new();
+        _ = reader.Setup(r => r.Read()).Returns(
+            GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
+        Mock<IGanttTableReader> tableReader = reader;
+        Mock<IWorksheetProtectionGuard> guard = new();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        _ = guard.Setup(g => g.QueryTarget(It.IsAny<object?>())).Returns(ProtectionGuardOutcome.NotProtected);
+        (Mock<Excel.Workbook> workbook, _) = WorkbookGraph();
+        Mock<Excel.Application> application = new();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = application.SetupProperty(a => a.DisplayAlerts);
+        GanttChartRef active = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        SheetGraph second = GanttSheet("Gantt Data (2)");
+
+        TestableRecovery recovery = new(
+            application.Object,
+            tableReader.Object,
+            guard.Object,
+            new FixedInspector(new ConfigSheetLocation(ConfigSheetState.Present, GanttWorkbookContract.ConfigSheetName)),
+            writer: null,
+            locator: new FixedLocator(active),
+            sheets: [GanttSheet(), second]);
+        _ = recovery.WithChartIdentity(second);
+
+        WorkbookRecoveryInspection inspection = recovery.Inspect();
+
+        Assert.NotEqual(WorkbookRecoveryRefusalReason.TargetAmbiguous, inspection.Refusal);
+        Assert.Equal("Gantt Data (2)", inspection.TargetSheetName);
+    }
+
+    private sealed class FixedLocator(GanttChartRef? chart) : IGanttChartLocator
+    {
+        public GanttChartRef? FindActiveChart() => chart;
+
+        public IReadOnlyList<GanttChartRef> FindAllCharts() => chart is null ? [] : [chart];
+
+        public IReadOnlyList<GanttChartAmbiguousCopy> FindAmbiguousCopies() => [];
+
+        public GanttChartRef? FindChartForSheet(string sheetName) => chart;
     }
 
     [Fact]
