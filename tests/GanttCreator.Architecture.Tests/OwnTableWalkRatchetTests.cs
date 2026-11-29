@@ -36,7 +36,6 @@ public sealed class OwnTableWalkRatchetTests
         "src/GanttCreator.Office/ExcelLabelPositionMutator.cs",
         "src/GanttCreator.Office/ExcelPanelGridMeasurement.cs",
         "src/GanttCreator.Office/ExcelRowWarningHighlighter.cs",
-        "src/GanttCreator.Office/ExcelSelectionIdentifier.cs",
         "src/GanttCreator.Office/ExcelShapeWriter.Host.cs",
         "src/GanttCreator.Office/ExcelSheetChangeAnalyzer.cs",
         "src/GanttCreator.Office/ExcelStyleKeyMutator.cs",

@@ -77,11 +77,15 @@ public class ExcelSelectionIdentifierTests
             return value.Object;
         }
 
-        public TestableIdentifier Build() => new(Application.Object, this);
+        public TestableIdentifier Build(IGanttChartLocator? chartLocator = null) =>
+            new(Application.Object, this, chartLocator);
     }
 
-    private sealed class TestableIdentifier(Excel.Application? application, Graph graph)
-        : ExcelSelectionIdentifier(application)
+    private sealed class TestableIdentifier(
+        Excel.Application? application,
+        Graph graph,
+        IGanttChartLocator? chartLocator = null)
+        : ExcelSelectionIdentifier(application, chartLocator)
     {
         private readonly Graph _graph = graph;
 
@@ -91,6 +95,8 @@ public class ExcelSelectionIdentifierTests
 
         internal override Excel.ListObject GetTableAt(Excel.ListObjects listObjects, int index) =>
             _graph.Table.Object;
+
+        internal override Excel.Worksheet? GetWorksheet(Excel.Range range) => _graph.Worksheet.Object;
 
         internal override Excel.Range? GetHeaderRow(Excel.ListObject table) => _graph.HeaderRow.Object;
 
@@ -328,6 +334,107 @@ public class ExcelSelectionIdentifierTests
         graph.Worksheet.VerifyGet(w => w.ProtectContents, Times.Never());
         graph.Worksheet.VerifyGet(w => w.ProtectDrawingObjects, Times.Never());
         graph.Workbook.VerifyGet(w => w.ProtectStructure, Times.Never());
+    }
+
+    [Fact]
+    public void Identify_asks_the_locator_which_chart_the_selections_sheet_belongs_to()
+    {
+        // ADR-0078 D4/D10: the selection is an event, not a command target, so it names
+        // the chart through the locator rather than receiving one from a caller.
+        Graph graph = Seeded(bodyRowCount: 3, activeRow: 3, selectionRow: 3, selectionCount: 1);
+        _ = graph.Worksheet.SetupGet(w => w.Name).Returns("Gantt Data (2)");
+        Mock<IGanttChartLocator> locator = new();
+        _ = locator
+            .Setup(l => l.FindChartForSheet("Gantt Data (2)"))
+            .Returns(new GanttChartRef(GanttChartId.New(), "Gantt Data (2)", "tblGanttData"));
+
+        _ = graph.Build(locator.Object).Identify();
+
+        locator.Verify(l => l.FindChartForSheet("Gantt Data (2)"), Times.Once);
+    }
+
+    [Fact]
+    public void A_selection_on_the_second_chart_resolves_that_charts_table()
+    {
+        Mock<Excel.ListObjects> firstTables = new();
+        Mock<Excel.ListObjects> secondTables = new();
+        Mock<Excel.ListObject> firstTable = new();
+        Mock<Excel.ListObject> secondTable = new();
+        _ = firstTable.SetupGet(t => t.Name).Returns("tblGanttData");
+        _ = secondTable.SetupGet(t => t.Name).Returns("tblGanttData_2");
+        Mock<Excel.Worksheet> first = new();
+        Mock<Excel.Worksheet> second = new();
+        _ = first.SetupGet(w => w.Name).Returns("Gantt Data");
+        _ = second.SetupGet(w => w.Name).Returns("Gantt Data (2)");
+        _ = first.SetupGet(w => w.ListObjects).Returns(firstTables.Object);
+        _ = second.SetupGet(w => w.ListObjects).Returns(secondTables.Object);
+
+        TwoChartWalk walk = new(
+            first.Object,
+            second.Object,
+            firstTables.Object,
+            secondTables.Object,
+            firstTable.Object,
+            secondTable.Object);
+        var chartB = new GanttChartRef(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        bool found = walk.TryFindTable(
+            new Mock<Excel.Sheets>().Object,
+            chartB,
+            out Excel.Worksheet? sheet,
+            out Excel.ListObject? table);
+
+        Assert.True(found);
+        Assert.Same(second.Object, sheet);
+        Assert.Same(secondTable.Object, table);
+    }
+
+    [Fact]
+    public void A_selection_on_an_absent_chart_resolves_no_table()
+    {
+        Mock<Excel.ListObjects> firstTables = new();
+        Mock<Excel.ListObjects> secondTables = new();
+        Mock<Excel.ListObject> firstTable = new();
+        Mock<Excel.ListObject> secondTable = new();
+        _ = firstTable.SetupGet(t => t.Name).Returns("tblGanttData");
+        _ = secondTable.SetupGet(t => t.Name).Returns("tblGanttData_2");
+        Mock<Excel.Worksheet> first = new();
+        Mock<Excel.Worksheet> second = new();
+        _ = first.SetupGet(w => w.ListObjects).Returns(firstTables.Object);
+        _ = second.SetupGet(w => w.ListObjects).Returns(secondTables.Object);
+
+        TwoChartWalk walk = new(
+            first.Object,
+            second.Object,
+            firstTables.Object,
+            secondTables.Object,
+            firstTable.Object,
+            secondTable.Object);
+        var absent = new GanttChartRef(GanttChartId.New(), "Gantt Data (9)", "tblGanttData_9");
+
+        Assert.False(walk.TryFindTable(new Mock<Excel.Sheets>().Object, absent, out _, out _));
+    }
+
+    /// <summary>
+    /// Two worksheets, each with its own contract table, over the shared traversal's seams.
+    /// </summary>
+    private sealed class TwoChartWalk(
+        Excel.Worksheet first,
+        Excel.Worksheet second,
+        Excel.ListObjects firstTables,
+        Excel.ListObjects secondTables,
+        Excel.ListObject firstTable,
+        Excel.ListObject secondTable) : ExcelSelectionIdentifier(null)
+    {
+        internal override int GetSheetCount(Excel.Sheets sheets) => 2;
+
+        internal override object GetSheetAt(Excel.Sheets sheets, int index) => index == 1 ? first : second;
+
+        internal override int GetListObjectCount(Excel.ListObjects listObjects) =>
+            ReferenceEquals(listObjects, firstTables) || ReferenceEquals(listObjects, secondTables) ? 1 : 0;
+
+        internal override Excel.ListObject GetTableAt(Excel.ListObjects listObjects, int index) =>
+            ReferenceEquals(listObjects, firstTables) ? firstTable : secondTable;
     }
 
     /// <summary>

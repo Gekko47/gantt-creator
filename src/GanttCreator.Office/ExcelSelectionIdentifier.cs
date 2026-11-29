@@ -26,10 +26,11 @@ namespace GanttCreator.Office;
 /// propagating exception surfaces as a host error dialog.
 /// </para>
 /// </remarks>
-public class ExcelSelectionIdentifier : ISelectionIdentifier
+public class ExcelSelectionIdentifier : ISelectionIdentifier, ITableWalkSeams
 {
     private readonly Excel.Application? _application;
     private readonly Excel.AppEvents_Event? _events;
+    private readonly IGanttChartLocator? _chartLocator;
 
     /// <summary>
     /// Creates a selection identifier over the Excel application object.
@@ -40,9 +41,15 @@ public class ExcelSelectionIdentifier : ISelectionIdentifier
     /// host). A foreign object fails the interface casts and degrades to
     /// <see cref="SelectionFacts.None"/> with an inert subscription.
     /// </param>
-    public ExcelSelectionIdentifier(object? application)
+    /// <param name="chartLocator">
+    /// The chart resolver, or <see langword="null"/> to build the live one. The selection is an
+    /// event, not a command target: it names its own sheet, so this adapter asks the locator which
+    /// chart that sheet belongs to instead of receiving a chart from a caller (ADR-0078 D4, D10).
+    /// </param>
+    public ExcelSelectionIdentifier(object? application, IGanttChartLocator? chartLocator = null)
     {
         _application = application as Excel.Application;
+        _chartLocator = chartLocator ?? (application is null ? null : new ExcelGanttChartLocator(application));
 
         // Cast through _application rather than from `application` directly:
         // `Excel.Application` inherits from `Excel.AppEvents_Event`, so if the
@@ -74,13 +81,17 @@ public class ExcelSelectionIdentifier : ISelectionIdentifier
             }
 
             Excel.Sheets sheets = workbook.Sheets;
-            if (!TryFindTable(sheets, out Excel.Worksheet? _, out Excel.ListObject? table) || table is null)
+            Excel.Range? selection = GetSelection(application) as Excel.Range;
+            Excel.Range? active = GetActiveCell(application);
+            Excel.Range? range = selection ?? active;
+
+            // The selection names the chart: a selection on another chart's sheet must resolve that
+            // chart's table, never the first contract table in sheet order (ADR-0078 D4).
+            GanttChartRef? chart = TryResolveChart(range);
+            if (!TryFindTable(sheets, chart, out Excel.Worksheet? _, out Excel.ListObject? table) || table is null)
             {
                 return SelectionFacts.None;
             }
-
-            Excel.Range? selection = GetSelection(application) as Excel.Range;
-            Excel.Range? active = GetActiveCell(application);
 
             // The active cell's row is resolved separately from the selection's
             // extent: the structural commands act on the row under the active
@@ -93,7 +104,6 @@ public class ExcelSelectionIdentifier : ISelectionIdentifier
                 activeCellBodyIndex = activeIndex;
             }
 
-            Excel.Range? range = selection ?? active;
             return range is null || !TryResolveToBody(table, range, out int? bodyIndex, out int rowCount, out bool isHeader)
                 ? SelectionFacts.None
                 : new SelectionFacts(
@@ -149,16 +159,17 @@ public class ExcelSelectionIdentifier : ISelectionIdentifier
         application.Selection;
 
     /// <summary>
-    /// Locates <c>tblGanttData</c>. Instance method over the same
-    /// count/index seams the row mutators use, so contract tests substitute
-    /// the graph without COM.
+    /// Locates the selected chart's <c>tblGanttData</c>. Instance method over the shared traversal
+    /// and its count/index seams, so contract tests substitute the graph without COM.
     /// </summary>
     /// <param name="sheets">The workbook's sheets.</param>
+    /// <param name="chart">The chart the selection's sheet names, or null for the first-match walk.</param>
     /// <param name="worksheet">The worksheet holding the table, or null.</param>
     /// <param name="table">The table, or null.</param>
     /// <returns>True when the table was found.</returns>
     internal bool TryFindTable(
         Excel.Sheets sheets,
+        GanttChartRef? chart,
         out Excel.Worksheet? worksheet,
         out Excel.ListObject? table)
     {
@@ -169,27 +180,13 @@ public class ExcelSelectionIdentifier : ISelectionIdentifier
 #pragma warning disable CA1031
         try
         {
-            int sheetCount = GetSheetCount(sheets);
-            for (int sheetIndex = 1; sheetIndex <= sheetCount; sheetIndex++)
-            {
-                if (GetSheetAt(sheets, sheetIndex) is not Excel.Worksheet candidate)
-                {
-                    continue;
-                }
-
-                Excel.ListObjects listObjects = candidate.ListObjects;
-                int tableCount = listObjects.Count;
-                for (int tableIndex = 1; tableIndex <= tableCount; tableIndex++)
-                {
-                    Excel.ListObject located = GetTableAt(listObjects, tableIndex);
-                    if (GanttChartContract.IsDataTableName(located.Name))
-                    {
-                        worksheet = candidate;
-                        table = located;
-                        return true;
-                    }
-                }
-            }
+            return GanttChartTableWalk.TryLocate(
+                sheets,
+                chart,
+                this,
+                GanttChartContract.IsDataTableName,
+                out worksheet,
+                out table);
         }
         catch
         {
@@ -198,8 +195,38 @@ public class ExcelSelectionIdentifier : ISelectionIdentifier
             return false;
         }
 #pragma warning restore CA1031
+    }
 
-        return false;
+    /// <summary>
+    /// The chart the selection's sheet belongs to, or null when the sheet or the locator is
+    /// unavailable.
+    /// </summary>
+    /// <param name="range">The selected or active range.</param>
+    /// <returns>The chart, or null.</returns>
+    /// <remarks>
+    /// A locator failure degrades to the first-match walk rather than losing the selection facts:
+    /// this runs on the ribbon-state path, where an exception surfaces as a host dialog.
+    /// </remarks>
+    private GanttChartRef? TryResolveChart(Excel.Range? range)
+    {
+        IGanttChartLocator? locator = _chartLocator;
+        if (locator is null || range is null)
+        {
+            return null;
+        }
+
+        // CA1031: a failed probe reports "no chart", and the caller keeps its facts.
+#pragma warning disable CA1031
+        try
+        {
+            string? sheetName = GetWorksheet(range)?.Name;
+            return string.IsNullOrEmpty(sheetName) ? null : locator.FindChartForSheet(sheetName);
+        }
+        catch
+        {
+            return null;
+        }
+#pragma warning restore CA1031
     }
 
     /// <summary>Test seam over the COM <c>Sheets.Count</c> property.</summary>
@@ -208,9 +235,25 @@ public class ExcelSelectionIdentifier : ISelectionIdentifier
     /// <summary>Test seam over the COM parameterised <c>Sheets.Item</c> property.</summary>
     internal virtual object GetSheetAt(Excel.Sheets sheets, int index) => sheets[index];
 
+    /// <summary>Test seam over the COM <c>ListObjects.Count</c> property.</summary>
+    internal virtual int GetListObjectCount(Excel.ListObjects listObjects) => listObjects.Count;
+
     /// <summary>Test seam over the COM parameterised <c>ListObjects.Item</c> property.</summary>
     internal virtual Excel.ListObject GetTableAt(Excel.ListObjects listObjects, int index) =>
         listObjects[index];
+
+    /// <summary>Test seam over the COM <c>Range.Worksheet</c> property.</summary>
+    internal virtual Excel.Worksheet? GetWorksheet(Excel.Range range) => range.Worksheet;
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>
     /// Resolves a range to a one-based table body index plus the selected row
