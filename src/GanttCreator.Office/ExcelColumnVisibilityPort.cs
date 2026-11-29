@@ -48,21 +48,21 @@ namespace GanttCreator.Office;
 /// </remarks>
 public class ExcelColumnVisibilityPort(
     object? application,
-    IWorksheetProtectionGuard? protectionGuard = null) : IColumnVisibilityPort
+    IWorksheetProtectionGuard? protectionGuard = null) : IColumnVisibilityPort, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IWorksheetProtectionGuard _protectionGuard =
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <inheritdoc />
-    public ColumnVisibilityPortOutcome ReadHidden()
+    public ColumnVisibilityPortOutcome ReadHidden(GanttChartRef? chart = null)
     {
         if (!TryActiveSheets(out Excel.Sheets? sheets))
         {
             return ColumnVisibilityPortOutcome.Refused(ColumnVisibilityRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryFindGanttTable(sheets!, out _, out Excel.ListObject? table) || table is null)
+        if (!TryFindGanttTable(sheets!, chart, out _, out Excel.ListObject? table) || table is null)
         {
             return ColumnVisibilityPortOutcome.Refused(ColumnVisibilityRefusalReason.TableMissing);
         }
@@ -87,7 +87,7 @@ public class ExcelColumnVisibilityPort(
     }
 
     /// <inheritdoc />
-    public ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden)
+    public ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden, GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(hidden);
 
@@ -107,7 +107,7 @@ public class ExcelColumnVisibilityPort(
             return ColumnVisibilityPortOutcome.Refused(ColumnVisibilityRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryFindGanttTable(sheets!, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
+        if (!TryFindGanttTable(sheets!, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
             || worksheet is null
             || table is null)
         {
@@ -296,28 +296,53 @@ public class ExcelColumnVisibilityPort(
     /// <param name="worksheet">The worksheet holding the table, or <see langword="null"/>.</param>
     /// <param name="table">The found table, or <see langword="null"/>.</param>
     /// <returns>Whether the table was found.</returns>
+    /// <remarks>The uncharted walk; the chart-aware overload is where a chart is applied.</remarks>
     internal virtual bool TryFindGanttTable(
         Excel.Sheets sheets,
         out Excel.Worksheet? worksheet,
-        out Excel.ListObject? table)
-    {
-        worksheet = null;
-        table = null;
-        foreach (Excel.Worksheet candidate in sheets)
-        {
-            foreach (Excel.ListObject candidateTable in candidate.ListObjects)
-            {
-                if (GanttChartContract.IsDataTableNameExact(candidateTable.Name))
-                {
-                    worksheet = candidate;
-                    table = candidateTable;
-                    return true;
-                }
-            }
-        }
+        out Excel.ListObject? table) =>
+        TryFindGanttTable(sheets, chart: null, out worksheet, out table);
 
-        return false;
-    }
+    /// <summary>Finds a specific chart's table in a sheet collection. Test seam.</summary>
+    /// <param name="sheets">The workbook's sheet collection.</param>
+    /// <param name="chart">The chart, or <see langword="null"/> for the first-match walk.</param>
+    /// <param name="worksheet">The worksheet holding the table, or <see langword="null"/>.</param>
+    /// <param name="table">The found table, or <see langword="null"/>.</param>
+    /// <returns>Whether the requested table was found.</returns>
+    internal virtual bool TryFindGanttTable(
+        Excel.Sheets sheets,
+        GanttChartRef? chart,
+        out Excel.Worksheet? worksheet,
+        out Excel.ListObject? table) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableNameExact,
+            out worksheet,
+            out table);
+
+    /// <summary>Reads the sheet count. Test seam over <c>Sheets.Count</c>.</summary>
+    internal virtual int GetSheetCount(Excel.Sheets sheets) => sheets.Count;
+
+    /// <summary>Reads a sheet by one-based index. Test seam over <c>Sheets.Item</c>.</summary>
+    internal virtual object? GetSheetAt(Excel.Sheets sheets, int index) => sheets[index];
+
+    /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
+    internal virtual int GetListObjectCount(Excel.ListObjects objects) => objects.Count;
+
+    /// <summary>Reads a table by one-based index. Test seam over <c>ListObjects.Item</c>.</summary>
+    internal virtual Excel.ListObject? GetTableAt(Excel.ListObjects objects, int index) => objects[index];
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>Gets a table's list columns. Test seam.</summary>
     /// <param name="table">The table.</param>

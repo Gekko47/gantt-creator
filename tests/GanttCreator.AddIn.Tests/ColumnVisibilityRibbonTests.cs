@@ -31,9 +31,9 @@ public sealed class ColumnVisibilityRibbonTests : IDisposable
 
         internal bool RefuseApply { get; init; }
 
-        public ColumnVisibilityPortOutcome ReadHidden() => _read;
+        public ColumnVisibilityPortOutcome ReadHidden(GanttChartRef? chart = null) => _read;
 
-        public ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden)
+        public ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden, GanttChartRef? chart = null)
         {
             if (RefuseApply)
             {

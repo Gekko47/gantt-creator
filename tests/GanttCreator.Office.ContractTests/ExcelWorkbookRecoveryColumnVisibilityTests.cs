@@ -22,10 +22,10 @@ public sealed class ExcelWorkbookRecoveryColumnVisibilityTests
     {
         internal List<IReadOnlySet<string>> Applied { get; } = [];
 
-        public ColumnVisibilityPortOutcome ReadHidden() =>
+        public ColumnVisibilityPortOutcome ReadHidden(GanttChartRef? chart = null) =>
             ColumnVisibilityPortOutcome.Ok(new HashSet<string>(StringComparer.Ordinal));
 
-        public ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden)
+        public ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden, GanttChartRef? chart = null)
         {
             Applied.Add(hidden);
             return ColumnVisibilityPortOutcome.Ok(hidden);

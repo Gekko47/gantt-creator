@@ -47,6 +47,7 @@ public sealed class ExcelColumnVisibilityPortTests
     {
         internal override bool TryFindGanttTable(
             Excel.Sheets sheets,
+            GanttChartRef? chart,
             out Excel.Worksheet? resolvedWorksheet,
             out Excel.ListObject? resolvedTable)
         {
@@ -104,6 +105,81 @@ public sealed class ExcelColumnVisibilityPortTests
         }
 
         internal override Excel.Range GetEntireColumn(Excel.Range range) => range.EntireColumn;
+    }
+
+    /// <summary>
+    /// Two worksheets, each with its own contract table, over the shared traversal's seams.
+    /// </summary>
+    private sealed class TwoChartWalk(
+        Excel.Worksheet first,
+        Excel.Worksheet second,
+        Excel.ListObjects firstTables,
+        Excel.ListObjects secondTables,
+        Excel.ListObject firstTable,
+        Excel.ListObject secondTable) : ExcelColumnVisibilityPort(null)
+    {
+        internal override int GetSheetCount(Excel.Sheets sheets) => 2;
+
+        internal override object? GetSheetAt(Excel.Sheets sheets, int index) => index == 1 ? first : second;
+
+        internal override int GetListObjectCount(Excel.ListObjects objects) =>
+            ReferenceEquals(objects, firstTables) || ReferenceEquals(objects, secondTables) ? 1 : 0;
+
+        internal override Excel.ListObject? GetTableAt(Excel.ListObjects objects, int index) =>
+            ReferenceEquals(objects, firstTables) ? firstTable : secondTable;
+    }
+
+    private static TwoChartWalk TwoChartGraph(
+        out Mock<Excel.ListObject> firstTable,
+        out Mock<Excel.ListObject> secondTable)
+    {
+        firstTable = new Mock<Excel.ListObject>();
+        secondTable = new Mock<Excel.ListObject>();
+        _ = firstTable.SetupGet(t => t.Name).Returns("tblGanttData");
+        _ = secondTable.SetupGet(t => t.Name).Returns("tblGanttData_2");
+
+        Mock<Excel.ListObjects> firstTables = new();
+        Mock<Excel.ListObjects> secondTables = new();
+        Mock<Excel.Worksheet> first = new();
+        Mock<Excel.Worksheet> second = new();
+        _ = first.SetupGet(w => w.Name).Returns("Gantt Data");
+        _ = second.SetupGet(w => w.Name).Returns("Gantt Data (2)");
+        _ = first.SetupGet(w => w.ListObjects).Returns(firstTables.Object);
+        _ = second.SetupGet(w => w.ListObjects).Returns(secondTables.Object);
+
+        return new TwoChartWalk(
+            first.Object,
+            second.Object,
+            firstTables.Object,
+            secondTables.Object,
+            firstTable.Object,
+            secondTable.Object);
+    }
+
+    [Fact]
+    public void The_columns_command_follows_the_requested_chart()
+    {
+        TwoChartWalk port = TwoChartGraph(out _, out Mock<Excel.ListObject> secondTable);
+        var chartB = new GanttChartRef(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        bool found = port.TryFindGanttTable(
+            new Mock<Excel.Sheets>().Object,
+            chartB,
+            out Excel.Worksheet? worksheet,
+            out Excel.ListObject? table);
+
+        Assert.True(found);
+        Assert.Same(secondTable.Object, table);
+        Assert.Equal("Gantt Data (2)", worksheet!.Name);
+    }
+
+    [Fact]
+    public void The_columns_command_refuses_an_absent_chart()
+    {
+        TwoChartWalk port = TwoChartGraph(out _, out _);
+        var absent = new GanttChartRef(GanttChartId.New(), "Gantt Data (9)", "tblGanttData_9");
+
+        Assert.False(port.TryFindGanttTable(new Mock<Excel.Sheets>().Object, absent, out _, out _));
     }
 
     /// <summary>Every offered column's live flag, with the named ones hidden.</summary>

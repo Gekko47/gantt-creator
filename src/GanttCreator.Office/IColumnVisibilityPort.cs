@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>Why a column-visibility operation could not run (R5.18h).</summary>
@@ -59,9 +61,9 @@ public sealed record ColumnVisibilityPortOutcome(
 /// </para>
 /// <para>
 /// <b>Only the five dropdown columns.</b> Which columns those are comes from
-/// <see cref="Core.GanttColumnVisibility.ToggleableColumnNames"/>, not from a list here:
+/// <see cref="GanttColumnVisibility.ToggleableColumnNames"/>, not from a list here:
 /// the eleven engine columns are hidden by the schema's own classification
-/// (<see cref="Core.GanttColumnAccess.EngineHidden"/>) and the presentation restorer
+/// (<see cref="GanttColumnAccess.EngineHidden"/>) and the presentation restorer
 /// owns them. A port that could also unhide an engine column would let the ribbon
 /// produce a table the reader refuses.
 /// </para>
@@ -83,12 +85,19 @@ public sealed record ColumnVisibilityPortOutcome(
 public interface IColumnVisibilityPort
 {
     /// <summary>Reads the hidden columns of the live table.</summary>
+    /// <param name="chart">
+    /// The chart whose table to read, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4). A chart whose table is missing refuses; it never reads another chart's table.
+    /// </param>
     /// <returns>The hidden set, or a refusal.</returns>
-    ColumnVisibilityPortOutcome ReadHidden();
+    ColumnVisibilityPortOutcome ReadHidden(GanttChartRef? chart = null);
 
     /// <summary>Applies a hidden set to the live table.</summary>
     /// <param name="hidden">The columns to hide; every other offered column is shown.</param>
+    /// <param name="chart">
+    /// The chart whose table to write, or <see langword="null"/> for the workbook's first chart.
+    /// </param>
     /// <returns>How many columns were written, or a refusal.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="hidden"/> is null.</exception>
-    ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden);
+    ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden, GanttChartRef? chart = null);
 }

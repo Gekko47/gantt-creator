@@ -26,7 +26,6 @@ public sealed class OwnTableWalkRatchetTests
     private static readonly string[] _filesToConvert =
     [
         "src/GanttCreator.Office/ExcelColumnPresentationRestorer.cs",
-        "src/GanttCreator.Office/ExcelColumnVisibilityPort.cs",
         "src/GanttCreator.Office/ExcelConfigIntegrityChecker.cs",
         "src/GanttCreator.Office/ExcelGanttRowIdentityRepairer.cs",
         "src/GanttCreator.Office/ExcelGanttRowInserter.cs",
