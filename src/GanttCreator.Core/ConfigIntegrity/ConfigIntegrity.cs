@@ -65,6 +65,16 @@ public enum ConfigIntegrityFindingKind
     /// settings keys, so it can be repaired in place (ADR-0073).
     /// </summary>
     SchemaVersionOlderAdditive = 18,
+
+    /// <summary>
+    /// Per-chart settings rows name a chart id no worksheet carries (ADR-0078 D11).
+    /// </summary>
+    /// <remarks>
+    /// Reported, never pruned automatically: the rows may describe a chart the user is about to
+    /// restore, and deleting them is a decision the owner ruling reserves for confirmation
+    /// (ADR-0008). Appended at 19 so the existing finding order is unchanged.
+    /// </remarks>
+    OrphanChartSettings = 19,
 }
 
 /// <summary>The safe-repair classification for one integrity finding.</summary>
@@ -230,7 +240,8 @@ public sealed record ConfigIntegrityPlan(IReadOnlyList<ConfigIntegrityFinding> F
             or ConfigIntegrityFindingKind.TableOffContractOrigin
             or ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag
             or ConfigIntegrityFindingKind.Unknown => ConfigRepairClassification.Refuse,
-            ConfigIntegrityFindingKind.UserStyleQuarantined => ConfigRepairClassification.ConfirmRequired,
+            ConfigIntegrityFindingKind.UserStyleQuarantined
+            or ConfigIntegrityFindingKind.OrphanChartSettings => ConfigRepairClassification.ConfirmRequired,
             _ => ConfigRepairClassification.Refuse,
         };
     }

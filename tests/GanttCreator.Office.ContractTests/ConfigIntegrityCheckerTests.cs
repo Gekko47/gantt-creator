@@ -181,4 +181,82 @@ public sealed class ConfigIntegrityCheckerTests
         Assert.Contains("table-only", finding.Detail, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("0 settings row", finding.Detail, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// ADR-0078 D11: settings rows whose chart no sheet carries are reported, one finding per
+    /// orphan id, and classified for confirmation so nothing is pruned silently.
+    /// </summary>
+    [Fact]
+    public void Check_reports_settings_for_a_chart_no_sheet_carries()
+    {
+        GanttChartId orphan = GanttChartId.New();
+        ConfigIntegrityCheckOutcome outcome = CheckWithChartSettings(
+            [orphan],
+            [new GanttChartRef(GanttChartId.New(), "Gantt 2", "tblGanttData_2")]);
+
+        ConfigIntegrityFinding finding = Assert.Single(outcome.Findings);
+        Assert.Equal(ConfigIntegrityFindingKind.OrphanChartSettings, finding.Kind);
+        Assert.Contains(orphan.Value, finding.Detail, StringComparison.Ordinal);
+        Assert.Equal(ConfigRepairClassification.ConfirmRequired, ConfigIntegrityPlan.Classify(finding));
+    }
+
+    /// <summary>
+    /// The negative half: a settings id a live chart carries is not reported, so a healthy
+    /// two-chart workbook raises no finding.
+    /// </summary>
+    [Fact]
+    public void Check_reports_no_orphan_when_every_settings_chart_exists()
+    {
+        GanttChartId live = GanttChartId.New();
+        ConfigIntegrityCheckOutcome outcome = CheckWithChartSettings(
+            [live],
+            [new GanttChartRef(live, "Gantt 2", "tblGanttData_2")]);
+
+        Assert.Empty(outcome.Findings);
+    }
+
+    private static ConfigIntegrityCheckOutcome CheckWithChartSettings(
+        IReadOnlyList<GanttChartId> settingsCharts,
+        IReadOnlyList<GanttChartRef> charts)
+    {
+        var application = new Mock<Excel.Application>();
+        var workbook = new Mock<Excel.Workbook>();
+        var sheets = new Mock<Excel.Sheets>();
+        var config = new Mock<Excel.Worksheet>();
+        var configObjects = new Mock<Excel.ListObjects>();
+        var reader = new Mock<IConfigCatalogueReader>();
+        var tableReader = new Mock<IGanttTableReader>();
+        var locator = new Mock<IGanttChartLocator>();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = workbook.SetupGet(w => w.Sheets).Returns(sheets.Object);
+        _ = sheets.SetupGet(s => s.Count).Returns(1);
+        _ = sheets.SetupGet(s => s[1]).Returns(config.Object);
+        _ = config.SetupGet(s => s.Name).Returns(GanttWorkbookContract.ConfigSheetName);
+        _ = config.SetupGet(s => s.Visible).Returns(Excel.XlSheetVisibility.xlSheetVeryHidden);
+        _ = config.SetupGet(s => s.ListObjects).Returns(configObjects.Object);
+        _ = configObjects.SetupGet(o => o.Count).Returns(0);
+
+        Dictionary<GanttChartId, IReadOnlyDictionary<string, string>> overrides = [];
+        foreach (GanttChartId id in settingsCharts)
+        {
+            overrides[id] = new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+
+        _ = reader.Setup(r => r.Read()).Returns(
+            ConfigReadOutcome.Ok(
+                "wb",
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                GanttStyleRegistry.Empty,
+                new Dictionary<string, double>(StringComparer.Ordinal))
+            with
+            { ChartSettings = overrides });
+        _ = tableReader.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = locator.Setup(l => l.FindAllCharts()).Returns(charts);
+
+        return new ExcelConfigIntegrityChecker(
+            application.Object,
+            reader.Object,
+            tableReader.Object,
+            locator.Object).Check();
+    }
 }

@@ -104,6 +104,24 @@ public sealed class ConfigIntegrityPlanTests
         Assert.Equal(ConfigRepairClassification.ConfirmRequired, ConfigIntegrityPlan.Classify(quarantined));
     }
 
+    /// <summary>
+    /// ADR-0078 D11: orphaned chart settings are reported and pruned only on confirmation, so
+    /// their classification is the confirmation arm rather than the automatic one.
+    /// </summary>
+    [Fact]
+    public void Build_puts_orphan_chart_settings_in_the_confirmation_class()
+    {
+        var orphan = new ConfigIntegrityFinding(
+            ConfigIntegrityFindingKind.OrphanChartSettings,
+            "chart settings for a chart id no sheet carries");
+
+        ConfigIntegrityPlan plan = ConfigIntegrityPlan.Build([orphan]);
+
+        Assert.Equal(orphan, Assert.Single(plan.ConfirmRequiredFindings));
+        Assert.Empty(plan.AutoRepairFindings);
+        Assert.Empty(plan.RefusedFindings);
+    }
+
     [Fact]
     public void Build_rejects_null_findings()
     {

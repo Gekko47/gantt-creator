@@ -8,12 +8,14 @@ namespace GanttCreator.Office;
 public class ExcelConfigIntegrityChecker(
     object? application,
     IConfigCatalogueReader? catalogueReader = null,
-    IGanttTableReader? tableReader = null
+    IGanttTableReader? tableReader = null,
+    IGanttChartLocator? chartLocator = null
 ) : IConfigIntegrityChecker, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IConfigCatalogueReader _catalogueReader = catalogueReader ?? new ExcelConfigCatalogueReader(application);
     private readonly IGanttTableReader _tableReader = tableReader ?? new ExcelGanttTableReader(application);
+    private readonly IGanttChartLocator _chartLocator = chartLocator ?? new ExcelGanttChartLocator(application);
 
     /// <inheritdoc />
     public ConfigIntegrityCheckOutcome Check()
@@ -192,6 +194,10 @@ public class ExcelConfigIntegrityChecker(
         {
             AddCatalogueFinding(findings, catalogue.Refusal!.Value);
         }
+        else
+        {
+            AddOrphanChartSettingsFindings(findings, catalogue);
+        }
 
         GanttTableReadOutcome rows = _tableReader.Read();
         if (rows.Succeeded)
@@ -272,6 +278,54 @@ public class ExcelConfigIntegrityChecker(
         findings.Add(new ConfigIntegrityFinding(
             kind,
             $"Catalogue reader refused: {refusal}."));
+    }
+
+    /// <summary>
+    /// Reports per-chart settings rows whose chart no worksheet carries (ADR-0078 D11).
+    /// </summary>
+    /// <param name="findings">The finding list to append to.</param>
+    /// <param name="catalogue">The successful configuration read that carried the overrides.</param>
+    /// <remarks>
+    /// <para>
+    /// Report-only. Pruning the rows is the confirmation half of D11 and belongs to Fix; deleting
+    /// settings for a chart the user is about to restore would silently lose their overrides.
+    /// </para>
+    /// <para>
+    /// One finding per orphan id, ordered by the id text so the plan is deterministic. A locator
+    /// failure yields no findings rather than a false orphan claim: the charts are unknown, not
+    /// absent.
+    /// </para>
+    /// </remarks>
+    private void AddOrphanChartSettingsFindings(List<ConfigIntegrityFinding> findings, ConfigReadOutcome catalogue)
+    {
+        if (catalogue.ChartSettings.Count == 0)
+        {
+            return;
+        }
+
+        HashSet<GanttChartId> known;
+        try
+        {
+            known = [.. _chartLocator.FindAllCharts().Select(chart => chart.Id)];
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // The enumeration refused, so absence is unproven; saying a chart is gone would be a
+            // false accusation against a workbook the add-in could not read.
+            return;
+        }
+
+        foreach (GanttChartId orphan in catalogue.ChartSettings.Keys
+                     .Where(id => !known.Contains(id))
+                     .OrderBy(id => id.Value, StringComparer.Ordinal))
+        {
+            findings.Add(
+                new ConfigIntegrityFinding(
+                    ConfigIntegrityFindingKind.OrphanChartSettings,
+                    $"Chart settings exist for chart id '{orphan.Value}', but no worksheet in this workbook carries that id. The rows are kept until you confirm their removal with Fix."
+                )
+            );
+        }
     }
 
     private bool TryFindGanttTable(Excel.Sheets sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table) =>
