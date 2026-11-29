@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using GanttCreator.Core;
 using GanttCreator.Office;
 
 namespace GanttCreator.AddIn;
@@ -83,6 +84,15 @@ internal sealed class GanttRefreshScheduler : IDisposable
     private readonly ISheetChangeAnalyzer _analyzer;
     private readonly Action<ExcelDna.Integration.ExcelAction> _queueAsMacro;
     private readonly Action _refresh;
+
+    /// <summary>
+    /// Runs the pass for the chart captured when the change happened, or
+    /// <see langword="null"/> when this composition has no chart-aware refresh.
+    /// </summary>
+    private readonly Action<GanttChartRef?>? _chartRefresh;
+
+    /// <summary>The chart the pending burst's last accepted change landed in.</summary>
+    private GanttChartRef? _pendingChart;
     private System.Threading.Timer? _timer;
     private int _timerGeneration;
 
@@ -157,7 +167,8 @@ internal sealed class GanttRefreshScheduler : IDisposable
             AutoRefreshPreferences.Shared,
             CommandBoundary.Instance.WriteTechnicalRecord,
             stateRefresh: () => RibbonStateService.Instance.RefreshAfterTableChange(),
-            typeHeal: TypeChangeHealCommand.RunForExcel)
+            typeHeal: TypeChangeHealCommand.RunForExcel,
+            chartRefresh: RefreshSheetCommand.RunSilentForChart)
     {
     }
 
@@ -171,7 +182,8 @@ internal sealed class GanttRefreshScheduler : IDisposable
         Action<string>? trace = null,
         Func<int, Action, System.Threading.Timer>? timerFactory = null,
         Action? stateRefresh = null,
-        Action? typeHeal = null)
+        Action? typeHeal = null,
+        Action<GanttChartRef?>? chartRefresh = null)
     {
         _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
         _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
@@ -183,6 +195,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         _timerFactory = timerFactory;
         _stateRefresh = stateRefresh;
         _typeHeal = typeHeal;
+        _chartRefresh = chartRefresh;
     }
 
     /// <summary>
@@ -277,6 +290,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         // follow-up pass.
         _commandRefreshPending = true;
         Volatile.Write(ref _pendingSource, "command");
+        Volatile.Write(ref _pendingChart, null);
         ResetTimer(_commandDebounceMilliseconds);
     }
 
@@ -285,6 +299,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         _ = Interlocked.Increment(ref _timerGeneration);
         _commandRefreshPending = false;
         _ = Interlocked.Exchange(ref _burstTouchesType, 0);
+        Volatile.Write(ref _pendingChart, null);
         DisposeTimer();
     }
 
@@ -315,6 +330,10 @@ internal sealed class GanttRefreshScheduler : IDisposable
         {
             return;
         }
+
+        // Capture the owning chart NOW, while the address still names the edited sheet: the pass
+        // runs after the debounce, by which time the user may have switched sheets.
+        Volatile.Write(ref _pendingChart, _analyzer.ResolveChangedChart(changedAddress));
 
         if (_analyzer.IsTypeColumnChange(changedAddress))
         {
@@ -428,6 +447,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         long analyzerTicks = Interlocked.Exchange(ref _burstAnalyzerTicks, 0);
         string source = Volatile.Read(ref _pendingSource);
         string target = Volatile.Read(ref _burstTarget);
+        GanttChartRef? chart = Volatile.Read(ref _pendingChart);
 
         // Re-check at the last moment: the chart can be unlocked, or the switch turned off,
         // between the debounce and this callback. That suspends the RENDER only. The ribbon is a
@@ -484,7 +504,14 @@ internal sealed class GanttRefreshScheduler : IDisposable
                     return;
                 }
 
-                _refresh();
+                if (_chartRefresh is not null)
+                {
+                    _chartRefresh(chart);
+                }
+                else
+                {
+                    _refresh();
+                }
             }
         });
     }

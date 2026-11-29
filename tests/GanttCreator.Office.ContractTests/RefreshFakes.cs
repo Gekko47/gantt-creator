@@ -342,6 +342,12 @@ internal sealed class RefreshFakes
     /// <summary>How many unsafe changed-row reads were requested.</summary>
     public int TargetedTableReadCount { get; private set; }
 
+    /// <summary>How many reads were asked for one chart rather than the first match.</summary>
+    public int ChartReadCount { get; private set; }
+
+    /// <summary>The chart the last chart-aware read was asked for, or <see langword="null"/>.</summary>
+    public GanttChartRef? LastChartRequested { get; private set; }
+
     /// <summary>Whether the last classification step was asked to repair the flags.</summary>
     public bool? ColumnRepairRequested { get; private set; }
 
@@ -570,8 +576,21 @@ internal sealed class RefreshFakes
             rowWarningHighlighter: Highlighter,
             typeChangeNormaliser: null);
 
-    private sealed class FakeTableReader(RefreshFakes owner) : IGanttTableReader
+    private sealed class FakeTableReader(RefreshFakes owner) : IGanttTableReader, IChartAwareGanttTableReader
     {
+        /// <summary>
+        /// Records the chart the orchestrator transported, then reads exactly as the
+        /// historical path does.
+        /// </summary>
+        /// <param name="chart">The chart the pass acts on, or <see langword="null"/>.</param>
+        /// <returns>The same outcome the parameterless read reports.</returns>
+        public GanttTableReadOutcome ReadForChart(GanttChartRef? chart)
+        {
+            owner.ChartReadCount++;
+            owner.LastChartRequested = chart;
+            return Read();
+        }
+
         public GanttTableReadOutcome Read()
         {
             owner.Steps.Add("Read");

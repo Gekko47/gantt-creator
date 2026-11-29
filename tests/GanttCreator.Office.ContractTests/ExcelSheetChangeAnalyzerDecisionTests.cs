@@ -219,6 +219,65 @@ public sealed class ExcelSheetChangeAnalyzerDecisionTests
         Assert.True(graph.Analyzer.ShouldAutoRefresh("'Book.xlsx|Gantt'!A6"));
     }
 
+    /// <summary>
+    /// The changed sheet's owning chart is resolved at event time, while the address still names
+    /// the edited sheet (ADR-0078 D7).
+    /// </summary>
+    /// <remarks>
+    /// The pass runs after the debounce, by which time the user may have switched sheets, so the
+    /// chart has to be captured here rather than re-derived from the active sheet later.
+    /// </remarks>
+    [Fact]
+    public void The_changed_sheet_resolves_its_owning_chart()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt", "tblGanttData_2");
+        Mock<IGanttChartLocator> locator = new();
+        _ = locator.Setup(l => l.FindChartForSheet("Gantt")).Returns(chart);
+
+        GanttChartRef? resolved = Graph(locator: locator.Object).Analyzer.ResolveChangedChart("'Book.xlsx|Gantt'!A6");
+
+        Assert.Equal(chart, resolved);
+        locator.Verify(l => l.FindChartForSheet("Gantt"), Times.Once);
+    }
+
+    /// <summary>
+    /// A change the analyzer refuses resolves no chart, and the locator is never consulted.
+    /// </summary>
+    [Theory]
+    [InlineData("'Book.xlsx|Gantt'!A9")]
+    [InlineData("'Book.xlsx|Other'!A6")]
+    [InlineData("'Other.xlsx|Gantt'!A6")]
+    [InlineData("A6")]
+    [InlineData(null)]
+    public void A_change_outside_the_table_resolves_no_chart(string? address)
+    {
+        Mock<IGanttChartLocator> locator = new();
+        _ = locator
+            .Setup(l => l.FindChartForSheet(It.IsAny<string>()))
+            .Throws(new InvalidOperationException("The locator must not be consulted for a refused change."));
+
+        Assert.Null(Graph(locator: locator.Object).Analyzer.ResolveChangedChart(address));
+    }
+
+    /// <summary>
+    /// A locator failure degrades to no chart rather than losing the change.
+    /// </summary>
+    /// <remarks>
+    /// The catch in <see cref="ExcelSheetChangeAnalyzer.ResolveChangedChart"/> is a deliberate
+    /// degradation, not a swallowed error: without it a dead COM proxy in the locator would throw
+    /// out of the sheet-change event and the edit would never schedule anything.
+    /// </remarks>
+    [Fact]
+    public void A_locator_failure_resolves_no_chart()
+    {
+        Mock<IGanttChartLocator> locator = new();
+        _ = locator
+            .Setup(l => l.FindChartForSheet(It.IsAny<string>()))
+            .Throws(new InvalidOperationException("COM proxy is dead."));
+
+        Assert.Null(Graph(locator: locator.Object).Analyzer.ResolveChangedChart("'Book.xlsx|Gantt'!A6"));
+    }
+
     private static string ColumnLetters(int column)
     {
         StringBuilder builder = new();
@@ -241,7 +300,8 @@ public sealed class ExcelSheetChangeAnalyzerDecisionTests
         bool chartSheetFirst = false,
         bool headerRowReadable = false,
         bool headerCellIsText = true,
-        bool columnIndexerThrows = false)
+        bool columnIndexerThrows = false,
+        IGanttChartLocator? locator = null)
     {
         const string WorkbookName = "Book.xlsx";
         const string SheetName = "Gantt";
@@ -351,7 +411,7 @@ public sealed class ExcelSheetChangeAnalyzerDecisionTests
             _ = listObjects.Setup(l => l[It.IsAny<int>()]).Returns(table.Object);
         }
 
-        return new AnalyzerGraph(new ExcelSheetChangeAnalyzer(application.Object));
+        return new AnalyzerGraph(new ExcelSheetChangeAnalyzer(application.Object, locator));
     }
 
     /// <summary>The mocked graph and the analyzer over it.</summary>

@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
@@ -41,4 +43,20 @@ public interface ISheetChangeAnalyzer
     /// <c>Type</c> column.
     /// </returns>
     bool IsTypeColumnChange(string? changedAddress);
+
+    /// <summary>
+    /// Resolves the chart whose table the change landed in, so the scheduler can capture it at
+    /// event time (ADR-0078 D10).
+    /// </summary>
+    /// <param name="changedAddress">The Excel-style address of the changed range, or <see langword="null"/>.</param>
+    /// <returns>
+    /// The owning chart, or <see langword="null"/> when the change is outside every Gantt table or
+    /// the chart cannot be resolved (a one-chart workbook resolves to its default chart).
+    /// </returns>
+    /// <remarks>
+    /// The address names its own sheet, so this is the event-resolver arm: it asks the locator which
+    /// chart that sheet belongs to rather than reading the active sheet at pass time. A locator
+    /// failure degrades to <see langword="null"/>; it never loses the change itself.
+    /// </remarks>
+    GanttChartRef? ResolveChangedChart(string? changedAddress);
 }

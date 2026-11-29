@@ -518,6 +518,10 @@ public sealed class ProtectionGuardFirstTests
         "src/GanttCreator.Office/PowerPointRetryLoop.cs",
         "src/GanttCreator.Office/PowerPointTransferFailureMapper.cs",
         "src/GanttCreator.Office/PowerPointPasteResidueCleanup.cs",
+        // R11.3d: the chart-aware reader port. A declaration whose single member reads the table
+        // for a named chart; its implementation is the read-only Excel reader, so this file holds
+        // no statement and nothing to guard.
+        "src/GanttCreator.Office/IChartAwareGanttTableReader.cs",
     ];
 
     /// <summary>

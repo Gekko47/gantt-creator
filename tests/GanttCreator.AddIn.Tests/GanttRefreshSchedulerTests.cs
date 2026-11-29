@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using ExcelDna.Integration;
 using GanttCreator.AddIn;
+using GanttCreator.Core;
 using GanttCreator.Office;
 using Moq;
 
@@ -650,6 +651,81 @@ public sealed class GanttRefreshSchedulerTests
         Assert.Contains("gantt.refresh detect source=command events=0", line, StringComparison.Ordinal);
         Assert.Contains("detectms=0 ", line, StringComparison.Ordinal);
         Assert.Contains("scheduled=\"\"", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The chart captured when the change happened is transported to the chart-aware refresh
+    /// (ADR-0078 D7).
+    /// </summary>
+    /// <remarks>
+    /// The capture happens at event time because the pass runs after the debounce, by which time
+    /// the user may already be looking at a different sheet. Two claims are load-bearing: the
+    /// captured chart reaches the chart-aware delegate instead of the parameterless refresh, and a
+    /// change the analyzer cannot place still uses that delegate with <see langword="null"/> rather
+    /// than falling back to a first-match pass.
+    /// </remarks>
+    [Fact]
+    public void The_chart_captured_at_change_time_reaches_the_chart_aware_refresh()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        GanttChartRef? expected = chart;
+        GanttChartRef? transported = chart;
+        bool? transportHadValue = null;
+        int captures = 0;
+        int plainRefreshes = 0;
+        Action<string?>? onChanged = null;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<IExcelApplicationAdapter> adapter = new();
+        _ = adapter
+            .Setup(a => a.SubscribeSheetChanged(It.IsAny<Action<string?>>()))
+            .Callback<Action<string?>>(handler => onChanged = handler)
+            .Returns(Mock.Of<IDisposable>());
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ShouldAutoRefresh(It.IsAny<string?>())).Returns(true);
+        _ = analyzer
+            .Setup(a => a.ResolveChangedChart(It.IsAny<string?>()))
+            .Returns(() => expected)
+            .Callback(() => captures++);
+
+        using GanttRefreshScheduler scheduler = new(
+            adapter.Object,
+            analyzer.Object,
+            macros.Enqueue,
+            () => Interlocked.Increment(ref plainRefreshes),
+            chartRefresh: value =>
+            {
+                transported = value;
+                transportHadValue = value is not null;
+            });
+        scheduler.Activate();
+
+        Assert.NotNull(onChanged);
+        onChanged!("\"Book|Gantt Data (2)\"!D5");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The chart burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? first));
+        first!();
+
+        Assert.Equal(chart, transported);
+        Assert.Equal(1, captures);
+        Assert.Equal(0, plainRefreshes);
+
+        expected = null;
+        onChanged!("\"Book|Gantt Data (2)\"!D6");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The second burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? second));
+        second!();
+
+        Assert.Null(transported);
+        Assert.False(transportHadValue);
+        Assert.Equal(2, captures);
+        Assert.Equal(0, plainRefreshes);
     }
 
     private static GanttRefreshScheduler CreateScheduler(

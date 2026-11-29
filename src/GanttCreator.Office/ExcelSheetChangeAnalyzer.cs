@@ -12,6 +12,10 @@ namespace GanttCreator.Office;
 /// <param name="application">
 /// The Excel application object, or <see langword="null"/> when unavailable.
 /// </param>
+/// <param name="chartLocator">
+/// The locator that answers which chart a sheet belongs to, or <see langword="null"/> to build
+/// one over <paramref name="application"/>. Only the event-time chart capture consults it.
+/// </param>
 /// <remarks>
 /// <para>
 /// COM ownership follows the same policy as <see cref="ExcelGanttTableReader"/>:
@@ -24,9 +28,20 @@ namespace GanttCreator.Office;
 /// the active workbook's Gantt table are ignored.
 /// </para>
 /// </remarks>
-public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChangeAnalyzer, ITableWalkSeams
+public partial class ExcelSheetChangeAnalyzer(object? application, IGanttChartLocator? chartLocator = null)
+    : ISheetChangeAnalyzer, ITableWalkSeams
 {
     private readonly Application? _application = application as Application;
+
+    /// <summary>
+    /// The locator that answers which chart a sheet belongs to, or one over this application.
+    /// </summary>
+    /// <remarks>
+    /// Used only by <see cref="ResolveChangedChart"/>; the decision paths never consult it, so a
+    /// one-chart composition pays nothing for it.
+    /// </remarks>
+    private readonly IGanttChartLocator _chartLocator =
+        chartLocator ?? new ExcelGanttChartLocator(application);
 
     /// <inheritdoc />
     public bool ShouldAutoRefresh(string? changedAddress) =>
@@ -35,9 +50,38 @@ public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChang
             out int[] columnMap,
             out int bodyFirstColumn,
             out int firstColumn,
-            out int lastColumn)
+            out int lastColumn,
+            out _)
         && HasChartAffectingColumn(
             GanttTableSchema.Default.Columns, columnMap, bodyFirstColumn, firstColumn, lastColumn);
+
+    /// <inheritdoc />
+    /// <inheritdoc />
+    public GanttChartRef? ResolveChangedChart(string? changedAddress)
+    {
+        if (!TryMapChangedColumns(
+                changedAddress,
+                out _,
+                out _,
+                out _,
+                out _,
+                out string? sheetName)
+            || sheetName is null)
+        {
+            return null;
+        }
+
+#pragma warning disable CA1031 // A locator failure must not lose the change; it degrades to null.
+        try
+        {
+            return _chartLocator.FindChartForSheet(sheetName);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+#pragma warning restore CA1031
+    }
 
     /// <inheritdoc />
     public bool IsTypeColumnChange(string? changedAddress)
@@ -47,7 +91,8 @@ public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChang
                 out int[] columnMap,
                 out int bodyFirstColumn,
                 out int firstColumn,
-                out int lastColumn))
+                out int lastColumn,
+                out _))
         {
             return false;
         }
@@ -80,18 +125,21 @@ public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChang
     /// <param name="bodyFirstColumn">The body's first worksheet column.</param>
     /// <param name="firstColumn">The changed range's first worksheet column.</param>
     /// <param name="lastColumn">The changed range's last worksheet column.</param>
+    /// <param name="sheetName">The owning table's worksheet name on success, otherwise null.</param>
     /// <returns>True when the address resolves to a change intersecting the body.</returns>
     private bool TryMapChangedColumns(
         string? changedAddress,
         out int[] columnMap,
         out int bodyFirstColumn,
         out int firstColumn,
-        out int lastColumn)
+        out int lastColumn,
+        out string? sheetName)
     {
         columnMap = [];
         bodyFirstColumn = 0;
         firstColumn = 0;
         lastColumn = 0;
+        sheetName = null;
 
         if (string.IsNullOrEmpty(changedAddress))
         {
@@ -131,6 +179,8 @@ public partial class ExcelSheetChangeAnalyzer(object? application) : ISheetChang
         {
             return false;
         }
+
+        sheetName = tableSheetName;
 
         if (!TryBuildColumnMap(table, out int[]? builtMap) || builtMap is null)
         {

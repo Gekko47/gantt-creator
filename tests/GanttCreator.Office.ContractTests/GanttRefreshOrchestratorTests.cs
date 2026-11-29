@@ -373,6 +373,45 @@ public class GanttRefreshOrchestratorTests
     }
 
     /// <summary>
+    /// A pass handed a chart reads THAT chart and keys its delta cache by it (ADR-0078 D7).
+    /// </summary>
+    /// <remarks>
+    /// The automatic path captures the owning chart at change-event time and transports it here,
+    /// because by the time the debounced pass runs the user may already be looking at a different
+    /// sheet. Two claims are load-bearing: the reader is asked for the captured chart rather than
+    /// the first match, and the delta cache commits under that chart instead of the default bucket,
+    /// so a second chart cannot see the first chart's signatures and skip its writes. The
+    /// parameterless half proves the two buckets stay separate in the other direction.
+    /// </remarks>
+    [Fact]
+    public void A_pass_handed_a_chart_reads_that_chart_and_keys_its_delta_cache_by_it()
+    {
+        RefreshFakes fakes = new() { Rows = ValidRows() };
+        ShapeDeltaCache cache = new();
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        GanttRefreshOutcome chartPass = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(chart);
+
+        Assert.True(chartPass.Succeeded, "refusal=" + chartPass.Refusal + " msg=" + chartPass.Message);
+        Assert.Equal(chart, fakes.LastChartRequested);
+        Assert.Equal(1, fakes.ChartReadCount);
+        Assert.NotNull(cache.SnapshotFor(chart));
+
+        // The default bucket stayed empty, so nothing keyed this chart's payloads globally.
+        Assert.Null(cache.SnapshotFor(chart: null));
+
+        GanttRefreshOutcome defaultPass = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh();
+
+        Assert.True(defaultPass.Succeeded, "refusal=" + defaultPass.Refusal + " msg=" + defaultPass.Message);
+
+        // The parameterless pass keeps using the historical first-match read and commits the
+        // default bucket. (The conservative whole-cache invalidate before its own mutation also
+        // drops the other chart's snapshot, which is why this test does not assert it survives.)
+        Assert.Equal(1, fakes.ChartReadCount);
+        Assert.NotNull(cache.SnapshotFor(chart: null));
+    }
+
+    /// <summary>
     /// A refresh traces its delta decision, the structural writes of the run, and the
     /// reconciliation result — the evidence a skipped shape needs.
     /// </summary>

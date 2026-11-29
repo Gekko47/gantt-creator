@@ -53,7 +53,8 @@ namespace GanttCreator.Office;
 public class ExcelGanttTableReader(
     object? application,
     IExcelDateSystemConverter? dateSystemConverter = null,
-    GanttChartRef? chart = null) : IGanttTableReader, ITableWalkSeams
+    GanttChartRef? chart = null)
+    : IGanttTableReader, ITableWalkSeams, IChartAwareGanttTableReader
 {
     private readonly Application? _application = application as Application;
     private readonly IExcelDateSystemConverter _dateSystemConverter =
@@ -61,7 +62,12 @@ public class ExcelGanttTableReader(
     private readonly GanttChartRef? _chart = chart;
 
     /// <inheritdoc />
-    public GanttTableReadOutcome Read()
+    public GanttTableReadOutcome Read() => ReadCore(_chart);
+
+    /// <inheritdoc />
+    public GanttTableReadOutcome ReadForChart(GanttChartRef? chart) => ReadCore(chart);
+
+    private GanttTableReadOutcome ReadCore(GanttChartRef? chart)
     {
         Application? application = _application;
         if (application is null)
@@ -83,8 +89,8 @@ public class ExcelGanttTableReader(
 
         Sheets sheets = workbook.Sheets;
         bool configurationPresent = HasConfigurationSheet(sheets);
-        bool ganttSheetPresent = _chart is not null || HasGanttSheet(sheets);
-        if (!TryFindTable(sheets, _chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
+        bool ganttSheetPresent = chart is not null || HasGanttSheet(sheets);
+        if (!TryFindTable(sheets, chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
         {
             return RefuseTableMissing(
                 configurationPresent,
@@ -131,7 +137,11 @@ public class ExcelGanttTableReader(
     /// the table's first body row, so a table whose header sits below row 1 is
     /// handled correctly.
     /// </remarks>
-    public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers)
+    public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => ReadRowsCore(_chart, rowNumbers);
+
+    private GanttTableReadOutcome ReadRowsCore(
+        GanttChartRef? chart,
+        IReadOnlyList<int> rowNumbers)
     {
         Application? application = _application;
         if (application is null)
@@ -153,8 +163,8 @@ public class ExcelGanttTableReader(
 
         Sheets sheets = workbook.Sheets;
         bool configurationPresent = HasConfigurationSheet(sheets);
-        bool ganttSheetPresent = _chart is not null || HasGanttSheet(sheets);
-        if (!TryFindTable(sheets, _chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
+        bool ganttSheetPresent = chart is not null || HasGanttSheet(sheets);
+        if (!TryFindTable(sheets, chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
         {
             return GanttTableReadOutcome.Refused(
                 GanttTableReadRefusalReason.TableMissing,

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using GanttCreator.Core;
 using GanttCreator.Core.Scene;
 using GanttCreator.Office;
 
@@ -223,6 +224,16 @@ internal static class RefreshSheetCommand
     }
 
     /// <summary>
+    /// Runs a silent production refresh for the captured chart: status bar only, no dialogs.
+    /// </summary>
+    /// <param name="chart">
+    /// The chart the change was captured against, or <see langword="null"/> for the historical
+    /// first-match pass. The scheduler passes the chart it resolved when the cell changed, so a
+    /// pass that runs after the user switches sheets still renders the edited chart.
+    /// </param>
+    internal static void RunSilentForChart(GanttChartRef? chart) => RunSilentForExcel(chart);
+
+    /// <summary>
     /// Runs a silent production refresh: status bar only, no modal dialogs.
     /// Used by the on-change refresh scheduler so an automatic refresh never
     /// interrupts the user with a dialog. Follows the same sequencing as the
@@ -230,7 +241,9 @@ internal static class RefreshSheetCommand
     /// republish so the cell-aware controls resolve against the sheet the pass
     /// just left.
     /// </summary>
-    internal static void RunSilentForExcel()
+    internal static void RunSilentForExcel() => RunSilentForExcel(chart: null);
+
+    private static void RunSilentForExcel(GanttChartRef? chart)
     {
         long commandStarted = Stopwatch.GetTimestamp();
 
@@ -251,7 +264,7 @@ internal static class RefreshSheetCommand
                 application,
                 useDeltaCache: true,
                 repairColumnClassification: false);
-            outcome = orchestrator.Refresh();
+            outcome = orchestrator.Refresh(chart);
             refreshCompleted = Stopwatch.GetTimestamp();
         }
         finally

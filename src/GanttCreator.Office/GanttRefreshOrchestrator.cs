@@ -49,6 +49,19 @@ public sealed class GanttRefreshOrchestrator(
     : IGanttRefreshOrchestrator
 {
     private readonly IGanttTableReader _tableReader = dependencies.TableReader;
+
+    /// <summary>
+    /// The same reader viewed as chart-aware, or <see langword="null"/> when this composition's
+    /// reader cannot be pointed at one chart (a fake, or a wrapper).
+    /// </summary>
+    /// <remarks>
+    /// The automatic path captures the owning chart when the cell change happens and passes it to
+    /// <see cref="Refresh(GanttChartRef?)"/>. When the reader cannot honour it the pass falls back to the
+    /// historical first-match read rather than refusing: a reader that cannot be told which chart
+    /// to read must not make the automatic pass unavailable.
+    /// </remarks>
+    private readonly IChartAwareGanttTableReader? _chartAwareReader =
+        dependencies.TableReader as IChartAwareGanttTableReader;
     private readonly IConfigCatalogueReader _configReader = dependencies.ConfigReader;
     private readonly IWorksheetProtectionGuard _protectionGuard = dependencies.ProtectionGuard;
     private readonly IPanelGridMeasurementPort _panelMeasurement = dependencies.PanelMeasurement;
@@ -251,7 +264,17 @@ public sealed class GanttRefreshOrchestrator(
     private readonly SceneShapeRenderer _renderer = new(ChartOriginDelta.Identity);
 
     /// <inheritdoc />
-    public GanttRefreshOutcome Refresh()
+    public GanttRefreshOutcome Refresh() => Refresh(chart: null);
+
+    /// <summary>
+    /// Runs the pass for one captured chart.
+    /// </summary>
+    /// <param name="chart">
+    /// The chart the pass must act on, captured when the change happened, or <see langword="null"/>
+    /// for the historical first-match pass.
+    /// </param>
+    /// <returns>The typed outcome.</returns>
+    public GanttRefreshOutcome Refresh(GanttChartRef? chart)
     {
         // D8: the application settings and the selection are captured and
         // restored on EVERY path, success or failure, by the ADR-0020 scope. A
@@ -278,14 +301,26 @@ public sealed class GanttRefreshOrchestrator(
         scope.SetStatusBarText("Rendering the Gantt chart…");
         scope.CaptureSelection();
 
-        return RunRefresh();
+        return RunRefresh(chart);
     }
+
+    /// <summary>
+    /// Reads the table for the requested chart, or through the historical path when the reader
+    /// cannot be pointed at one.
+    /// </summary>
+    /// <param name="chart">The chart, or <see langword="null"/>.</param>
+    /// <returns>The typed read outcome.</returns>
+    private GanttTableReadOutcome ReadTable(GanttChartRef? chart) =>
+        chart is not null && _chartAwareReader is not null
+            ? _chartAwareReader.ReadForChart(chart)
+            : _tableReader.Read();
 
     /// <summary>
     /// The pipeline itself, with the application state already suppressed.
     /// </summary>
+    /// <param name="chart">The chart the pass acts on, or <see langword="null"/>.</param>
     /// <returns>The typed outcome.</returns>
-    private GanttRefreshOutcome RunRefresh()
+    private GanttRefreshOutcome RunRefresh(GanttChartRef? chart)
     {
         long refreshStarted = Stopwatch.GetTimestamp();
 
@@ -294,7 +329,7 @@ public sealed class GanttRefreshOrchestrator(
         // writes, but it never validates only changed rows: identifiers,
         // hierarchy, and layout constraints can depend on any row. Both reads are
         // read-only, so a refusal here has mutated nothing at all.
-        GanttTableReadOutcome rows = _tableReader.Read();
+        GanttTableReadOutcome rows = ReadTable(chart);
         if (!rows.Succeeded)
         {
             // No active workbook is its own refusal, not a table problem: telling a
@@ -376,7 +411,7 @@ public sealed class GanttRefreshOrchestrator(
         if (_columnPresentation is { } columns)
         {
             ColumnPresentationOutcome presentation =
-                columns.EnsureClassification(_repairColumnClassification);
+                columns.EnsureClassification(_repairColumnClassification, chart);
             if (!presentation.Succeeded)
             {
                 return Refuse(
@@ -414,7 +449,7 @@ public sealed class GanttRefreshOrchestrator(
                 // user. Re-read through the same port, and take the same refusal path a
                 // failed first read takes, because from here on it is indistinguishable
                 // from one.
-                rows = _tableReader.Read();
+                rows = ReadTable(chart);
                 if (!rows.Succeeded)
                 {
                     GanttTableReadRefusalReason rereadRefusal =
@@ -442,7 +477,7 @@ public sealed class GanttRefreshOrchestrator(
             if (normalised.CellsWritten > 0)
             {
                 // Re-read so validation sees the corrected engine-hidden cells.
-                rows = _tableReader.Read();
+                rows = ReadTable(chart);
                 if (!rows.Succeeded)
                 {
                     GanttTableReadRefusalReason rereadRefusal =
@@ -482,7 +517,7 @@ public sealed class GanttRefreshOrchestrator(
         // leave the sheet showing the previous report while the chart stayed put.
         // Nothing has been mutated on the sheet at this point, so this refusal reports
         // zero worksheet writes.
-        GanttValidationReportOutcome reported = ReportValidation(validation.Issues);
+        GanttValidationReportOutcome reported = ReportValidation(validation.Issues, chart);
         if (!reported.Succeeded)
         {
             return Refuse(
@@ -846,7 +881,7 @@ public sealed class GanttRefreshOrchestrator(
         // Step 13. The first and only shape mutation of the whole pipeline. Every
         // validation, measurement, and scene construction above has completed; from
         // here the reconciliation stops at the first refusal (D3).
-        ShapeDeltaSnapshot? previousSnapshot = _useDeltaCache ? _shapeDeltaCache?.Snapshot : null;
+        ShapeDeltaSnapshot? previousSnapshot = _useDeltaCache ? _shapeDeltaCache?.SnapshotFor(chart) : null;
 
         // The layout the shapes were placed against, fingerprinted from the measurement that
         // produced them. Two passes with the same fingerprint describe the same anchors, so a
@@ -929,7 +964,7 @@ public sealed class GanttRefreshOrchestrator(
         if (reconcile.Succeeded)
         {
             _changeTracker?.Reset();
-            _shapeDeltaCache?.Commit(desired, layoutFingerprint);
+            _shapeDeltaCache?.CommitFor(chart, desired, layoutFingerprint);
 
             // R5.1a: the rendered range rides on the outcome so the ribbon can
             // repaint an AUTO end's displayed date from the pass it just ran,
@@ -1410,6 +1445,7 @@ public sealed class GanttRefreshOrchestrator(
     /// addresses unchanged from the previous refresh.
     /// </summary>
     /// <param name="issues">The validation issues just found, in deterministic order.</param>
+    /// <param name="chart">The chart the fills belong to, or <see langword="null"/> for the default.</param>
     /// <returns>The highlighter's outcome; a success with zero when no highlighter is wired.</returns>
     /// <remarks>
     /// An EMPTY issue list is still passed through rather than skipped, because
@@ -1423,7 +1459,9 @@ public sealed class GanttRefreshOrchestrator(
     /// and L21 is closed.
     /// </para>
     /// </remarks>
-    private GanttValidationReportOutcome ReportValidation(IReadOnlyList<GanttValidationIssue> issues)
+    private GanttValidationReportOutcome ReportValidation(
+        IReadOnlyList<GanttValidationIssue> issues,
+        GanttChartRef? chart)
     {
         if (_rowWarningHighlighter is null)
         {
@@ -1492,7 +1530,7 @@ public sealed class GanttRefreshOrchestrator(
 
         // Single differential reconciliation: clear stale fills, write new fills,
         // skip unchanged addresses. No full-table clear-then-rewrite.
-        return _rowWarningHighlighter.ReconcileHighlights(targets);
+        return _rowWarningHighlighter.ReconcileHighlights(targets, chart: chart);
     }
 
     /// <summary>
