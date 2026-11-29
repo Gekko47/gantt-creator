@@ -48,6 +48,7 @@ public sealed class ExcelColumnPresentationRestorerTests
 
         internal override bool TryFindGanttTable(
             Excel.Sheets sheets,
+            GanttChartRef? chart,
             out Excel.ListObject? resolvedTable,
             out Excel.Worksheet? resolvedWorksheet)
         {
@@ -98,6 +99,80 @@ public sealed class ExcelColumnPresentationRestorerTests
         }
 
         internal override Excel.Range GetEntireColumn(Excel.Range range) => range.EntireColumn;
+    }
+
+    /// <summary>
+    /// Two worksheets, each with its own contract table, over the shared traversal's seams.
+    /// </summary>
+    private sealed class TwoChartWalk(
+        Excel.Worksheet first,
+        Excel.Worksheet second,
+        Excel.ListObjects firstTables,
+        Excel.ListObjects secondTables,
+        Excel.ListObject firstTable,
+        Excel.ListObject secondTable) : ExcelColumnPresentationRestorer(null)
+    {
+        internal override int GetSheetCount(Excel.Sheets sheets) => 2;
+
+        internal override object? GetSheetAt(Excel.Sheets sheets, int index) => index == 1 ? first : second;
+
+        internal override int GetListObjectCount(Excel.ListObjects objects) =>
+            ReferenceEquals(objects, firstTables) || ReferenceEquals(objects, secondTables) ? 1 : 0;
+
+        internal override Excel.ListObject? GetTableAt(Excel.ListObjects objects, int index) =>
+            ReferenceEquals(objects, firstTables) ? firstTable : secondTable;
+    }
+
+    [Fact]
+    public void The_restorer_follows_the_requested_chart()
+    {
+        Mock<Excel.ListObject> firstTable = new();
+        Mock<Excel.ListObject> secondTable = new();
+        _ = firstTable.SetupGet(t => t.Name).Returns("tblGanttData");
+        _ = secondTable.SetupGet(t => t.Name).Returns("tblGanttData_2");
+
+        Mock<Excel.ListObjects> firstTables = new();
+        Mock<Excel.ListObjects> secondTables = new();
+        Mock<Excel.Worksheet> first = new();
+        Mock<Excel.Worksheet> second = new();
+        _ = first.SetupGet(w => w.Name).Returns("Gantt Data");
+        _ = second.SetupGet(w => w.Name).Returns("Gantt Data (2)");
+        _ = first.SetupGet(w => w.ListObjects).Returns(firstTables.Object);
+        _ = second.SetupGet(w => w.ListObjects).Returns(secondTables.Object);
+
+        TwoChartWalk restorer = new(
+            first.Object,
+            second.Object,
+            firstTables.Object,
+            secondTables.Object,
+            firstTable.Object,
+            secondTable.Object);
+        var chartB = new GanttChartRef(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        bool found = restorer.TryFindGanttTable(
+            new Mock<Excel.Sheets>().Object,
+            chartB,
+            out Excel.ListObject? table,
+            out Excel.Worksheet? worksheet);
+
+        Assert.True(found);
+        Assert.Same(secondTable.Object, table);
+        Assert.Same(second.Object, worksheet);
+    }
+
+    [Fact]
+    public void The_restorer_refuses_an_absent_chart()
+    {
+        TwoChartWalk restorer = new(
+            new Mock<Excel.Worksheet>().Object,
+            new Mock<Excel.Worksheet>().Object,
+            new Mock<Excel.ListObjects>().Object,
+            new Mock<Excel.ListObjects>().Object,
+            new Mock<Excel.ListObject>().Object,
+            new Mock<Excel.ListObject>().Object);
+        var absent = new GanttChartRef(GanttChartId.New(), "Gantt Data (9)", "tblGanttData_9");
+
+        Assert.False(restorer.TryFindGanttTable(new Mock<Excel.Sheets>().Object, absent, out _, out _));
     }
 
     /// <summary>Counts every header-name read the schema resolution makes.</summary>

@@ -55,14 +55,14 @@ namespace GanttCreator.Office;
 /// </para>
 /// </remarks>
 public class ExcelColumnPresentationRestorer(object? application, IWorksheetProtectionGuard? protectionGuard = null)
-    : IColumnPresentationPort
+    : IColumnPresentationPort, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IWorksheetProtectionGuard _protectionGuard =
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <inheritdoc />
-    public ColumnPresentationOutcome EnsureClassification(bool repair = true)
+    public ColumnPresentationOutcome EnsureClassification(bool repair = true, GanttChartRef? chart = null)
     {
         if (!repair)
         {
@@ -89,7 +89,7 @@ public class ExcelColumnPresentationRestorer(object? application, IWorksheetProt
         }
 
         Excel.Sheets sheets = workbook.Sheets;
-        if (!TryFindGanttTable(sheets, out Excel.ListObject? table, out Excel.Worksheet? worksheet)
+        if (!TryFindGanttTable(sheets, chart, out Excel.ListObject? table, out Excel.Worksheet? worksheet)
             || table is null
             || worksheet is null)
         {
@@ -304,30 +304,55 @@ public class ExcelColumnPresentationRestorer(object? application, IWorksheetProt
     /// <remarks>
     /// Overridable so a contract test can supply a table without a live workbook, on
     /// the same pattern as <c>ExcelRowHeightNormaliser.TryFindTable</c>. The base
-    /// implementation walks the real sheet collection.
+    /// implementation walks the real sheet collection; the chart-aware overload is the
+    /// seam the classification uses.
     /// </remarks>
     internal virtual bool TryFindGanttTable(
         Excel.Sheets sheets,
         out Excel.ListObject? table,
-        out Excel.Worksheet? worksheet)
-    {
-        table = null;
-        worksheet = null;
-        foreach (Excel.Worksheet candidate in sheets)
-        {
-            foreach (Excel.ListObject candidateTable in candidate.ListObjects)
-            {
-                if (GanttChartContract.IsDataTableNameExact(candidateTable.Name))
-                {
-                    table = candidateTable;
-                    worksheet = candidate;
-                    return true;
-                }
-            }
-        }
+        out Excel.Worksheet? worksheet) =>
+        TryFindGanttTable(sheets, chart: null, out table, out worksheet);
 
-        return false;
-    }
+    /// <summary>Finds a specific chart's table. Test seam.</summary>
+    /// <param name="sheets">The workbook's sheet collection.</param>
+    /// <param name="chart">The chart, or <see langword="null"/> for the first-match walk.</param>
+    /// <param name="table">The found table, or <see langword="null"/>.</param>
+    /// <param name="worksheet">The worksheet holding it, or <see langword="null"/>.</param>
+    /// <returns>Whether the requested table was found.</returns>
+    internal virtual bool TryFindGanttTable(
+        Excel.Sheets sheets,
+        GanttChartRef? chart,
+        out Excel.ListObject? table,
+        out Excel.Worksheet? worksheet) =>
+        GanttChartTableWalk.TryLocate(
+            sheets,
+            chart,
+            this,
+            GanttChartContract.IsDataTableNameExact,
+            out worksheet,
+            out table);
+
+    /// <summary>Reads the sheet count. Test seam over <c>Sheets.Count</c>.</summary>
+    internal virtual int GetSheetCount(Excel.Sheets sheets) => sheets.Count;
+
+    /// <summary>Reads a sheet by one-based index. Test seam over <c>Sheets.Item</c>.</summary>
+    internal virtual object? GetSheetAt(Excel.Sheets sheets, int index) => sheets[index];
+
+    /// <summary>Reads the table count. Test seam over <c>ListObjects.Count</c>.</summary>
+    internal virtual int GetListObjectCount(Excel.ListObjects objects) => objects.Count;
+
+    /// <summary>Reads a table by one-based index. Test seam over <c>ListObjects.Item</c>.</summary>
+    internal virtual Excel.ListObject? GetTableAt(Excel.ListObjects objects, int index) => objects[index];
+
+    int ITableWalkSeams.GetSheetCount(Excel.Sheets sheets) => GetSheetCount(sheets);
+
+    object? ITableWalkSeams.GetSheetAt(Excel.Sheets sheets, int index) => GetSheetAt(sheets, index);
+
+    int ITableWalkSeams.GetListObjectCount(Excel.ListObjects objects) => GetListObjectCount(objects);
+
+    Excel.ListObject? ITableWalkSeams.GetTableAt(Excel.ListObjects objects, int index) => GetTableAt(objects, index);
+
+    void ITableWalkSeams.ReleaseAcquired(object? proxy) => ComProxyRelease.Release(proxy);
 
     /// <summary>Gets a table's list columns. Test seam.</summary>
     /// <param name="table">The table.</param>

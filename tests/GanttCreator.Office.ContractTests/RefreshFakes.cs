@@ -345,6 +345,9 @@ internal sealed class RefreshFakes
     /// <summary>Whether the last classification step was asked to repair the flags.</summary>
     public bool? ColumnRepairRequested { get; private set; }
 
+    /// <summary>The chart the classification step was asked to restore, or null.</summary>
+    public GanttChartRef? ColumnChartRequested { get; private set; }
+
     /// <summary>Builds the orchestrator over these fakes, declining the classification repair.</summary>
     /// <returns>The composed orchestrator.</returns>
     /// <remarks>
@@ -812,10 +815,13 @@ internal sealed class RefreshFakes
 
     private sealed class FakeColumnPresentation(RefreshFakes owner) : IColumnPresentationPort
     {
-        public ColumnPresentationOutcome EnsureClassification(bool repair = true)
+        public ColumnPresentationOutcome EnsureClassification(
+            bool repair = true,
+            GanttChartRef? chart = null)
         {
             owner.Steps.Add("Columns");
             owner.ColumnRepairRequested = repair;
+            owner.ColumnChartRequested = chart;
             return owner.ColumnPresentationRefused
                 ? ColumnPresentationOutcome.Refused(ColumnPresentationRefusalReason.TargetProtected)
                 : ColumnPresentationOutcome.Ok(0);

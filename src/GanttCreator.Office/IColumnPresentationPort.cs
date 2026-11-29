@@ -80,6 +80,11 @@ public interface IColumnPresentationPort
     /// <see langword="true"/> to read the live flags and rewrite any that drifted; <see langword="false"/>
     /// to trust what the initialiser and the last explicit Refresh left behind, making no host call.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose columns to restore, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4). A chart whose table is missing refuses rather than repairing another chart's
+    /// columns.
+    /// </param>
     /// <returns>How many columns were written, or the refusal reason.</returns>
     /// <remarks>
     /// <para>
@@ -96,5 +101,5 @@ public interface IColumnPresentationPort
     /// one click repairs it — which is the trade the owner accepted rather than the 19-45 ms.
     /// </para>
     /// </remarks>
-    ColumnPresentationOutcome EnsureClassification(bool repair = true);
+    ColumnPresentationOutcome EnsureClassification(bool repair = true, GanttChartRef? chart = null);
 }
