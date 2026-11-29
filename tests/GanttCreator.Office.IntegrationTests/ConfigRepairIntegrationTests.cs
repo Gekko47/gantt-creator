@@ -177,6 +177,89 @@ public class ConfigRepairIntegrationTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// Fix clears a stored schema version and catalogue hash that no longer match the add-in in ONE
+    /// pass (owner report 2026-11-29: "the fix function for schema update does not work").
+    /// </summary>
+    /// <remarks>
+    /// The workbook is initialised at the current version, then the two metadata rows are wound back
+    /// to the previous version and a stale hash. Every prior repair test drove identity, visibility
+    /// and anchor findings; none asserted that the catalogue-metadata repair leaves the workbook
+    /// READABLE, which is the property the owner's report is about. The post-repair check is the
+    /// assertion that matters: a repair that reports success but leaves the same refusal is the
+    /// defect class this test exists to catch.
+    /// </remarks>
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task Repair_clears_a_stale_schema_version_and_catalogue_hash_in_one_pass()
+    {
+        var fixture = new OfficeFixture();
+        try
+        {
+            await fixture.InitializeAsync().ConfigureAwait(true);
+            Assert.True(fixture.RegisterXll(XllPath), $"Application.RegisterXLL returned false for '{XllPath}'.");
+
+            Excel.Workbook workbook = fixture.CreateWorkbook();
+            WorkbookInitialiseOutcome initialised = new ExcelWorkbookInitialiser(fixture.Excel).Initialise();
+            Assert.True(initialised.Succeeded, $"Initialise refused: {initialised.Refusal}");
+            OfficeFixture.DisableChartProtection(workbook);
+
+            Excel.Worksheet config = FindSheet(workbook, GanttWorkbookContract.ConfigSheetName);
+            Excel.ListObject configTable = config.ListObjects[GanttCatalogues.ConfigTableName];
+            SetConfigValue(configTable, GanttCatalogues.ConfigSchemaVersionKey, "31");
+            SetConfigValue(configTable, GanttCatalogues.ConfigCatalogueHashKey, new string('0', 64));
+
+            ExcelConfigIntegrityChecker checker = new(fixture.Excel);
+            ConfigIntegrityPlan plan = ConfigIntegrityPlan.Build(checker.Check().Findings);
+            _output.WriteLine($"Findings before repair: {string.Join(", ", plan.Findings.Select(finding => finding.Kind))}");
+            Assert.NotEmpty(plan.Findings);
+            Assert.Empty(plan.RefusedFindings);
+
+            ConfigRepairOutcome repaired = new ExcelConfigRepairer(fixture.Excel).Repair(plan, true);
+            Assert.Null(repaired.Refusal);
+
+            ConfigIntegrityCheckOutcome after = checker.Check();
+            Assert.Null(after.Refusal);
+            Assert.DoesNotContain(after.Findings, finding => finding.Kind is
+                ConfigIntegrityFindingKind.CatalogueHashMismatch
+                or ConfigIntegrityFindingKind.SchemaVersionOlder
+                or ConfigIntegrityFindingKind.SchemaVersionOlderAdditive
+                or ConfigIntegrityFindingKind.CatalogueTableMissing
+                or ConfigIntegrityFindingKind.CatalogueTableCorrupt);
+        }
+        finally
+        {
+            await fixture.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Writes one key's value in the config metadata table, addressed by key text.</summary>
+    /// <param name="table">The live <c>tblGanttConfig</c> table.</param>
+    /// <param name="key">The <c>ConfigKey</c> to set.</param>
+    /// <param name="value">The new <c>ConfigValue</c>.</param>
+    /// <exception cref="InvalidOperationException">The key is not in the table.</exception>
+    private static void SetConfigValue(Excel.ListObject table, string key, string value)
+    {
+        Excel.Range body = table.DataBodyRange;
+        int rowCount = body.Rows.Count;
+        for (int row = 1; row <= rowCount; row++)
+        {
+            Excel.Range keyCell = body.Cells[row, 1];
+            if (string.Equals(
+                    Convert.ToString(keyCell.Value2, CultureInfo.InvariantCulture),
+                    key,
+                    StringComparison.Ordinal))
+            {
+                Excel.Range valueCell = body.Cells[row, 2];
+                valueCell.Value2 = value;
+                return;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Config key '{key}' was not found in {GanttCatalogues.ConfigTableName}.");
+    }
+
     /// <summary>Appends one body row and returns the worksheet row number it landed on.</summary>
     /// <param name="table">The live Gantt table.</param>
     /// <returns>The one-based worksheet row of the appended row.</returns>

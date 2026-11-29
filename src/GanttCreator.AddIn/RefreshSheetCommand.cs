@@ -215,7 +215,8 @@ internal static class RefreshSheetCommand
             GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
                 application,
                 useDeltaCache: false,
-                repairColumnClassification: true);
+                repairColumnClassification: true,
+                chart);
             outcome = orchestrator.Refresh(chart);
             refreshCompleted = Stopwatch.GetTimestamp();
         }
@@ -279,7 +280,8 @@ internal static class RefreshSheetCommand
             GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
                 application,
                 useDeltaCache: true,
-                repairColumnClassification: false);
+                repairColumnClassification: false,
+                chart);
             outcome = orchestrator.Refresh(chart);
             refreshCompleted = Stopwatch.GetTimestamp();
         }
@@ -459,10 +461,15 @@ internal static class RefreshSheetCommand
     /// Whether this pass re-asserts the managed columns' hidden/locked state. False for a scheduled
     /// pass, which leaves that repair to the explicit Refresh (owner ruling 2026-11-20).
     /// </param>
+    /// <param name="chart">
+    /// The chart the pass renders, or <see langword="null"/> for the historical first-match. It is
+    /// handed to the shape writer so the reconciliation targets that chart's sheet.
+    /// </param>
     private static GanttRefreshOrchestrator CreateLiveOrchestrator(
         object? application,
         bool useDeltaCache,
-        bool repairColumnClassification)
+        bool repairColumnClassification,
+        GanttChartRef? chart = null)
     {
         // One sink for the refresh's delta/geometry decisions and the row-structure
         // writes in the same run. It goes to the rolling log, which degrades internally
@@ -472,7 +479,7 @@ internal static class RefreshSheetCommand
         // Constructed once and shared: the arming policy locks the owned shapes through the same
         // writer the reconciliation uses (ADR-0055), so both must see the same guard and the same
         // trace sink.
-        ExcelShapeWriter shapeWriter = CreateLiveShapeWriter(application, trace);
+        ExcelShapeWriter shapeWriter = CreateLiveShapeWriter(application, trace, chart);
 
         return new GanttRefreshOrchestrator(
             new GanttRefreshDependencies(
@@ -558,6 +565,9 @@ internal static class RefreshSheetCommand
     /// </summary>
     /// <param name="application">The Excel application object.</param>
     /// <param name="trace">The non-null diagnostic sink.</param>
+    /// <param name="chart">
+    /// The chart whose sheet the writer mutates, or <see langword="null"/> for the first chart.
+    /// </param>
     /// <returns>The writer the live reconciliation uses.</returns>
     /// <remarks>
     /// A shape whose appearance matches an earlier shape in the same reconcile batch is
@@ -567,13 +577,17 @@ internal static class RefreshSheetCommand
     /// per-shape costs are 2.3 ms (rectangle) and 8.6 ms (text box) against 24.9 / 34.6 ms
     /// to create them, and a host that refuses the duplicate falls back to a normal create.
     /// </remarks>
-    internal static ExcelShapeWriter CreateLiveShapeWriter(object? application, Action<string> trace)
+    internal static ExcelShapeWriter CreateLiveShapeWriter(
+        object? application,
+        Action<string> trace,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(trace);
         return new ExcelShapeWriter(
             application,
             new ExcelWorksheetProtectionGuard(application),
             trace,
-            reuseTemplates: true);
+            reuseTemplates: true,
+            chart: chart);
     }
 }

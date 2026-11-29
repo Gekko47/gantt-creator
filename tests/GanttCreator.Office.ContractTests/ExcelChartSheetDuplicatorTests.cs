@@ -41,6 +41,44 @@ public sealed class ExcelChartSheetDuplicatorTests
         Assert.Equal(outcome.Chart.Id, storedId);
     }
 
+    /// <summary>
+    /// The copy's inherited protection is released before the table rename.
+    /// </summary>
+    /// <remarks>
+    /// Live defect 2026-11-29: Excel copies the sheet's protection with the sheet, a protected
+    /// copy refuses <c>Shape.Left</c> on every shape, and the duplicate's scheduled refresh ended
+    /// in "The specified value is out of range". The order matters — the rename and the identity
+    /// write are mutations of a sheet that must not stay protected.
+    /// </remarks>
+    [Fact]
+    public void The_copies_inherited_protection_is_released_before_the_table_rename()
+    {
+        Graph graph = new();
+        TestableDuplicator duplicator = Build(graph);
+
+        ChartDuplicateOutcome outcome = duplicator.Duplicate(graph.Source);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(1, graph.UnprotectedCopies);
+        Assert.Same(graph.CopySheet.Object, graph.UnprotectedSheet);
+        Assert.Equal(["copy", "unprotect", "rename"], graph.Steps);
+    }
+
+    /// <summary>A copy whose protection cannot be released is rolled back and refused.</summary>
+    [Fact]
+    public void A_refused_copy_unprotect_rolls_the_copy_back()
+    {
+        Graph graph = new() { UnprotectException = new InvalidOperationException("password") };
+        TestableDuplicator duplicator = Build(graph);
+
+        ChartDuplicateOutcome outcome = duplicator.Duplicate(graph.Source);
+
+        Assert.Equal(ChartDuplicateRefusal.TargetProtected, outcome.Refusal);
+        Assert.Equal(1, graph.Rollbacks);
+        Assert.Empty(graph.RenamedTables);
+        Assert.Empty(graph.NamesAdded);
+    }
+
     [Fact]
     public void A_refused_copy_is_reported_without_a_rollback()
     {
@@ -160,7 +198,16 @@ public sealed class ExcelChartSheetDuplicatorTests
 
         public Exception? CopyException { get; init; }
 
+        public Exception? UnprotectException { get; init; }
+
         public Exception? RenameException { get; init; }
+
+        /// <summary>The mutations in the order the adapter performed them.</summary>
+        public List<string> Steps { get; } = [];
+
+        public int UnprotectedCopies { get; set; }
+
+        public Excel.Worksheet? UnprotectedSheet { get; set; }
 
         public Exception? NameException { get; init; }
 
@@ -219,6 +266,7 @@ public sealed class ExcelChartSheetDuplicatorTests
         internal override void CopySheet(Excel.Worksheet source)
         {
             graph.CopyCalls++;
+            graph.Steps.Add("copy");
             if (graph.CopyException is { } exception)
             {
                 throw exception;
@@ -227,10 +275,23 @@ public sealed class ExcelChartSheetDuplicatorTests
             graph.ActiveSheet = graph.CopySheet.Object;
         }
 
+        internal override void UnprotectCopy(Excel.Worksheet copy)
+        {
+            graph.Steps.Add("unprotect");
+            if (graph.UnprotectException is { } exception)
+            {
+                throw exception;
+            }
+
+            graph.UnprotectedCopies++;
+            graph.UnprotectedSheet = copy;
+        }
+
         internal override Excel.Worksheet? GetActiveSheet(Excel.Application application) => graph.ActiveSheet;
 
         internal override void SetTableName(Excel.ListObject table, string nameText)
         {
+            graph.Steps.Add("rename");
             if (graph.RenameException is { } exception)
             {
                 throw exception;

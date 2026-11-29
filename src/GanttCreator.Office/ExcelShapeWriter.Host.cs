@@ -8,19 +8,22 @@ namespace GanttCreator.Office;
 public partial class ExcelShapeWriter
 {
     /// <summary>
-    /// Returns the worksheet carrying the Gantt table. Test seam over the COM
-    /// parameterised <c>Worksheets.Item</c> property and the table lookup
-    /// (CS0855).
+    /// Returns the worksheet carrying this writer's chart's Gantt table. Test seam over the COM
+    /// parameterised <c>Worksheets.Item</c> property and the table lookup (CS0855).
     /// </summary>
     /// <param name="sheets">The workbook's sheet collection.</param>
-    /// <returns>The Gantt worksheet, or <see langword="null"/> when absent.</returns>
+    /// <returns>The chart's worksheet, or <see langword="null"/> when absent.</returns>
+    /// <remarks>
+    /// Chart-scoped through the shared walk (ADR-0078 D4). A null chart is the historical
+    /// first-match and keeps every single-chart workbook byte-identical.
+    /// </remarks>
     internal virtual Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets)
     {
         ArgumentNullException.ThrowIfNull(sheets);
 
         if (!GanttChartTableWalk.TryLocate(
                 sheets,
-                chart: null,
+                _chart,
                 this,
                 GanttChartContract.IsDataTableNameExact,
                 out Excel.Worksheet? worksheet,

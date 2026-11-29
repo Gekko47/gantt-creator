@@ -31,6 +31,10 @@ namespace GanttCreator.Office;
 /// the same appearance, or <see langword="false"/> to create every shape normally. The
 /// editable-export staging writer opts in; the live writer does not.
 /// </param>
+/// <param name="chart">
+/// The chart whose sheet this writer mutates, or <see langword="null"/> for the workbook's
+/// first chart. The live orchestrator passes the chart it was asked to refresh.
+/// </param>
 /// <remarks>
 /// <para>
 /// ADR-0008 D4: the protection guard is the first read-only check, before any
@@ -72,9 +76,24 @@ public partial class ExcelShapeWriter(
     IWorksheetProtectionGuard? protectionGuard = null,
     Action<string>? trace = null,
     ShapeOwnershipScheme? ownershipScheme = null,
-    bool reuseTemplates = false) : IShapeWritePort, IShapeAppearanceHost, ITableWalkSeams
+    bool reuseTemplates = false,
+    GanttChartRef? chart = null) : IShapeWritePort, IShapeAppearanceHost, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
+
+    /// <summary>
+    /// The chart whose sheet this writer mutates, or <see langword="null"/> for the workbook's
+    /// first chart.
+    /// </summary>
+    /// <remarks>
+    /// Chart-scoped because the shape writer previously always resolved the FIRST sheet carrying a
+    /// contract table. In a multi-chart workbook that made a refresh of chart 2 reconcile chart 2's
+    /// scene onto chart 1's sheet: with chart 1 protected the writes failed with "The specified value
+    /// is out of range" (owner report 2026-11-29); with it unprotected the original chart was
+    /// silently redrawn with the copy's content. The orchestrator knows the chart, so it hands it to
+    /// the writer, and the shared table walk narrows to that chart's sheet and table (ADR-0078 D4).
+    /// </remarks>
+    private readonly GanttChartRef? _chart = chart;
     private readonly IWorksheetProtectionGuard _protectionGuard =
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 

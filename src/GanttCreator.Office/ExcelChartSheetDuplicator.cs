@@ -18,11 +18,14 @@ namespace GanttCreator.Office;
 /// <remarks>
 /// <para>
 /// <b>The measured sequence.</b> R11.3a recorded that <c>Worksheet.Copy</c> on a protected sheet
-/// succeeds and the copy arrives unprotected, that Excel renames the copied table to a bare-digit
-/// name foreign to the scheme, that the sheet-scoped <c>PlotAnchor</c> travels, and that the copy
-/// carries no <c>ChartId</c>. The command therefore copies, renames the copy's table to the next free
-/// <c>tblGanttData_N</c>, writes a fresh <c>ChartId</c>, and rolls the copy back on any failure after
-/// the copy.
+/// succeeds, that Excel renames the copied table to a bare-digit name foreign to the scheme, that
+/// the sheet-scoped <c>PlotAnchor</c> travels, and that the copy carries no <c>ChartId</c>. The
+/// live probe of 2026-11-29 refined one of those facts: the copy KEEPS the source's protection, and
+/// a protected copy refuses <c>Shape.Left</c> on every copied shape ("The specified value is out of
+/// range"), so the new chart's first refresh could not render and Duplicate ended in an error
+/// dialog after a successful copy. The adapter therefore releases the copy's inherited protection,
+/// renames the copy's table to the next free <c>tblGanttData_N</c>, writes a fresh <c>ChartId</c>,
+/// and rolls the copy back on any failure after the copy.
 /// </para>
 /// <para>
 /// <b>Guard first.</b> Creating a sheet is a workbook-structure mutation under ADR-0008 D4, so
@@ -107,6 +110,22 @@ public class ExcelChartSheetDuplicator(
             if (copy is null || ReferenceEquals(copy, sourceSheet))
             {
                 return ChartDuplicateOutcome.Refused(ChartDuplicateRefusal.CopyFailed);
+            }
+
+            // Excel copies the sheet's protection WITH the sheet (live probe 2026-11-29: both
+            // the source and the copy reported ProtectContents=True). A protected copy refuses
+            // Shape.Left on every copied shape with "The specified value is out of range", so the
+            // new chart's first refresh renders nothing and the command surfaces an error. The
+            // source's protection is the add-in's own — the guard above admitted this write — so
+            // the copy is released before the table rename and before the refresh.
+            try
+            {
+                UnprotectCopy(copy);
+            }
+            catch (Exception exception) when (exception is COMException or InvalidOperationException)
+            {
+                RollBack(copy);
+                return ChartDuplicateOutcome.Refused(ChartDuplicateRefusal.TargetProtected);
             }
 
             Excel.ListObject? table = FindCopyTable(copy);
@@ -358,6 +377,15 @@ public class ExcelChartSheetDuplicator(
     /// <summary>Copies the source sheet after itself. Test seam over <c>Worksheet.Copy</c>.</summary>
     /// <param name="source">The sheet to copy.</param>
     internal virtual void CopySheet(Excel.Worksheet source) => source.Copy(Type.Missing, source);
+
+    /// <summary>Releases the copy's inherited sheet protection.</summary>
+    /// <param name="copy">The freshly copied worksheet.</param>
+    /// <remarks>
+    /// The add-in protects without a password, so a plain <c>Unprotect</c> is the release the
+    /// protection window would perform. A user password makes this throw, and the duplicate is
+    /// refused rather than leaving a copy the refresh cannot render.
+    /// </remarks>
+    internal virtual void UnprotectCopy(Excel.Worksheet copy) => copy.Unprotect();
 
     /// <summary>Reads the active sheet after a copy. Test seam over <c>Application.ActiveSheet</c>.</summary>
     /// <param name="application">The application object.</param>

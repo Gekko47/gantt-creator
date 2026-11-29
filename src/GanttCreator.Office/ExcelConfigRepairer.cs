@@ -104,13 +104,20 @@ public class ExcelConfigRepairer(
 
         // ADR-0073: a one-step settings-only bump is repaired narrowly, so the
         // full catalogue rewrite is skipped even though the hash also mismatches.
-        // Any other catalogue finding means the damage is not provably additive,
-        // so the structural path below owns it.
+        // Any STRUCTURAL catalogue finding means the damage is not provably
+        // additive, so the structural path below owns it. Unrelated findings —
+        // the plot anchor disagreement the checker almost always reports beside
+        // an additive bump, visibility, identity — must not disable the narrow
+        // pass: requiring the whole plan to be additive made Fix repair only the
+        // anchor and leave the schema finding for the next check, so the owner's
+        // "1 repaired" never made the workbook readable (owner report 2026-11-29).
         bool additiveRepair = plan.Findings.Any(
                 finding => finding.Kind == ConfigIntegrityFindingKind.SchemaVersionOlderAdditive)
-            && plan.Findings.All(
-                finding => finding.Kind is ConfigIntegrityFindingKind.SchemaVersionOlderAdditive
-                    or ConfigIntegrityFindingKind.CatalogueHashMismatch);
+            && plan.Findings.All(finding => finding.Kind is not (
+                ConfigIntegrityFindingKind.CatalogueTableMissing
+                or ConfigIntegrityFindingKind.CatalogueTableCorrupt
+                or ConfigIntegrityFindingKind.SchemaVersionOlder
+                or ConfigIntegrityFindingKind.UserStyleQuarantined));
         if (additiveRepair)
         {
             ConfigWriteOutcome additiveOutcome = _catalogueWriter.UpgradeAdditiveSchema();

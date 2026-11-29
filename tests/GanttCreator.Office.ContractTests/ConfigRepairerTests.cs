@@ -222,6 +222,73 @@ public sealed class ConfigRepairerTests
     }
 
     /// <summary>
+    /// An unrelated finding beside an additive bump must not disable the narrow upgrade.
+    /// </summary>
+    /// <remarks>
+    /// The checker reports a <c>PlotAnchorDisagreement</c> beside almost every additive bump, so
+    /// the previous "every finding is additive or the hash" guard made the narrow pass impossible
+    /// in the ordinary case: Fix repaired the anchor (1 repaired) and left the schema finding
+    /// uncleared, so the next check refused with the same message (owner report 2026-11-29).
+    /// </remarks>
+    [Fact]
+    public void Repair_runs_the_narrow_upgrade_beside_an_unrelated_anchor_finding()
+    {
+        var guard = new Mock<IWorksheetProtectionGuard>();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        var writer = new Mock<IConfigCatalogueWriter>();
+        _ = writer.Setup(w => w.UpgradeAdditiveSchema()).Returns(ConfigWriteOutcome.Ok());
+        var anchor = new Mock<IPlotAnchorRepairer>();
+        _ = anchor.Setup(r => r.Repair()).Returns(PlotAnchorRepairOutcome.Ok());
+
+        ConfigIntegrityPlan plan = ConfigIntegrityPlan.Build(
+        [
+            new ConfigIntegrityFinding(ConfigIntegrityFindingKind.SchemaVersionOlderAdditive, "additive"),
+            new ConfigIntegrityFinding(ConfigIntegrityFindingKind.PlotAnchorDisagreement, "anchor"),
+        ]);
+
+        ConfigRepairOutcome outcome = new ExcelConfigRepairer(
+            null,
+            writer.Object,
+            null,
+            guard.Object,
+            plotAnchorRepairer: anchor.Object).Repair(plan, confirmRequiredChanges: false);
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(2, outcome.RepairedCount);
+        writer.Verify(w => w.UpgradeAdditiveSchema(), Times.Once);
+        writer.Verify(w => w.Write(), Times.Never);
+        anchor.Verify(r => r.Repair(), Times.Once);
+    }
+
+    /// <summary>
+    /// A structural catalogue finding still forces the full rewrite beside an additive finding.
+    /// </summary>
+    [Fact]
+    public void Repair_falls_back_to_the_full_rewrite_for_a_structural_finding()
+    {
+        var guard = new Mock<IWorksheetProtectionGuard>();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        var writer = new Mock<IConfigCatalogueWriter>();
+        _ = writer.Setup(w => w.Write()).Returns(ConfigWriteOutcome.Ok());
+
+        ConfigIntegrityPlan plan = ConfigIntegrityPlan.Build(
+        [
+            new ConfigIntegrityFinding(ConfigIntegrityFindingKind.SchemaVersionOlderAdditive, "additive"),
+            new ConfigIntegrityFinding(ConfigIntegrityFindingKind.CatalogueTableCorrupt, "corrupt"),
+        ]);
+
+        ConfigRepairOutcome outcome = new ExcelConfigRepairer(
+            null,
+            writer.Object,
+            null,
+            guard.Object).Repair(plan, confirmRequiredChanges: true);
+
+        Assert.Null(outcome.Refusal);
+        writer.Verify(w => w.Write(), Times.Once);
+        writer.Verify(w => w.UpgradeAdditiveSchema(), Times.Never);
+    }
+
+    /// <summary>
     /// An additive upgrade that finds the workbook already current reports zero repairs.
     /// </summary>
     /// <remarks>

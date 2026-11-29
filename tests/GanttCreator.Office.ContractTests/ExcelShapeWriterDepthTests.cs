@@ -184,11 +184,17 @@ public sealed class ExcelShapeWriterDepthTests
         object? application,
         IWorksheetProtectionGuard guard,
         Excel.Shapes? shapes = null,
-        params FakeShape[] existing) : ExcelShapeWriter(application, guard)
+        GanttChartRef? chart = null,
+        params FakeShape[] existing) : ExcelShapeWriter(application, guard, chart: chart)
     {
         private readonly List<Excel._Worksheet?> _sheets = [];
         private readonly List<Excel.ListObject?> _tables = [];
+        private readonly Dictionary<Excel.ListObjects, List<Excel.ListObject?>> _tablesByCollection = [];
+        private readonly Dictionary<Excel._Worksheet, Excel.Shapes> _shapesBySheet = [];
         private readonly Excel.Shapes? _shapes = shapes;
+
+        /// <summary>The sheets whose shapes collection the writer resolved, in order.</summary>
+        public List<Excel._Worksheet> ResolvedSheets { get; } = [];
 
         public List<FakeShape> Existing { get; } = [.. existing];
 
@@ -212,17 +218,52 @@ public sealed class ExcelShapeWriterDepthTests
             return this;
         }
 
+        /// <summary>Registers one sheet's own tables, so the shared walk can visit several sheets.</summary>
+        public DepthWriter WithSheetTables(Excel._Worksheet sheet, params Excel.ListObject?[] tables)
+        {
+            _tablesByCollection[sheet.ListObjects] = [.. tables];
+            return this;
+        }
+
+        /// <summary>Registers one sheet's shapes collection.</summary>
+        public DepthWriter WithShapes(Excel._Worksheet sheet, Excel.Shapes shapes)
+        {
+            _shapesBySheet[sheet] = shapes;
+            return this;
+        }
+
+        /// <summary>Makes this writer target one chart, as the live composition does.</summary>
+        public static DepthWriter ForChart(object? application, IWorksheetProtectionGuard guard, GanttChartRef chart) =>
+            new(application, guard, chart: chart);
+
         internal override int GetSheetCount(Excel.Sheets sheets) => _sheets.Count;
 
         internal override Excel._Worksheet? GetSheetAt(Excel.Sheets sheets, int index) =>
             index >= 1 && index <= _sheets.Count ? _sheets[index - 1] : null;
 
-        internal override int GetListObjectCount(Excel.ListObjects objects) => _tables.Count;
+        internal override int GetListObjectCount(Excel.ListObjects objects) => TablesFor(objects).Count;
 
-        internal override Excel.ListObject? GetListObjectAt(Excel.ListObjects objects, int index) =>
-            index >= 1 && index <= _tables.Count ? _tables[index - 1] : null;
+        internal override Excel.ListObject? GetListObjectAt(Excel.ListObjects objects, int index)
+        {
+            List<Excel.ListObject?> tables = TablesFor(objects);
+            return index >= 1 && index <= tables.Count ? tables[index - 1] : null;
+        }
 
-        internal override Excel.Shapes? GetShapes(Excel._Worksheet sheet) => _shapes;
+        /// <summary>
+        /// The tables one collection stands for: the sheet's own list when registered, otherwise the
+        /// single shared list the older facts build. A null collection (a sheet with no tables) is
+        /// never a dictionary key.
+        /// </summary>
+        private List<Excel.ListObject?> TablesFor(Excel.ListObjects? objects) =>
+            objects is not null && _tablesByCollection.TryGetValue(objects, out List<Excel.ListObject?>? own)
+                ? own
+                : _tables;
+
+        internal override Excel.Shapes? GetShapes(Excel._Worksheet sheet)
+        {
+            ResolvedSheets.Add(sheet);
+            return _shapesBySheet.TryGetValue(sheet, out Excel.Shapes? shapes) ? shapes : _shapes;
+        }
 
         internal override int GetShapeCount(Excel.Shapes shapes) => Existing.Count;
 
@@ -272,7 +313,7 @@ public sealed class ExcelShapeWriterDepthTests
         return table.Object;
     }
 
-    private static Excel._Worksheet Sheet(Excel.ListObjects? tables)
+    private static Excel._Worksheet Sheet(Excel.ListObjects? tables, string? name = null)
     {
         // The shared traversal walks worksheets (`Worksheet`, not the `_Worksheet`
         // base interface), so the mock must be the concrete interop class.
@@ -280,6 +321,11 @@ public sealed class ExcelShapeWriterDepthTests
         if (tables is not null)
         {
             _ = sheet.SetupGet(s => s.ListObjects).Returns(tables);
+        }
+
+        if (name is not null)
+        {
+            _ = sheet.SetupGet(s => s.Name).Returns(name);
         }
 
         return sheet.Object;
@@ -341,7 +387,7 @@ public sealed class ExcelShapeWriterDepthTests
         ProtectionGuardOutcome target = ProtectionGuardOutcome.NotProtected,
         params FakeShape[] existing)
     {
-        DepthWriter writer = new(Application(Sheets()), Guard(query, target).Object, shapes, existing);
+        DepthWriter writer = new(Application(Sheets()), Guard(query, target).Object, shapes, existing: existing);
         return writer
             .WithSheets(Sheet(TableCollection()))
             .WithTables(Table(GanttTableSchema.TableName));
@@ -465,6 +511,36 @@ public sealed class ExcelShapeWriterDepthTests
         // worksheet and its shapes, so success here proves the traversal reached
         // the second sheet rather than refusing on the first.
         Assert.True(writer.ApplyZOrder([]).Succeeded);
+    }
+
+    /// <summary>
+    /// A chart-scoped writer resolves THAT chart's sheet, not the first sheet carrying a table.
+    /// </summary>
+    /// <remarks>
+    /// Live defect 2026-11-29: the writer always took the first contract table, so a refresh of
+    /// chart 2 reconciled chart 2's scene onto chart 1. With chart 1 protected the writes failed
+    /// with "The specified value is out of range"; without it the original chart was silently
+    /// redrawn with the copy's content.
+    /// </remarks>
+    [Fact]
+    public void A_chart_scoped_writer_resolves_that_charts_sheet_not_the_first_one()
+    {
+        Excel.ListObjects firstTables = TableCollection();
+        Excel.ListObjects secondTables = TableCollection();
+        Excel._Worksheet first = Sheet(firstTables, GanttWorkbookContract.GanttSheetLabel);
+        Excel._Worksheet second = Sheet(secondTables, "Gantt Data (2)");
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        DepthWriter writer = DepthWriter.ForChart(Application(Sheets()), Guard().Object, chart);
+        _ = writer
+            .WithSheets(first, second)
+            .WithSheetTables(first, Table(GanttTableSchema.TableName))
+            .WithSheetTables(second, Table("tblGanttData_2"))
+            .WithShapes(first, ShapesCollection())
+            .WithShapes(second, ShapesCollection());
+
+        Assert.True(writer.ApplyZOrder([]).Succeeded);
+        Assert.Same(second, Assert.Single(writer.ResolvedSheets));
     }
 
     [Fact]
