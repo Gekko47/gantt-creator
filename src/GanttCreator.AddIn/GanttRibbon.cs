@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using ExcelDna.Integration.CustomUI;
 using GanttCreator.Core;
+using GanttCreator.Office;
 
 namespace GanttCreator.AddIn;
 
@@ -41,6 +42,14 @@ public class GanttRibbon : ExcelRibbon
     {
         ArgumentNullException.ThrowIfNull(stateService);
         stateService.SetRibbon(ribbon);
+
+        // ADR-0078 D7: every snapshot read asks for the chart the active sheet names, so the
+        // title, plot dates, scale and size boxes describe the chart the user is looking at.
+        // Wired here rather than in Activate because ExcelDnaUtil.Application is guaranteed
+        // available at onLoad (it fires after AutoOpen) and the AddIn test host, which calls
+        // Activate directly, must not resolve the developer's live Excel.
+        stateService.SetChartLocator(new ExcelGanttChartLocator(ExcelDna.Integration.ExcelDnaUtil.Application));
+
         // Activate arms the state service subscriptions (SheetChange, workbook
         // state, selection) and performs the first refresh. ExcelDnaUtil.Application
         // is guaranteed available here (ribbon onLoad fires after AutoOpen), so the

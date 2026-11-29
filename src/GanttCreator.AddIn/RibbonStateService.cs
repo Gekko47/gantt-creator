@@ -70,6 +70,7 @@ internal class RibbonStateService
     private IConfigCatalogueWriter? _catalogueWriter;
     private IConfigCatalogueReader? _catalogueReader;
     private IGanttTableReader? _tableReader;
+    private IGanttChartLocator? _chartLocator;
     private IPanelGridMeasurementPort? _panelGridMeasurementPort;
     private IColumnVisibilityPort? _columnVisibilityPort;
 
@@ -343,6 +344,71 @@ internal class RibbonStateService
     /// </summary>
     /// <param name="reader">The table reader, or null when unavailable.</param>
     internal void SetTableReader(IGanttTableReader? reader) => _tableReader = reader;
+
+    /// <summary>
+    /// Injects the locator that names the chart the active sheet belongs to (ADR-0078 D7).
+    /// </summary>
+    /// <param name="locator">The locator, or null to keep the historical first-chart snapshot.</param>
+    /// <remarks>
+    /// With a locator and a chart-aware reader, every snapshot read asks for the ACTIVE chart's
+    /// table, so the title, plot dates, scale and size boxes describe the chart the user is looking
+    /// at. Without one the reader is used exactly as before, which is what keeps every existing test
+    /// and a one-chart workbook on the historical path.
+    /// </remarks>
+    internal void SetChartLocator(IGanttChartLocator? locator) => _chartLocator = locator;
+
+    /// <summary>
+    /// The chart the active sheet names, or <see langword="null"/> when none can be resolved.
+    /// </summary>
+    /// <returns>The active chart, or <see langword="null"/>.</returns>
+    private GanttChartRef? ActiveChart()
+    {
+#pragma warning disable CA1031 // A locator failure keeps the first-chart snapshot.
+        try
+        {
+            return _chartLocator?.FindActiveChart();
+        }
+        catch
+        {
+            return null;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
+    /// The table reader scoped to the active chart, or the plain reader.
+    /// </summary>
+    /// <returns>The reader a snapshot should use.</returns>
+    private IGanttTableReader? ActiveTableReader()
+    {
+        GanttChartRef? chart = ActiveChart();
+        return chart is not null && _tableReader is IChartAwareGanttTableReader aware
+            ? new ChartScopedTableReader(aware, _tableReader, chart)
+            : _tableReader;
+    }
+
+    /// <summary>
+    /// Presents one chart's reads as the plain reader the snapshot already consumes.
+    /// </summary>
+    /// <remarks>
+    /// The snapshot takes an <see cref="IGanttTableReader"/> and reads it several times; scoping the
+    /// reader once here keeps that call shape and makes every read the active chart's. The targeted
+    /// overload is unchanged: its row numbers are the same table's.
+    /// </remarks>
+    /// <param name="aware">The chart-aware reader.</param>
+    /// <param name="reader">The same reader as the plain port, for the targeted overload.</param>
+    /// <param name="chart">The chart every read is for.</param>
+    private sealed class ChartScopedTableReader(
+        IChartAwareGanttTableReader aware,
+        IGanttTableReader reader,
+        GanttChartRef chart) : IGanttTableReader
+    {
+        /// <inheritdoc />
+        public GanttTableReadOutcome Read() => aware.ReadForChart(chart);
+
+        /// <inheritdoc />
+        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => reader.Read(rowNumbers);
+    }
 
     /// <summary>
     /// Returns the rows the last pass or projection read (R5.23).
@@ -1825,7 +1891,13 @@ internal class RibbonStateService
             ConfigReadOutcome outcome = _catalogueReader.Read();
             if (outcome.Succeeded && outcome.Settings is not null)
             {
-                IReadOnlyDictionary<string, string> settings = outcome.Settings;
+                // ADR-0078 D7: the boxes describe the chart on the active sheet, so a per-chart
+                // override wins and every other key falls back to the global rows. With no
+                // locator, or no active chart, the global map is used exactly as before.
+                GanttChartRef? activeChart = ActiveChart();
+                IReadOnlyDictionary<string, string> settings = activeChart is null
+                    ? outcome.Settings
+                    : outcome.SettingsFor(activeChart.Id);
                 string startMode = settings.TryGetValue("PlotStartMode", out string? startModeVal) ? startModeVal : string.Empty;
                 string finishMode = settings.TryGetValue("PlotFinishMode", out string? finishModeVal) ? finishModeVal : string.Empty;
                 string startDate = PlotRangeProjection.NormaliseStoredPlotDate(
@@ -1924,7 +1996,7 @@ internal class RibbonStateService
         (string start, string finish) = PlotRangeProjection.ResolveEffectiveDates(
             _state,
             settings,
-            () => _tableReader?.Read(),
+            () => ActiveTableReader()?.Read(),
             Today());
 
         _state = _state with
@@ -2099,7 +2171,8 @@ internal class RibbonStateService
 #pragma warning disable CA1031
             try
             {
-                GanttTableReadOutcome tableOutcome = _tableReader.Read();
+                GanttTableReadOutcome tableOutcome =
+                    (ActiveTableReader() ?? _tableReader).Read();
                 sheetInitialised = tableOutcome.Succeeded;
                 configurationPresent = tableOutcome.ConfigurationPresent;
                 ganttSheetPresent = tableOutcome.GanttSheetPresent;
@@ -3031,7 +3104,7 @@ internal class RibbonStateService
             ApplicationAdapter: _applicationAdapter,
             LogAvailableSource: _logAvailabilitySource,
             SelectionIdentifier: _selectionIdentifier,
-            TableReader: _tableReader,
+            TableReader: ActiveTableReader(),
             CatalogueReader: _catalogueReader,
             LastTableRows: _lastTableRows,
             CommandBoundary: _commandBoundary);
@@ -3203,6 +3276,7 @@ internal class RibbonStateService
         _catalogueWriter = null;
         _catalogueReader = null;
         _tableReader = null;
+        _chartLocator = null;
         _panelGridMeasurementPort = null;
         _columnVisibilityPort = null;
         _hiddenColumns = new HashSet<string>(StringComparer.Ordinal);

@@ -524,4 +524,69 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.True(service.GetEnabled(RibbonControlIds.AddActivity));
         ribbon.Verify(r => r.ActivateTab(RibbonControlIds.Tab), Times.Once);
     }
+
+    /// <summary>
+    /// ADR-0078 D7: on a sheet whose chart is not the workbook's first, the snapshot asks for THAT
+    /// chart's table, so the title, plot dates, scale and size boxes describe the active chart.
+    /// </summary>
+    /// <remarks>
+    /// The reader's plain <c>Read</c> throws: a snapshot that fell back to the first-match read
+    /// would fail here rather than silently report another chart's values.
+    /// </remarks>
+    [Fact]
+    public void The_snapshot_reads_the_active_charts_table()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        RibbonStateService service = Arm(adapter);
+        var reader = new ChartAwareReader();
+        service.SetTableReader(reader);
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        service.SetChartLocator(new FixedChartLocator(chart));
+
+        service.Refresh();
+
+        Assert.True(reader.ChartReadCount > 0);
+        Assert.Equal(chart, reader.LastChart);
+        Assert.True(service.GetEnabled(RibbonControlIds.AddActivity));
+    }
+
+    /// <summary>A reader that implements both the plain and the chart-aware contract.</summary>
+    private sealed class ChartAwareReader : IGanttTableReader, IChartAwareGanttTableReader
+    {
+        /// <summary>How many chart-scoped reads were requested.</summary>
+        public int ChartReadCount { get; private set; }
+
+        /// <summary>The chart the last chart-scoped read named.</summary>
+        public GanttChartRef? LastChart { get; private set; }
+
+        /// <inheritdoc />
+        public GanttTableReadOutcome Read() =>
+            throw new InvalidOperationException("The snapshot must read the active chart, not the first match.");
+
+        /// <inheritdoc />
+        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) =>
+            throw new InvalidOperationException("The snapshot performs no targeted read.");
+
+        /// <inheritdoc />
+        public GanttTableReadOutcome ReadForChart(GanttChartRef? chart)
+        {
+            ChartReadCount++;
+            LastChart = chart;
+            return GanttTableReadOutcome.Ok([], configurationPresent: true);
+        }
+    }
+
+    /// <summary>A locator that names one chart as the active one.</summary>
+    /// <param name="chart">The chart it names, or <see langword="null"/> for none.</param>
+    private sealed class FixedChartLocator(GanttChartRef? chart) : IGanttChartLocator
+    {
+        /// <inheritdoc />
+        public GanttChartRef? FindActiveChart() => chart;
+
+        /// <inheritdoc />
+        public IReadOnlyList<GanttChartRef> FindAllCharts() => chart is null ? [] : [chart];
+
+        /// <inheritdoc />
+        public GanttChartRef? FindChartForSheet(string sheetName) => chart;
+    }
 }
