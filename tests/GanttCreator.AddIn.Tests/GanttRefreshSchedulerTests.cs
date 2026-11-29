@@ -687,6 +687,9 @@ public sealed class GanttRefreshSchedulerTests
             .Setup(a => a.ResolveChangedChart(It.IsAny<string?>()))
             .Returns(() => expected)
             .Callback(() => captures++);
+        _ = analyzer
+            .Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>()))
+            .Returns(true);
 
         using GanttRefreshScheduler scheduler = new(
             adapter.Object,
@@ -726,6 +729,55 @@ public sealed class GanttRefreshSchedulerTests
         Assert.False(transportHadValue);
         Assert.Equal(2, captures);
         Assert.Equal(0, plainRefreshes);
+    }
+
+    /// <summary>
+    /// A captured chart deleted inside the debounce window drops the pass instead of re-targeting it
+    /// at whichever chart now answers the same sheet name (ADR-0078 D7).
+    /// </summary>
+    [Fact]
+    public void A_pass_for_a_deleted_chart_is_dropped_and_traced()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        Action<string?>? onChanged = null;
+        ConcurrentQueue<ExcelAction> macros = new();
+        List<string> lines = [];
+        int chartRefreshes = 0;
+        int plainRefreshes = 0;
+
+        Mock<IExcelApplicationAdapter> adapter = new();
+        _ = adapter
+            .Setup(a => a.SubscribeSheetChanged(It.IsAny<Action<string?>>()))
+            .Callback<Action<string?>>(handler => onChanged = handler)
+            .Returns(Mock.Of<IDisposable>());
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ShouldAutoRefresh(It.IsAny<string?>())).Returns(true);
+        _ = analyzer.Setup(a => a.ResolveChangedChart(It.IsAny<string?>())).Returns(chart);
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(false);
+
+        using GanttRefreshScheduler scheduler = new(
+            adapter.Object,
+            analyzer.Object,
+            macros.Enqueue,
+            () => Interlocked.Increment(ref plainRefreshes),
+            trace: line => lines.Add(line),
+            chartRefresh: _ => chartRefreshes++);
+        scheduler.Activate();
+
+        Assert.NotNull(onChanged);
+        onChanged!("\"Book|Gantt Data (2)\"!D5");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The deleted-chart burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal(0, chartRefreshes);
+        Assert.Equal(0, plainRefreshes);
+        Assert.Contains(
+            lines,
+            line => line.Contains("gantt.refresh drop reason=chart-deleted", StringComparison.Ordinal));
     }
 
     private static GanttRefreshScheduler CreateScheduler(

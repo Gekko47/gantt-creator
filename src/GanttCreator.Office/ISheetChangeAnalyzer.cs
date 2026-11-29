@@ -59,4 +59,22 @@ public interface ISheetChangeAnalyzer
     /// failure degrades to <see langword="null"/>; it never loses the change itself.
     /// </remarks>
     GanttChartRef? ResolveChangedChart(string? changedAddress);
+
+    /// <summary>
+    /// Gets whether a chart captured at event time still exists when its debounced pass runs.
+    /// </summary>
+    /// <param name="chart">The chart captured when the change happened.</param>
+    /// <returns>
+    /// <see langword="true"/> when the workbook still holds that chart identity; otherwise
+    /// <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    /// The debounce window is long enough for the user to delete the sheet they just edited. Acting
+    /// on the captured chart then would be acting on a chart that no longer exists, so the pass is
+    /// dropped instead of being re-targeted at whichever chart now answers the same sheet name. The
+    /// comparison is on the identity, not the name, because Excel can hand a deleted sheet's name to
+    /// a new one. A locator failure degrades to <see langword="false"/>: the pass is dropped, which
+    /// is the safe direction.
+    /// </remarks>
+    bool ChartStillExists(GanttChartRef chart);
 }

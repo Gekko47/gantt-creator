@@ -506,6 +506,19 @@ internal sealed class GanttRefreshScheduler : IDisposable
 
                 if (_chartRefresh is not null)
                 {
+                    // The debounce window is long enough for the edited sheet to be deleted. The
+                    // captured chart is checked HERE, on the Excel main thread, rather than at event
+                    // time: acting on a chart that no longer exists would refuse for a chart the
+                    // user removed, or be re-targeted at whichever chart now answers the same sheet
+                    // name. A null capture is the historical first-match pass and takes no check.
+                    if (chart is not null && !_analyzer.ChartStillExists(chart))
+                    {
+                        _trace?.Invoke(string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"gantt.refresh drop reason=chart-deleted scheduled=\"{target}\""));
+                        return;
+                    }
+
                     _chartRefresh(chart);
                 }
                 else

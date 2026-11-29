@@ -84,6 +84,24 @@ public partial class ExcelSheetChangeAnalyzer(object? application, IGanttChartLo
     }
 
     /// <inheritdoc />
+    public bool ChartStillExists(GanttChartRef chart)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+
+#pragma warning disable CA1031 // A locator failure drops the pass, which is the safe direction.
+        try
+        {
+            GanttChartRef? current = _chartLocator.FindChartForSheet(chart.SheetName);
+            return current is not null && current.Id.Equals(chart.Id);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <inheritdoc />
     public bool IsTypeColumnChange(string? changedAddress)
     {
         if (!TryMapChangedColumns(

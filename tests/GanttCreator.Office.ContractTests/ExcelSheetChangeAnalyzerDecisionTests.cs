@@ -278,6 +278,39 @@ public sealed class ExcelSheetChangeAnalyzerDecisionTests
         Assert.Null(Graph(locator: locator.Object).Analyzer.ResolveChangedChart("'Book.xlsx|Gantt'!A6"));
     }
 
+    [Fact]
+    public void A_captured_chart_still_exists_when_the_sheet_names_the_same_identity()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt", "tblGanttData_2");
+        Mock<IGanttChartLocator> locator = new();
+        _ = locator.Setup(l => l.FindChartForSheet("Gantt")).Returns(chart);
+
+        Assert.True(Graph(locator: locator.Object).Analyzer.ChartStillExists(chart));
+    }
+
+    [Fact]
+    public void A_captured_chart_is_gone_when_the_sheet_now_names_another_identity()
+    {
+        GanttChartRef captured = new(GanttChartId.New(), "Gantt", "tblGanttData_2");
+        GanttChartRef replacement = new(GanttChartId.New(), "Gantt", "tblGanttData_2");
+        Mock<IGanttChartLocator> locator = new();
+        _ = locator.Setup(l => l.FindChartForSheet("Gantt")).Returns(replacement);
+
+        Assert.False(Graph(locator: locator.Object).Analyzer.ChartStillExists(captured));
+    }
+
+    [Fact]
+    public void A_captured_chart_is_gone_when_the_locator_fails()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt", "tblGanttData_2");
+        Mock<IGanttChartLocator> locator = new();
+        _ = locator
+            .Setup(l => l.FindChartForSheet(It.IsAny<string>()))
+            .Throws(new InvalidOperationException("COM proxy is dead."));
+
+        Assert.False(Graph(locator: locator.Object).Analyzer.ChartStillExists(chart));
+    }
+
     private static string ColumnLetters(int column)
     {
         StringBuilder builder = new();
