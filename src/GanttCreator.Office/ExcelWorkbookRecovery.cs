@@ -31,10 +31,21 @@ public class ExcelWorkbookRecovery(
     ExcelConfigSheetInspector? configSheetInspector = null,
     IConfigCatalogueReader? catalogueReader = null,
     IColumnVisibilityPort? columnVisibilityPort = null,
-    IGanttChartLocator? chartLocator = null) : IWorkbookRecovery, ITableWalkSeams
+    IGanttChartLocator? chartLocator = null,
+    GanttChartRef? chart = null) : IWorkbookRecovery, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IGanttTableReader _tableReader = tableReader ?? new ExcelGanttTableReader(application);
+
+    /// <summary>
+    /// The chart the user is repairing, or <see langword="null"/> for the historical first-match walk.
+    /// </summary>
+    /// <remarks>
+    /// A repair started from a chart sheet repairs THAT chart's sheet and nothing else (owner report
+    /// 2026-11-30). The command refuses when no chart is active, so production always supplies one;
+    /// the null path exists for the contract harness and for a caller that owns its own targeting.
+    /// </remarks>
+    private readonly GanttChartRef? _chart = chart;
     private readonly IWorksheetProtectionGuard _protectionGuard =
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
     private readonly IApplicationStateScope? _stateScope = stateScope;
@@ -91,7 +102,7 @@ public class ExcelWorkbookRecovery(
         bool configurationPresent =
             configSheet.State is ConfigSheetState.Present or ConfigSheetState.Renamed;
 
-        GanttTableReadOutcome read = _tableReader.Read();
+        GanttTableReadOutcome read = ReadTable();
         if (read.Succeeded)
         {
             if (read.ConfigurationPresent && !configurationNeedsRename)
@@ -213,6 +224,20 @@ public class ExcelWorkbookRecovery(
         bool configurationNeedsRename)
     {
         List<Excel.Worksheet> labelled = FindChartSheets(sheets);
+        if (_chart is { } repairing)
+        {
+            // Repair is scoped to the chart sheet the user is on. The rebuild path can create or
+            // adopt a sheet, so letting it choose any other chart would move their work elsewhere
+            // (owner report 2026-11-30); a chart whose sheet vanished is a typed refusal instead.
+            if (!TryFindSheetByName(sheets, repairing.SheetName, out Excel.Worksheet? chartSheet)
+                || chartSheet is null)
+            {
+                return Refused(WorkbookRecoveryRefusalReason.TargetMissing, configurationPresent);
+            }
+
+            labelled = [chartSheet];
+        }
+
         if (labelled.Count == 0)
         {
             return !configurationPresent
@@ -699,7 +724,7 @@ public class ExcelWorkbookRecovery(
             // user's own column resize.
             ApplyDefaultColumnWidths(table);
 
-            GanttTableReadOutcome verify = _tableReader.Read();
+            GanttTableReadOutcome verify = ReadTable();
             if (!verify.Succeeded)
             {
                 DeleteSheet(created);
@@ -1170,13 +1195,18 @@ public class ExcelWorkbookRecovery(
         return false;
     }
 
+    private GanttTableReadOutcome ReadTable() =>
+        _chart is { } chart && _tableReader is IChartAwareGanttTableReader aware
+            ? aware.ReadForChart(chart)
+            : _tableReader.Read();
+
     private bool TryFindTable(
         Excel.Sheets sheets,
         out Excel.Worksheet? worksheet,
         out Excel.ListObject? table) =>
         GanttChartTableWalk.TryLocate(
             sheets,
-            chart: null,
+            _chart,
             this,
             GanttChartContract.IsDataTableName,
             name => GetTableName(name),

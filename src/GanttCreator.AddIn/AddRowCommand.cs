@@ -15,7 +15,11 @@ internal static class AddRowCommand
     internal static void RunForExcel(GanttEntityType type)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
-        GanttChartRef? chart = RefreshSheetCommand.ResolveActiveChart(application);
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
 
         // ADR-0055: inserting a table row is refused on a protected sheet (measured), so the command
         // runs inside the release window for the chart it edits; the render this triggers nests.

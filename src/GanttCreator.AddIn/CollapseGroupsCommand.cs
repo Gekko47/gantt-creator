@@ -37,7 +37,11 @@ internal static class CollapseGroupsCommand
     internal static void RunForExcel(OutlineCollapseDirection direction)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
-        GanttChartRef? chart = RefreshSheetCommand.ResolveActiveChart(application);
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
 
         // ADR-0055: outline levels are a structural write, refused on a protected sheet, so the
         // command runs inside the release window for the chart it edits; the refresh it schedules

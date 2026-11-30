@@ -21,12 +21,18 @@ internal static class SetDateLabelPlacementCommand
     internal static void RunForExcel(GanttLabelPosition? placement)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
+
         Run(
             new ExcelDateLabelPositionMutator(application),
             new ExcelSelectionIdentifier(application),
             CommandErrorDialog.Show,
             placement,
-            RefreshSheetCommand.ResolveActiveChart(application));
+            chart);
     }
 
     /// <summary>Runs an injected date-label placement command.</summary>

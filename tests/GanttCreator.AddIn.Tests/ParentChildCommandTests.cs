@@ -122,6 +122,66 @@ public class ParentChildCommandTests
         mutator.Verify(m => m.Promote(chart), Times.Once);
     }
 
+    /// <summary>
+    /// The post-move selection names the chart, so it cannot activate another chart's sheet
+    /// (owner report 2026-11-30: Up/Down/Promote/Demote switched to the first Gantt sheet).
+    /// </summary>
+    [Fact]
+    public void Promote_selection_targets_the_active_chart()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        var mutator = new Mock<IParentChildMutator>();
+        _ = mutator.Setup(m => m.Promote(It.IsAny<GanttChartRef?>()))
+            .Returns(ParentChildMutationOutcome.Ok(6, 4, movedToRowNumber: 7));
+        Mock<IInsertedRowSelector> selector = Selector();
+
+        PromoteToParentCommand.Run(mutator.Object, selector.Object, _ => { }, chart);
+
+        selector.Verify(s => s.SelectBodyCell(7, chart), Times.Once);
+    }
+
+    [Fact]
+    public void Demote_selection_targets_the_active_chart()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        var mutator = new Mock<IParentChildMutator>();
+        _ = mutator.Setup(m => m.Demote(It.IsAny<GanttChartRef?>()))
+            .Returns(ParentChildMutationOutcome.Ok(6, 4, movedToRowNumber: 7));
+        Mock<IInsertedRowSelector> selector = Selector();
+
+        DemoteToChildCommand.Run(mutator.Object, selector.Object, _ => { }, chart);
+
+        selector.Verify(s => s.SelectBodyCell(7, chart), Times.Once);
+    }
+
+    [Fact]
+    public void MoveUp_selection_targets_the_active_chart()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        var mutator = new Mock<IParentChildMutator>();
+        _ = mutator.Setup(m => m.MoveUp(It.IsAny<GanttChartRef?>()))
+            .Returns(ParentChildMutationOutcome.Ok(6, 4, movedToRowNumber: 7));
+        Mock<IInsertedRowSelector> selector = Selector();
+
+        MoveUpCommand.Run(mutator.Object, selector.Object, _ => { }, onMutated: null, chart);
+
+        selector.Verify(s => s.SelectBodyCell(7, chart), Times.Once);
+    }
+
+    [Fact]
+    public void MoveDown_selection_targets_the_active_chart()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        var mutator = new Mock<IParentChildMutator>();
+        _ = mutator.Setup(m => m.MoveDown(It.IsAny<GanttChartRef?>()))
+            .Returns(ParentChildMutationOutcome.Ok(6, 4, movedToRowNumber: 7));
+        Mock<IInsertedRowSelector> selector = Selector();
+
+        MoveDownCommand.Run(mutator.Object, selector.Object, _ => { }, onMutated: null, chart);
+
+        selector.Verify(s => s.SelectBodyCell(7, chart), Times.Once);
+    }
+
     [Fact]
     public void Promote_success_is_silent_and_calls_promote_exactly_once()
     {

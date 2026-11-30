@@ -120,12 +120,27 @@ public class GanttChartResolutionTests
             GanttChartResolution.FindActive(charts, Sheet(1))!.DataTableName);
     }
 
-    [Fact]
-    public void A_single_chart_is_active_even_from_an_unrelated_sheet()
+    /// <summary>
+    /// A non-chart sheet resolves NO chart, even when the workbook has exactly one. The old
+    /// "only chart" fallback let a row command on a blank sheet edit — and activate — a chart the
+    /// user was not looking at (owner report 2026-11-30).
+    /// </summary>
+    [Theory]
+    [InlineData("Some Other Sheet")]
+    [InlineData(null)]
+    public void A_single_chart_is_not_active_from_an_unrelated_sheet(string? sheetName)
     {
         IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(2)]);
 
-        Assert.NotNull(GanttChartResolution.FindActive(charts, "Some Other Sheet"));
+        Assert.Null(GanttChartResolution.FindActive(charts, sheetName));
+    }
+
+    [Fact]
+    public void A_single_chart_is_active_from_its_own_sheet()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(2)]);
+
+        Assert.NotNull(GanttChartResolution.FindActive(charts, Sheet(2)));
     }
 
     [Fact]

@@ -76,7 +76,9 @@ overwritten before any pass runs.
 
 **D4 — One locator owns resolution.** `IGanttChartLocator` answers the active chart, all charts, and the
 chart for a sheet. A command with no active chart refuses; a command with one active chart among several
-proceeds on that chart only.
+proceeds on that chart only. **"Active" means the sheet the user is on carries the chart — there is no
+"only chart in the workbook" fallback**, because that fallback let a command on a blank sheet edit a
+chart the user was not looking at (owner report 2026-11-30).
 
 **D5 — Per-chart settings are overrides, read and written through one scoped API.** A new table
 `tblGanttChartSettings` holds `ChartId, Key, Value`; resolution is chart override ?? global

@@ -19,21 +19,25 @@ internal static class DemoteToChildCommand
     internal static void RunForExcel()
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
 
         // ADR-0055: this command changes row structure or shapes, which a protected sheet
         // refuses (measured), so it runs inside the release window for the chart it edits. A
         // render it triggers nests inside the same window and only the outermost scope re-protects.
-        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
-            RefreshSheetCommand.ResolveActiveChart(application));
+        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(chart);
+
         Run(
             new ExcelParentChildMutator(
                 application,
                 outlineGroups: new ExcelOutlineGroupWriter(application)),
             new ExcelInsertedRowSelector(application),
             CommandErrorDialog.Show,
-            RefreshSheetCommand.ResolveActiveChart(application));
+            chart);
     }
-
     /// <summary>Runs an injected demote command.</summary>
     /// <param name="mutator">The parent/child mutation port.</param>
     /// <param name="selector">Moves the selection onto the demoted row's cell.</param>
@@ -63,7 +67,7 @@ internal static class DemoteToChildCommand
             // refuses leaves the cursor where it is, exactly as the move commands degrade.
             if (outcome.MovedToRowNumber is { } movedTo)
             {
-                SelectMovedCell(selector, movedTo);
+                SelectMovedCell(selector, movedTo, chart);
             }
 
             return;
@@ -79,13 +83,17 @@ internal static class DemoteToChildCommand
     /// </summary>
     /// <param name="selector">The selection port.</param>
     /// <param name="bodyIndex">The demoted row's new one-based body index.</param>
-    private static void SelectMovedCell(IInsertedRowSelector selector, int bodyIndex)
+    /// <param name="chart">The chart the row moved in, or <see langword="null"/> for the first chart.</param>
+    private static void SelectMovedCell(
+        IInsertedRowSelector selector,
+        int bodyIndex,
+        GanttChartRef? chart)
     {
         // CA1031: a host selection failure is outside command behaviour.
 #pragma warning disable CA1031
         try
         {
-            selector.SelectBodyCell(bodyIndex);
+            selector.SelectBodyCell(bodyIndex, chart);
         }
         catch
         {

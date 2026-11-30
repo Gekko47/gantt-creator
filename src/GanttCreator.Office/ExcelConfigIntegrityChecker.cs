@@ -9,13 +9,24 @@ public class ExcelConfigIntegrityChecker(
     object? application,
     IConfigCatalogueReader? catalogueReader = null,
     IGanttTableReader? tableReader = null,
-    IGanttChartLocator? chartLocator = null
+    IGanttChartLocator? chartLocator = null,
+    GanttChartRef? chart = null
 ) : IConfigIntegrityChecker, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IConfigCatalogueReader _catalogueReader = catalogueReader ?? new ExcelConfigCatalogueReader(application);
     private readonly IGanttTableReader _tableReader = tableReader ?? new ExcelGanttTableReader(application);
     private readonly IGanttChartLocator _chartLocator = chartLocator ?? new ExcelGanttChartLocator(application);
+
+    /// <summary>
+    /// The chart whose table this check describes, or <see langword="null"/> for the first match.
+    /// </summary>
+    /// <remarks>
+    /// Fix runs from a chart sheet and reports that chart's table findings; describing another
+    /// chart's table would offer a repair for a sheet the user is not looking at (owner report
+    /// 2026-11-30). The configuration catalogues remain workbook-wide by design.
+    /// </remarks>
+    private readonly GanttChartRef? _chart = chart;
 
     /// <inheritdoc />
     public ConfigIntegrityCheckOutcome Check()
@@ -201,7 +212,10 @@ public class ExcelConfigIntegrityChecker(
 
         AddAmbiguousChartIdentityFindings(findings);
 
-        GanttTableReadOutcome rows = _tableReader.Read();
+        GanttTableReadOutcome rows = _chart is { } chart
+            && _tableReader is IChartAwareGanttTableReader aware
+                ? aware.ReadForChart(chart)
+                : _tableReader.Read();
         if (rows.Succeeded)
         {
             GanttValidationOutcome validation = GanttRowValidator.Validate(rows.Rows);
@@ -361,7 +375,7 @@ public class ExcelConfigIntegrityChecker(
     private bool TryFindGanttTable(Excel.Sheets sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table) =>
         GanttChartTableWalk.TryLocate(
             sheets,
-            chart: null,
+            _chart,
             this,
             GanttChartContract.IsDataTableName,
             out worksheet,

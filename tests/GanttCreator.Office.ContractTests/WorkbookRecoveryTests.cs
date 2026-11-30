@@ -55,9 +55,10 @@ public class WorkbookRecoveryTests
         ExcelConfigSheetInspector inspector,
         IConfigCatalogueWriter? writer,
         IGanttChartLocator? locator = null,
+        GanttChartRef? chart = null,
         params SheetGraph[] sheets)
         : ExcelWorkbookRecovery(
-            application, reader, guard, null, writer, null, inspector, chartLocator: locator)
+            application, reader, guard, null, writer, null, inspector, chartLocator: locator, chart: chart)
     {
         private readonly List<SheetGraph> _sheets = [.. sheets];
         private readonly Dictionary<Excel.ListObject, string> _tableNames = [];
@@ -381,11 +382,101 @@ public class WorkbookRecoveryTests
             new FixedInspector(config),
             writer?.Object,
             locator: null,
+            chart: null,
             sheets);
+    }
+
+    private static TestableRecovery BuildWithReader(
+        IGanttTableReader reader,
+        GanttChartRef chart,
+        params SheetGraph[] sheets)
+    {
+        (Mock<Excel.Workbook> workbook, _) = WorkbookGraph();
+        Mock<Excel.Application> application = new();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = application.SetupProperty(a => a.DisplayAlerts);
+
+        Mock<IWorksheetProtectionGuard> guard = new();
+        _ = guard.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.NotProtected);
+        _ = guard.Setup(g => g.QueryTarget(It.IsAny<object?>())).Returns(ProtectionGuardOutcome.NotProtected);
+
+        return new TestableRecovery(
+            application.Object,
+            reader,
+            guard.Object,
+            new FixedInspector(new ConfigSheetLocation(ConfigSheetState.Present, null)),
+            writer: null,
+            locator: null,
+            chart: chart,
+            sheets);
+    }
+
+    /// <summary>A reader that records which contract every read used.</summary>
+    /// <param name="outcome">The outcome every read reports.</param>
+    private sealed class DualReader(GanttTableReadOutcome outcome)
+        : IGanttTableReader, IChartAwareGanttTableReader
+    {
+        public int PlainReads { get; private set; }
+
+        public int ChartReads { get; private set; }
+
+        public GanttChartRef? LastChart { get; private set; }
+
+        public GanttTableReadOutcome Read()
+        {
+            PlainReads++;
+            return outcome;
+        }
+
+        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => Read();
+
+        public GanttTableReadOutcome ReadForChart(GanttChartRef? chart)
+        {
+            ChartReads++;
+            LastChart = chart;
+            return outcome;
+        }
     }
 
     private static SheetGraph GanttSheet(string name = "Gantt Data", params string[] tables) =>
         new(name, tables);
+
+    /// <summary>
+    /// Recovery reads the chart it was given, not the workbook's first table (owner report
+    /// 2026-11-30: Fix from chart 2 repaired chart 1).
+    /// </summary>
+    [Fact]
+    public void Inspect_reads_the_named_charts_table()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        DualReader reader = new(GanttTableReadOutcome.Ok([], configurationPresent: true));
+
+        TestableRecovery recovery = BuildWithReader(reader, chart, GanttSheet("Gantt Data", "tblGanttData"));
+
+        WorkbookRecoveryInspection inspection = recovery.Inspect();
+
+        Assert.Null(inspection.Refusal);
+        Assert.Equal(1, reader.ChartReads);
+        Assert.Equal(chart, reader.LastChart);
+        Assert.Equal(0, reader.PlainReads);
+    }
+
+    /// <summary>
+    /// A named chart whose sheet has vanished refuses rather than rebuilding another chart's sheet.
+    /// </summary>
+    [Fact]
+    public void Inspect_refuses_when_the_named_charts_sheet_is_missing()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        DualReader reader = new(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
+
+        TestableRecovery recovery = BuildWithReader(reader, chart, GanttSheet("Gantt Data", "tblGanttData"));
+
+        WorkbookRecoveryInspection inspection = recovery.Inspect();
+
+        Assert.Equal(WorkbookRecoveryRefusalReason.TargetMissing, inspection.Refusal);
+        Assert.Null(recovery.CreatedSheet);
+    }
 
     [Fact]
     public void Inspect_without_an_application_refuses_with_no_mutation()

@@ -1,4 +1,5 @@
 using System.Globalization;
+using GanttCreator.Core;
 using GanttCreator.Core.ConfigIntegrity;
 using GanttCreator.Office;
 
@@ -20,6 +21,15 @@ internal static class RepairConfigCommand
         object application = ExcelDna.Integration.ExcelDnaUtil.Application;
         Action<string> trace = CommandBoundary.Instance.WriteTechnicalRecord;
 
+        // ADR-0078 D4 and owner report 2026-11-30: Fix acts on the chart sheet the user is on.
+        // From any other sheet it presents one sentence and touches nothing — it never inspects,
+        // recreates or repairs another chart.
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
+
         // One protection window for the whole sequence (owner report 2026-11-27). Recovery, the
         // column-visibility re-apply, the catalogue write and the anchor repair each refuse a
         // protected target instead of writing through it, so a window opened inside one adapter
@@ -27,7 +37,7 @@ internal static class RepairConfigCommand
         // The window covers the visible Gantt sheet and the configuration sheet, and is restored
         // on every exit path.
         Run(
-            new ExcelConfigIntegrityChecker(application),
+            new ExcelConfigIntegrityChecker(application, chart: chart),
             // The port carries the live log sink, so a repair that had to release the sheet's
             // protection leaves the same `gantt.protection window …` lines the refresh does.
             // The host's catalogue writer is reused because it carries the rolling log: the
@@ -39,10 +49,11 @@ internal static class RepairConfigCommand
                 catalogueWriter: RibbonStateService.Instance.GetCatalogueWriter(),
                 protectionPort: new ExcelWorksheetProtectionPort(
                     application,
-                    CommandBoundary.Instance.WriteTechnicalRecord)),
+                    CommandBoundary.Instance.WriteTechnicalRecord),
+                chart: chart),
             CommandErrorDialog.Confirm,
             CommandErrorDialog.Show,
-            new ExcelWorkbookRecovery(application, trace: trace),
+            new ExcelWorkbookRecovery(application, trace: trace, chart: chart),
             RibbonStateService.Instance.ScheduleAutomaticRefresh,
             trace,
             () => WorkbookRepairProtectionScope.Open(application, trace)

@@ -17,12 +17,18 @@ internal static class SetStyleKeyCommand
     internal static void RunForExcel(string styleKey)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
+
         Run(
             new ExcelStyleKeyMutator(application),
             new ExcelSelectionIdentifier(application),
             CommandErrorDialog.Show,
             styleKey,
-            RefreshSheetCommand.ResolveActiveChart(application));
+            chart);
     }
 
     /// <summary>Runs an injected style-key command.</summary>

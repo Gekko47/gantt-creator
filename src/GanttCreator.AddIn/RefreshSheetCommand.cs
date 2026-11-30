@@ -83,15 +83,50 @@ internal static class RefreshSheetCommand
         ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application).Open(chart: chart);
 
     /// <summary>
-    /// Resolves the chart the user is looking at, so an explicit Refresh targets it (R11.3e).
+    /// Resolves the chart the user is looking at, so a command targets it (R11.3e).
     /// </summary>
     /// <param name="application">The Excel application object, or null when there is no host.</param>
     /// <returns>
-    /// The active chart, or <see langword="null"/> when no chart resolves — which is the
-    /// single-chart workbook and the historical first-match pass.
+    /// The active chart, or <see langword="null"/> when the active sheet is not a chart sheet —
+    /// including a one-chart workbook viewed from another sheet, because a command must never act
+    /// on a chart the user is not looking at.
     /// </returns>
     internal static GanttChartRef? ResolveActiveChart(object? application) =>
         new ExcelGanttChartLocator(application).FindActiveChart();
+
+    /// <summary>The refusal shown when a ribbon command has no chart sheet to act on.</summary>
+    internal const string NoActiveChartMessage =
+        "Gantt Creator commands act on the chart that is active. Select a Gantt chart sheet and try again.";
+
+    /// <summary>
+    /// Resolves the active chart for a user command, presenting one refusal when the active sheet
+    /// is not a chart sheet.
+    /// </summary>
+    /// <param name="application">The Excel application object, or null when there is no host.</param>
+    /// <param name="presenter">The user-safe refusal presenter.</param>
+    /// <param name="chart">The active chart on success; <see langword="null"/> on refusal.</param>
+    /// <returns><see langword="true"/> when a chart was resolved.</returns>
+    /// <remarks>
+    /// Every sheet-mutating ribbon command resolves through this method. Without it, a command
+    /// invoked from a non-chart sheet reaches its mutator with a null chart, and a null chart has
+    /// always meant "the first contract table" — the silent wrong-target write ADR-0078 D4 refuses.
+    /// </remarks>
+    internal static bool TryResolveCommandChart(
+        object? application,
+        Action<string> presenter,
+        out GanttChartRef? chart)
+    {
+        ArgumentNullException.ThrowIfNull(presenter);
+
+        chart = ResolveActiveChart(application);
+        if (chart is not null)
+        {
+            return true;
+        }
+
+        presenter(NoActiveChartMessage);
+        return false;
+    }
 
     internal static void ResetDeltaCache() => _shapeDeltaCache.Invalidate();
 
@@ -195,6 +230,14 @@ internal static class RefreshSheetCommand
 
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
 
+        // ADR-0078 D4: an explicit Refresh is a ribbon command, so it acts only on the chart the
+        // user is looking at. From a non-chart sheet it refuses rather than refreshing the
+        // workbook's first chart (owner report 2026-11-30).
+        if (!TryResolveCommandChart(application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
+
         // ADR-0055 clause 7: an explicit Refresh is the user asking for the chart to be rebuilt from
         // the scene, so it re-asserts every shape's geometry and re-applies the user's toggles. It
         // does NOT reset them — an unlocked chart stays unlocked, because the toggle is the user's
@@ -206,11 +249,8 @@ internal static class RefreshSheetCommand
         // Range.Select(), and that restore has to happen before the tab restore below.
         GanttRefreshOutcome? outcome = null;
         long refreshCompleted = Stopwatch.GetTimestamp();
-        // R11.3e: an explicit Refresh targets the chart the user is looking at, not the workbook's
-        // first readable chart. Resolution happens once, before the window opens, so the release and
-        // the pass agree on the same sheet. A null chart is the previous behaviour and every
-        // single-chart workbook.
-        GanttChartRef? chart = ResolveActiveChart(application);
+        // R11.3e: the chart resolved above is the target for both the release and the pass, so they
+        // cannot disagree about which sheet is being rebuilt.
         // The explicit Refresh repairs everything it is given: the classification and the table's
         // cell locks. That is what makes the automatic pass's declining of both safe.
         try

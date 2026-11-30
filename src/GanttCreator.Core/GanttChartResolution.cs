@@ -74,21 +74,27 @@ public static class GanttChartResolution
     }
 
     /// <summary>
-    /// The chart the active sheet names, or the only chart when there is exactly one.
+    /// The chart the active sheet names, or <see langword="null"/> when it names none.
     /// </summary>
     /// <param name="charts">The resolved charts.</param>
     /// <param name="activeSheetName">The active worksheet name, or null.</param>
-    /// <returns>
-    /// The matching chart; the single chart when the active sheet names none and one exists; otherwise
-    /// <see langword="null"/>.
-    /// </returns>
+    /// <returns>The matching chart, or <see langword="null"/>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="charts"/> is null.</exception>
-    public static GanttChartRef? FindActive(IReadOnlyList<GanttChartRef> charts, string? activeSheetName)
+    /// <remarks>
+    /// <b>No "only chart" fallback.</b> A sheet that names no chart is not a chart sheet, so a
+    /// ribbon command must refuse there even when the workbook holds exactly one chart. The old
+    /// fallback resolved that one chart from any sheet, which let a command edit a chart the user
+    /// was not looking at and (through the post-move selection) switch the active sheet to it.
+    /// The automatic refresh keeps its chartless path through its own parameterless overload, so
+    /// nothing about a one-chart workbook's rendering depends on this resolver guessing.
+    /// </remarks>
+    public static GanttChartRef? FindActive(
+        IReadOnlyList<GanttChartRef> charts,
+        string? activeSheetName)
     {
         ArgumentNullException.ThrowIfNull(charts);
 
-        return FindForSheet(charts, activeSheetName)
-            ?? (charts.Count == 1 ? charts[0] : null);
+        return FindForSheet(charts, activeSheetName);
     }
 
     /// <summary>

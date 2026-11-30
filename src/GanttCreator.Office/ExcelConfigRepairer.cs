@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Core.ConfigIntegrity;
 
 namespace GanttCreator.Office;
@@ -26,13 +27,25 @@ public class ExcelConfigRepairer(
     IConfigSheetVisibilityRepairer? visibilityRepairer = null,
     IWorksheetProtectionPort? protectionPort = null,
     IGanttChartIdentityRepairer? chartIdentityRepairer = null,
-    IOrphanChartSettingsPruner? orphanSettingsPruner = null
+    IOrphanChartSettingsPruner? orphanSettingsPruner = null,
+    GanttChartRef? chart = null
 ) : IConfigRepairer
 {
+    /// <summary>
+    /// The chart whose table/anchor/identity this repair may touch, or <see langword="null"/> for
+    /// the first-match default.
+    /// </summary>
+    /// <remarks>
+    /// Fix acts on the active chart sheet only (owner report 2026-11-30). The configuration
+    /// catalogues, the configuration sheet's visibility, ambiguous chart identities and orphaned
+    /// settings are workbook-level damage with no owning sheet row, so those steps stay workbook-wide;
+    /// every step that writes a chart sheet names this chart.
+    /// </remarks>
+    private readonly GanttChartRef? _chart = chart;
     private readonly IConfigCatalogueWriter _catalogueWriter =
         catalogueWriter ?? new ExcelConfigCatalogueWriter(application, protectionGuard);
     private readonly ITypeOptionsMaterialiser _typeOptionsMaterialiser =
-        typeOptionsMaterialiser ?? new ExcelTypeOptionsMaterialiser(application, catalogueReader: null, protectionGuard);
+        typeOptionsMaterialiser ?? new ExcelTypeOptionsMaterialiser(application, catalogueReader: null, protectionGuard, chart);
     private readonly IPlotAnchorRepairer _plotAnchorRepairer =
         plotAnchorRepairer ?? new ExcelPlotAnchorRepairer(application, protectionGuard);
     private readonly IGanttRowIdentityRepairer _identityRepairer =
@@ -168,7 +181,7 @@ public class ExcelConfigRepairer(
 
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.PlotAnchorDisagreement))
         {
-            PlotAnchorRepairOutcome anchor = _plotAnchorRepairer.Repair();
+            PlotAnchorRepairOutcome anchor = _plotAnchorRepairer.Repair(_chart);
             if (!anchor.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.PlotAnchorRepairFailed);
@@ -179,7 +192,7 @@ public class ExcelConfigRepairer(
 
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.IdentityDamage))
         {
-            GanttRowIdentityRepairOutcome identity = _identityRepairer.Repair();
+            GanttRowIdentityRepairOutcome identity = _identityRepairer.Repair(_chart);
             if (identity.Refusal is not null)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.IdentityRepairFailed);

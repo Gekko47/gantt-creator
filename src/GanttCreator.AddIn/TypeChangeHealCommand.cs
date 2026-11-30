@@ -47,6 +47,15 @@ internal static class TypeChangeHealCommand
                 return;
             }
 
+            // ADR-0078 D4: the heal follows the active chart sheet. From any other sheet it is a
+            // no-op rather than a heal of the workbook's first table (owner report 2026-11-30).
+            GanttChartRef? chart = RefreshSheetCommand.ResolveActiveChart(application);
+            if (chart is null)
+            {
+                CommandBoundary.Instance.WriteTechnicalRecord("gantt.types heal skipped no-active-chart");
+                return;
+            }
+
             Dictionary<GanttRowId, GanttEntityType> oldTypes = [];
             foreach (GanttRowDto row in RibbonStateService.Instance.GetLastTableRows())
             {
@@ -62,8 +71,7 @@ internal static class TypeChangeHealCommand
                 application, CommandBoundary.Instance.WriteTechnicalRecord).Read();
 
             GanttTypeChangeNormaliseOutcome outcome;
-            using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
-                RefreshSheetCommand.ResolveActiveChart(application));
+            using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(chart);
             using ExcelApplicationStateScope scope = new(
                 application, CommandBoundary.Instance.WriteTechnicalRecord);
             scope.SuppressScreenUpdating();
@@ -76,7 +84,8 @@ internal static class TypeChangeHealCommand
                 application,
                 trace: CommandBoundary.Instance.WriteTechnicalRecord).Normalise(
                 config.Succeeded ? config.Styles : null,
-                id => oldTypes.TryGetValue(id, out GanttEntityType type) ? type : null);
+                id => oldTypes.TryGetValue(id, out GanttEntityType type) ? type : null,
+                chart);
 
             CommandBoundary.Instance.WriteTechnicalRecord(
                 string.Create(

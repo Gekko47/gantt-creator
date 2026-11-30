@@ -17,12 +17,18 @@ internal static class SetDescriptionLabelCommand
     internal static void RunForExcel(GanttLabelPosition? position)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
+
         Run(
             new ExcelLabelPositionMutator(application),
             new ExcelSelectionIdentifier(application),
             CommandErrorDialog.Show,
             position,
-            RefreshSheetCommand.ResolveActiveChart(application));
+            chart);
     }
 
     /// <summary>Runs an injected description-label command.</summary>

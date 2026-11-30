@@ -29,12 +29,16 @@ internal static class RemoveCommand
     internal static void RunForExcel()
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        {
+            return;
+        }
 
         // ADR-0055: this command changes row structure or shapes, which a protected sheet
         // refuses (measured), so it runs inside the release window for the chart it edits. A
         // render it triggers nests inside the same window and only the outermost scope re-protects.
-        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
-            RefreshSheetCommand.ResolveActiveChart(application));
+        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(chart);
         Run(
             new ExcelParentChildMutator(
                 application,
@@ -42,7 +46,7 @@ internal static class RemoveCommand
             CommandErrorDialog.Confirm,
             CommandErrorDialog.Show,
             RibbonStateService.Instance.ScheduleAutomaticRefresh,
-            RefreshSheetCommand.ResolveActiveChart(application));
+            chart);
     }
 
     /// <summary>Runs an injected remove command.</summary>
