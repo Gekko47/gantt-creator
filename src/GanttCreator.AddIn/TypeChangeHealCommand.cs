@@ -62,7 +62,8 @@ internal static class TypeChangeHealCommand
                 application, CommandBoundary.Instance.WriteTechnicalRecord).Read();
 
             GanttTypeChangeNormaliseOutcome outcome;
-            using IDisposable window = RefreshSheetCommand.OpenProtectionWindow();
+            using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
+                RefreshSheetCommand.ResolveActiveChart(application));
             using ExcelApplicationStateScope scope = new(
                 application, CommandBoundary.Instance.WriteTechnicalRecord);
             scope.SuppressScreenUpdating();

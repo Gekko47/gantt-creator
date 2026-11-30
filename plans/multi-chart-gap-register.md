@@ -98,6 +98,11 @@ and the `.roo` mirror refreshed, but the entity-guide paragraph was not verified
 
 ## Fix log
 
+- **G2 + G5 + G6 — fixed (2026-11-30, eleventh increment).** `OpenProtectionWindow` takes the
+  chart being edited and every caller passes the one it resolved; the duplicate command opens
+  the window for its source chart inside a `using` scope before the copy and states the copy in
+  the status bar on success. Facts: five duplicate-command facts. Work item:
+  [`docs/work-items/R11.3-multi-chart-sheets.md`](../docs/work-items/R11.3-multi-chart-sheets.md).
 - **G1 + G3 — fixed (2026-11-30, tenth increment).** `GanttWorkbookSettings` classifies the
   three workbook-global preferences; `RibbonStateService.WriteSettingsForActiveChart` writes
   presentation keys as the active chart's override and keeps the default chart on the global

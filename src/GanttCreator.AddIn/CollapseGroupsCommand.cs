@@ -36,12 +36,16 @@ internal static class CollapseGroupsCommand
     /// <summary>Runs the production collapse-all command in the current Excel session.</summary>
     internal static void RunForExcel(OutlineCollapseDirection direction)
     {
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+
         // ADR-0055: outline levels are a structural write, refused on a protected sheet, so the
-        // command runs inside the release window; the refresh it schedules opens its own.
-        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow();
+        // command runs inside the release window for the chart it edits; the refresh it schedules
+        // opens its own.
+        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
+            RefreshSheetCommand.ResolveActiveChart(application));
 
         Run(
-            new ExcelOutlineGroupWriter(ExcelDna.Integration.ExcelDnaUtil.Application),
+            new ExcelOutlineGroupWriter(application),
             direction,
             CommandErrorDialog.Show,
             RibbonStateService.Instance.ScheduleAutomaticRefresh);

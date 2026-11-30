@@ -121,6 +121,114 @@ public class DuplicateChartCommandTests
         Assert.Equal(copy, Assert.Single(refreshes));
     }
 
+    /// <summary>
+    /// Plan §5 rule 2 and ADR-0055: the protected source is released for the copy, and the window is
+    /// closed before the command returns so a refused copy cannot leave it released.
+    /// </summary>
+    [Fact]
+    public void A_successful_duplicate_opens_and_closes_the_release_window_for_the_source_chart()
+    {
+        GanttChartRef copy = new(GanttChartId.New(), "Gantt (2)", GanttTableSchema.TableName + "_2");
+        List<string> order = [];
+        bool disposed = false;
+        var duplicator = new RecordingDuplicator(
+            ChartDuplicateOutcome.Ok(copy),
+            onDuplicate: () => order.Add("copy"));
+        List<string> messages = [];
+        List<GanttChartRef?> refreshes = [];
+
+        ChartDuplicateOutcome outcome = DuplicateChartCommand.Run(
+            duplicator,
+            new FixedLocator(_source),
+            messages.Add,
+            refreshes.Add,
+            openReleaseWindow: chart =>
+            {
+                order.Add("open");
+                Assert.Equal(_source, chart);
+                return new TrackingScope(() => disposed = true);
+            });
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(["open", "copy"], order);
+        Assert.True(disposed);
+    }
+
+    /// <summary>
+    /// The window is a <c>using</c> scope, so the refusal path closes it too.
+    /// </summary>
+    [Fact]
+    public void A_refused_duplicate_still_closes_the_release_window()
+    {
+        List<string> order = [];
+        bool disposed = false;
+        var duplicator = new RecordingDuplicator(
+            ChartDuplicateOutcome.Refused(ChartDuplicateRefusal.CopyFailed),
+            onDuplicate: () => order.Add("copy"));
+        List<string> messages = [];
+
+        ChartDuplicateOutcome outcome = DuplicateChartCommand.Run(
+            duplicator,
+            new FixedLocator(_source),
+            messages.Add,
+            _ => { },
+            openReleaseWindow: _ =>
+            {
+                order.Add("open");
+                return new TrackingScope(() => disposed = true);
+            });
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(["open", "copy"], order);
+        Assert.True(disposed);
+    }
+
+    /// <summary>
+    /// Owner default 2026-11-28: the copy inherits the rows, stated in the status bar, no dialog.
+    /// </summary>
+    [Fact]
+    public void A_successful_duplicate_reports_the_copy_in_the_status_bar()
+    {
+        GanttChartRef copy = new(GanttChartId.New(), "Gantt (2)", GanttTableSchema.TableName + "_2");
+        var duplicator = new RecordingDuplicator(ChartDuplicateOutcome.Ok(copy));
+        List<string> messages = [];
+        List<string> status = [];
+
+        ChartDuplicateOutcome outcome = DuplicateChartCommand.Run(
+            duplicator,
+            new FixedLocator(_source),
+            messages.Add,
+            _ => { },
+            announce: status.Add);
+
+        Assert.True(outcome.Succeeded);
+        string sentence = Assert.Single(status);
+        Assert.Contains(copy.SheetName, sentence, StringComparison.Ordinal);
+        Assert.Contains("own settings", sentence, StringComparison.Ordinal);
+        Assert.Empty(messages);
+    }
+
+    /// <summary>A refusal is a dialog message only; it never reads as a success sentence.</summary>
+    [Fact]
+    public void A_refused_duplicate_reports_no_status_sentence()
+    {
+        var duplicator = new RecordingDuplicator(
+            ChartDuplicateOutcome.Refused(ChartDuplicateRefusal.CopyFailed));
+        List<string> messages = [];
+        List<string> status = [];
+
+        ChartDuplicateOutcome outcome = DuplicateChartCommand.Run(
+            duplicator,
+            new FixedLocator(_source),
+            messages.Add,
+            _ => { },
+            announce: status.Add);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Empty(status);
+        Assert.Single(messages);
+    }
+
     [Fact]
     public void A_refusal_is_presented_and_nothing_is_rendered()
     {
@@ -176,7 +284,9 @@ public class DuplicateChartCommandTests
 
     /// <summary>A duplicator that records what it was asked to copy.</summary>
     /// <param name="outcome">The outcome it reports.</param>
-    private sealed class RecordingDuplicator(ChartDuplicateOutcome outcome) : IChartSheetDuplicator
+    /// <param name="onDuplicate">An observer the copy calls, so a test can order the steps.</param>
+    private sealed class RecordingDuplicator(ChartDuplicateOutcome outcome, Action? onDuplicate = null)
+        : IChartSheetDuplicator
     {
         public int Calls { get; private set; }
 
@@ -186,8 +296,16 @@ public class DuplicateChartCommandTests
         {
             Calls++;
             LastSource = source;
+            onDuplicate?.Invoke();
             return outcome;
         }
+    }
+
+    /// <summary>An <see cref="IDisposable"/> that records that its scope was closed.</summary>
+    /// <param name="onDispose">What to record at close.</param>
+    private sealed class TrackingScope(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
     }
 
     /// <summary>A locator that names one active chart.</summary>

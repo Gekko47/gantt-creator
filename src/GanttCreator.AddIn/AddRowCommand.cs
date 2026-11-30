@@ -14,20 +14,23 @@ internal static class AddRowCommand
     /// <param name="type">The canonical catalogue type to insert.</param>
     internal static void RunForExcel(GanttEntityType type)
     {
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+
         // ADR-0055: inserting a table row is refused on a protected sheet (measured), so the command
-        // runs inside the release window. The render this triggers opens the same window and nests.
-        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow();
+        // runs inside the release window for the chart it edits; the render this triggers nests.
+        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
+            RefreshSheetCommand.ResolveActiveChart(application));
 
         Run(
             new ExcelGanttRowInserter(
-                ExcelDna.Integration.ExcelDnaUtil.Application,
-                outlineGroups: new ExcelOutlineGroupWriter(ExcelDna.Integration.ExcelDnaUtil.Application),
+                application,
+                outlineGroups: new ExcelOutlineGroupWriter(application),
                 // The parent decision and the regroup that follows it are logged because a report
                 // that "the new activity is not in the group" cannot distinguish "no parent was
                 // assigned" from "a parent was assigned and the planner dropped the row".
                 trace: CommandBoundary.Instance.WriteTechnicalRecord),
             GanttRowId.New,
-            new ExcelInsertedRowSelector(ExcelDna.Integration.ExcelDnaUtil.Application),
+            new ExcelInsertedRowSelector(application),
             CommandErrorDialog.Show,
             type);
     }

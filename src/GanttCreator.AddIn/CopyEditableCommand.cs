@@ -238,8 +238,10 @@ internal static class CopyEditableCommand
             CommandErrorDialog.Show);
 
         // ADR-0055: staging shape creation on a protected sheet is refused, so the window is
-        // scoped to the pipeline only and the tab restore runs after it closes (ADR-0058).
-        using (RefreshSheetCommand.OpenProtectionWindow())
+        // scoped to the pipeline only and the tab restore runs after it closes (ADR-0058). The
+        // active chart names the sheet the staging shapes are created on.
+        using (RefreshSheetCommand.OpenProtectionWindow(
+            RefreshSheetCommand.ResolveActiveChart(application)))
         {
             // The lifecycle disposes this scope inside its finally; `using` is the
             // analyzer-satisfying double dispose, which ExcelApplicationStateScope guards,

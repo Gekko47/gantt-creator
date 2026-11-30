@@ -68,6 +68,10 @@ internal static class RefreshSheetCommand
     /// <summary>
     /// Opens the ADR-0055 release window for a command that changes the sheet's structure or shapes.
     /// </summary>
+    /// <param name="chart">
+    /// The chart whose sheet the command edits, or <see langword="null"/> for the workbook's first
+    /// chart. A duplicated chart must be named here, or the window releases another chart's sheet.
+    /// </param>
     /// <returns>The scope that re-applies protection when the command finishes.</returns>
     /// <remarks>
     /// The row commands share the refresh's window instance, so a command that inserts a row and then
@@ -75,8 +79,8 @@ internal static class RefreshSheetCommand
     /// commands do not need this: the live measurement shows a protected sheet still accepts cell
     /// writes.
     /// </remarks>
-    internal static IDisposable OpenProtectionWindow() =>
-        ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application).Open();
+    internal static IDisposable OpenProtectionWindow(GanttChartRef? chart = null) =>
+        ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application).Open(chart: chart);
 
     /// <summary>
     /// Resolves the chart the user is looking at, so an explicit Refresh targets it (R11.3e).

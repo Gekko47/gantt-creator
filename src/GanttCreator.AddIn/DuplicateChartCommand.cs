@@ -36,7 +36,9 @@ internal static class DuplicateChartCommand
             new ExcelGanttChartLocator(application),
             CommandErrorDialog.Show,
             scheduleRefresh: null,
-            catalogueWriter: new ExcelConfigCatalogueWriter(application));
+            catalogueWriter: new ExcelConfigCatalogueWriter(application),
+            openReleaseWindow: RefreshSheetCommand.OpenProtectionWindow,
+            announce: RibbonStateService.WriteStatusBar);
 
         RibbonStateService.Instance.RefreshAfterTableChange();
     }
@@ -55,13 +57,25 @@ internal static class DuplicateChartCommand
     /// preparation is reported and does not undo the copy: the chart is valid and reads the
     /// workbook defaults until its first change.
     /// </param>
+    /// <param name="openReleaseWindow">
+    /// Opens the ADR-0055 release window for the source chart before the copy is attempted (plan §5
+    /// rule 2), or <see langword="null"/> when the caller owns that decision. The window is
+    /// disposed before this method returns, so a refused copy cannot leave the source released.
+    /// </param>
+    /// <param name="announce">
+    /// Receives the approved success sentence for the status bar (owner default 2026-11-28), or
+    /// <see langword="null"/> in tests that do not present it. A refusal presents through
+    /// <paramref name="presenter"/> and never calls this.
+    /// </param>
     /// <returns>The duplicate's outcome, so a caller can record it.</returns>
     internal static ChartDuplicateOutcome Run(
         IChartSheetDuplicator duplicator,
         IGanttChartLocator locator,
         Action<string> presenter,
         Action<GanttChartRef?>? scheduleRefresh = null,
-        IConfigCatalogueWriter? catalogueWriter = null)
+        IConfigCatalogueWriter? catalogueWriter = null,
+        Func<GanttChartRef?, IDisposable>? openReleaseWindow = null,
+        Action<string>? announce = null)
     {
         ArgumentNullException.ThrowIfNull(duplicator);
         ArgumentNullException.ThrowIfNull(locator);
@@ -73,6 +87,10 @@ internal static class DuplicateChartCommand
             presenter("Duplicate needs an active Gantt chart. Select the chart sheet and try again.");
             return ChartDuplicateOutcome.Refused(ChartDuplicateRefusal.NoActiveChart);
         }
+
+        // ADR-0055: a protected source refuses to be copied, and the chart lock leaves it
+        // protected, so the duplicate runs inside the same release window an automatic pass uses.
+        using IDisposable? window = openReleaseWindow?.Invoke(active);
 
         ChartDuplicateOutcome outcome = duplicator.Duplicate(active);
         if (!outcome.Succeeded)
@@ -94,6 +112,12 @@ internal static class DuplicateChartCommand
                     + $"({prepared.Refusal}). Its settings follow the workbook defaults until the "
                     + "first change.");
             }
+        }
+
+        if (outcome.Chart is { } created)
+        {
+            announce?.Invoke(
+                $"Copied the chart to '{created.SheetName}'. The copy keeps the rows and has its own settings.");
         }
 
         (scheduleRefresh ?? RefreshSheetCommand.RunSilentForChart)(outcome.Chart);

@@ -15,12 +15,13 @@ internal static class PromoteToParentCommand
     /// <summary>Runs the production promote command in the current Excel session.</summary>
     internal static void RunForExcel()
     {
-        // ADR-0055: this command changes row structure or shapes, which a protected sheet
-        // refuses (measured), so it runs inside the release window. A render it triggers nests
-        // inside the same window and only the outermost scope re-protects.
-        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow();
-
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+
+        // ADR-0055: this command changes row structure or shapes, which a protected sheet
+        // refuses (measured), so it runs inside the release window for the chart it edits. A
+        // render it triggers nests inside the same window and only the outermost scope re-protects.
+        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
+            RefreshSheetCommand.ResolveActiveChart(application));
         Run(
             new ExcelParentChildMutator(
                 application,
