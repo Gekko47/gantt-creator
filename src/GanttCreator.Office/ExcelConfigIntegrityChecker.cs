@@ -215,10 +215,11 @@ public class ExcelConfigIntegrityChecker(
 
         AddAmbiguousChartIdentityFindings(findings);
 
+        // One entry point: the chart is the argument (plan §15 C1). With no chart the plain read is
+        // still the historical one; C3 makes the chart required and deletes that branch.
         GanttTableReadOutcome rows = _chart is { } chart
-            && _tableReader is IChartAwareGanttTableReader aware
-                ? aware.ReadForChart(chart)
-                : _tableReader.Read();
+            ? _tableReader.Read(chart)
+            : _tableReader.Read();
         if (rows.Succeeded)
         {
             GanttValidationOutcome validation = GanttRowValidator.Validate(rows.Rows);

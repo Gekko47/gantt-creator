@@ -594,7 +594,7 @@ internal sealed class RefreshFakes
             rowWarningHighlighter: Highlighter,
             typeChangeNormaliser: null);
 
-    private sealed class FakeTableReader(RefreshFakes owner) : IGanttTableReader, IChartAwareGanttTableReader
+    private sealed class FakeTableReader(RefreshFakes owner) : IGanttTableReader
     {
         /// <summary>
         /// Records the chart the orchestrator transported, then reads exactly as the
@@ -602,10 +602,16 @@ internal sealed class RefreshFakes
         /// </summary>
         /// <param name="chart">The chart the pass acts on, or <see langword="null"/>.</param>
         /// <returns>The same outcome the parameterless read reports.</returns>
-        public GanttTableReadOutcome ReadForChart(GanttChartRef? chart)
+        public GanttTableReadOutcome Read(GanttChartRef? chart)
         {
-            owner.ChartReadCount++;
-            owner.LastChartRequested = chart;
+            // One entry point (plan §15 C1), so the counter must mean what it meant before: a read that
+            // actually carried a chart. The chart-less pass keeps counting as the plain read.
+            if (chart is not null)
+            {
+                owner.ChartReadCount++;
+                owner.LastChartRequested = chart;
+            }
+
             return Read();
         }
 
@@ -613,7 +619,7 @@ internal sealed class RefreshFakes
         /// <param name="chart">The chart the rows belong to.</param>
         /// <param name="rowNumbers">The worksheet row numbers to read.</param>
         /// <returns>The targeted read outcome.</returns>
-        public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
+        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
         {
             owner.ChartReadCount++;
             owner.LastChartRequested = chart;

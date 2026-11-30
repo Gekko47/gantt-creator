@@ -60,8 +60,6 @@ public sealed class GanttRefreshOrchestrator(
     /// historical first-match read rather than refusing: a reader that cannot be told which chart
     /// to read must not make the automatic pass unavailable.
     /// </remarks>
-    private readonly IChartAwareGanttTableReader? _chartAwareReader =
-        dependencies.TableReader as IChartAwareGanttTableReader;
     private readonly IConfigCatalogueReader _configReader = dependencies.ConfigReader;
     private readonly IWorksheetProtectionGuard _protectionGuard = dependencies.ProtectionGuard;
     private readonly IPanelGridMeasurementPort _panelMeasurement = dependencies.PanelMeasurement;
@@ -305,15 +303,16 @@ public sealed class GanttRefreshOrchestrator(
     }
 
     /// <summary>
-    /// Reads the table for the requested chart, or through the historical path when the reader
-    /// cannot be pointed at one.
+    /// Reads the table for the requested chart.
     /// </summary>
-    /// <param name="chart">The chart, or <see langword="null"/>.</param>
+    /// <param name="chart">The chart, or <see langword="null"/> for the historical read.</param>
     /// <returns>The typed read outcome.</returns>
+    /// <remarks>
+    /// One entry point (plan §15 C1): the chart is the argument, not a constructor fact on a second
+    /// interface. The chart-aware reader still wins when the composition supplied one.
+    /// </remarks>
     private GanttTableReadOutcome ReadTable(GanttChartRef? chart) =>
-        chart is not null && _chartAwareReader is not null
-            ? _chartAwareReader.ReadForChart(chart)
-            : _tableReader.Read();
+        _tableReader.Read(chart);
 
     /// <summary>
     /// The pipeline itself, with the application state already suppressed.

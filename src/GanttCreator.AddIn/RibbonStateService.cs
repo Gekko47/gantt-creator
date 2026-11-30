@@ -382,8 +382,8 @@ internal class RibbonStateService
     private IGanttTableReader? ActiveTableReader()
     {
         GanttChartRef? chart = ActiveChart();
-        return chart is not null && _tableReader is IChartAwareGanttTableReader aware
-            ? new ChartScopedTableReader(aware, chart)
+        return chart is not null && _tableReader is not null
+            ? new ChartScopedTableReader(_tableReader, chart)
             : _tableReader;
     }
 

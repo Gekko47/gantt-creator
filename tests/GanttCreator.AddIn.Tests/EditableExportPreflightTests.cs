@@ -336,6 +336,10 @@ public class EditableExportPreflightTests
             }
 
             public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => Read();
+
+            public GanttTableReadOutcome Read(GanttChartRef? chart) => Read();
+
+            public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) => Read();
         }
 
         private sealed class FakeConfigReader(Harness harness) : IConfigCatalogueReader

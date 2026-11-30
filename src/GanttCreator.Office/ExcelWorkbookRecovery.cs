@@ -1195,10 +1195,13 @@ public class ExcelWorkbookRecovery(
         return false;
     }
 
+    /// <summary>
+    /// Reads the recovery target's table through the one entry point (plan §15 C1). With no chart the
+    /// plain read is still the historical one; C5 removes that branch when every pass is chart-bound.
+    /// </summary>
+    /// <returns>The typed read outcome.</returns>
     private GanttTableReadOutcome ReadTable() =>
-        _chart is { } chart && _tableReader is IChartAwareGanttTableReader aware
-            ? aware.ReadForChart(chart)
-            : _tableReader.Read();
+        _chart is { } chart ? _tableReader.Read(chart) : _tableReader.Read();
 
     private bool TryFindTable(
         Excel.Sheets sheets,

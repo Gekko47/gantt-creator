@@ -18,11 +18,6 @@ namespace GanttCreator.Office;
 /// no-active-workbook refusal with no mutation.
 /// </param>
 /// <param name="dateSystemConverter">The Office-free date-system converter; defaults to the shared Windows-1900 implementation.</param>
-/// <param name="chart">
-/// The chart to read, or <see langword="null"/> for the workbook's first chart (ADR-0078 D4). The
-/// refresh supplies the chart it captured at event time; with none, the read is the historical
-/// first-match, so a one-chart workbook is unchanged.
-/// </param>
 /// <remarks>
 /// <para>
 /// COM ownership: the <c>Application</c>, <c>Workbook</c>, <c>Worksheet</c>,
@@ -52,23 +47,21 @@ namespace GanttCreator.Office;
 /// </remarks>
 public class ExcelGanttTableReader(
     object? application,
-    IExcelDateSystemConverter? dateSystemConverter = null,
-    GanttChartRef? chart = null)
-    : IGanttTableReader, ITableWalkSeams, IChartAwareGanttTableReader
+    IExcelDateSystemConverter? dateSystemConverter = null)
+    : IGanttTableReader, ITableWalkSeams
 {
     private readonly Application? _application = application as Application;
     private readonly IExcelDateSystemConverter _dateSystemConverter =
         dateSystemConverter ?? ExcelDateSystemConverter.Instance;
-    private readonly GanttChartRef? _chart = chart;
 
     /// <inheritdoc />
-    public GanttTableReadOutcome Read() => ReadCore(_chart);
+    public GanttTableReadOutcome Read() => ReadCore(chart: null);
 
     /// <inheritdoc />
-    public GanttTableReadOutcome ReadForChart(GanttChartRef? chart) => ReadCore(chart);
+    public GanttTableReadOutcome Read(GanttChartRef? chart) => ReadCore(chart);
 
     /// <inheritdoc />
-    public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) =>
+    public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) =>
         ReadRowsCore(chart, rowNumbers);
 
     private GanttTableReadOutcome ReadCore(GanttChartRef? chart)
@@ -141,7 +134,7 @@ public class ExcelGanttTableReader(
     /// the table's first body row, so a table whose header sits below row 1 is
     /// handled correctly.
     /// </remarks>
-    public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => ReadRowsCore(_chart, rowNumbers);
+    public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => ReadRowsCore(chart: null, rowNumbers);
 
     private GanttTableReadOutcome ReadRowsCore(
         GanttChartRef? chart,

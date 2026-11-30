@@ -18,23 +18,33 @@ namespace GanttCreator.Office;
 /// constructing the wrapper is the act of naming the chart.
 /// </para>
 /// </remarks>
-/// <param name="aware">The chart-aware reader that performs the reads.</param>
+/// <param name="reader">The reader that performs the reads.</param>
 /// <param name="chart">The chart every read is for.</param>
 public sealed class ChartScopedTableReader(
-    IChartAwareGanttTableReader aware,
+    IGanttTableReader reader,
     GanttChartRef chart) : IGanttTableReader
 {
-    private readonly IChartAwareGanttTableReader _aware = aware ?? throw new ArgumentNullException(nameof(aware));
+    private readonly IGanttTableReader _reader = reader ?? throw new ArgumentNullException(nameof(reader));
     private readonly GanttChartRef _chart = chart ?? throw new ArgumentNullException(nameof(chart));
 
     /// <inheritdoc />
-    public GanttTableReadOutcome Read() => _aware.ReadForChart(_chart);
+    public GanttTableReadOutcome Read() => _reader.Read(_chart);
 
     /// <inheritdoc />
     public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers)
     {
         ArgumentNullException.ThrowIfNull(rowNumbers);
-        return _aware.ReadRowsForChart(_chart, rowNumbers);
+        return _reader.Read(_chart, rowNumbers);
+    }
+
+    /// <inheritdoc />
+    public GanttTableReadOutcome Read(GanttChartRef? chart) => _reader.Read(chart);
+
+    /// <inheritdoc />
+    public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
+    {
+        ArgumentNullException.ThrowIfNull(rowNumbers);
+        return _reader.Read(chart, rowNumbers);
     }
 }
 

@@ -414,7 +414,7 @@ public class WorkbookRecoveryTests
     /// <summary>A reader that records which contract every read used.</summary>
     /// <param name="outcome">The outcome every read reports.</param>
     private sealed class DualReader(GanttTableReadOutcome outcome)
-        : IGanttTableReader, IChartAwareGanttTableReader
+        : IGanttTableReader
     {
         public int PlainReads { get; private set; }
 
@@ -430,19 +430,29 @@ public class WorkbookRecoveryTests
 
         public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => Read();
 
-        public GanttTableReadOutcome ReadForChart(GanttChartRef? chart)
+        /// <summary>
+        /// One entry point: a read with a chart counts as the chart read, a read without one counts as
+        /// the plain read. The counters keep the meaning the old two-interface fixture gave them.
+        /// </summary>
+        /// <param name="chart">The chart, or <see langword="null"/>.</param>
+        /// <returns>The outcome every read reports.</returns>
+        public GanttTableReadOutcome Read(GanttChartRef? chart)
         {
-            ChartReads++;
-            LastChart = chart;
+            if (chart is null)
+            {
+                PlainReads++;
+            }
+            else
+            {
+                ChartReads++;
+                LastChart = chart;
+            }
+
             return outcome;
         }
 
-        public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
-        {
-            ChartReads++;
-            LastChart = chart;
-            return outcome;
-        }
+        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) =>
+            Read(chart);
     }
 
     private static SheetGraph GanttSheet(string name = "Gantt Data", params string[] tables) =>

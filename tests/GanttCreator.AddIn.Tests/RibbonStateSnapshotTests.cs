@@ -550,8 +550,8 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.True(service.GetEnabled(RibbonControlIds.AddActivity));
     }
 
-    /// <summary>A reader that implements both the plain and the chart-aware contract.</summary>
-    private sealed class ChartAwareReader : IGanttTableReader, IChartAwareGanttTableReader
+    /// <summary>A reader that records the chart every read names, and refuses an unscoped read.</summary>
+    private sealed class ChartAwareReader : IGanttTableReader
     {
         /// <summary>How many chart-scoped reads were requested.</summary>
         public int ChartReadCount { get; private set; }
@@ -560,26 +560,25 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         public GanttChartRef? LastChart { get; private set; }
 
         /// <inheritdoc />
-        public GanttTableReadOutcome Read() =>
-            throw new InvalidOperationException("The snapshot must read the active chart, not the first match.");
+        public GanttTableReadOutcome Read() => NotChartScoped();
 
         /// <inheritdoc />
-        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) =>
-            throw new InvalidOperationException("The snapshot performs no targeted read.");
+        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => NotChartScoped();
 
         /// <inheritdoc />
-        public GanttTableReadOutcome ReadForChart(GanttChartRef? chart)
-        {
-            ChartReadCount++;
-            LastChart = chart;
-            return GanttTableReadOutcome.Ok([], configurationPresent: true);
-        }
+        public GanttTableReadOutcome Read(GanttChartRef? chart) => chart is null ? NotChartScoped() : Record(chart);
 
         /// <inheritdoc />
-        public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
-        {
+        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) =>
             // Plan §13.2: the targeted read is chart-scoped too, so the wrapper cannot leave it on
             // the first chart.
+            chart is null ? NotChartScoped() : Record(chart);
+
+        private static GanttTableReadOutcome NotChartScoped() =>
+            throw new InvalidOperationException("The snapshot must read the active chart, not the first match.");
+
+        private GanttTableReadOutcome Record(GanttChartRef chart)
+        {
             ChartReadCount++;
             LastChart = chart;
             return GanttTableReadOutcome.Ok([], configurationPresent: true);

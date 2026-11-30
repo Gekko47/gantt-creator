@@ -135,6 +135,9 @@ public sealed class ConfigIntegrityCheckerChartSheetTests
                 GanttStyleRegistry.Empty,
                 new Dictionary<string, double>(StringComparer.Ordinal)));
         _ = tableReader.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Ok([]));
+
+        // C1: a chart-scoped check reads through the chart overload, so the fixture stubs both.
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         _ = locator.Setup(l => l.FindAllCharts()).Returns(chart is null ? [] : [chart]);
         _ = locator.Setup(l => l.FindAmbiguousCopies()).Returns([]);
 

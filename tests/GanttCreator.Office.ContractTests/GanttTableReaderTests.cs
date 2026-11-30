@@ -60,6 +60,9 @@ public class GanttTableReaderTests
 
     private sealed class TestableReader : ExcelGanttTableReader
     {
+        /// <summary>The chart this reader's reads are for, or <see langword="null"/>.</summary>
+        public GanttChartRef? Chart { get; }
+
         public TestableReader(
             object? application,
             Func<Excel.Sheets, int, object>? sheetAt = null,
@@ -75,8 +78,9 @@ public class GanttTableReaderTests
             Action<object?>? releaseAcquired = null,
             GanttChartRef? chart = null
         )
-            : base(application, dateSystemConverter, chart)
+            : base(application, dateSystemConverter)
         {
+            Chart = chart;
             SheetAt = sheetAt ?? ((_, _) => throw new InvalidOperationException("should not be called"));
             TableAt = tableAt ?? ((_, _) => throw new InvalidOperationException("should not be called"));
             ColumnAt = columnAt ?? ((_, _) => throw new InvalidOperationException("should not be called"));
@@ -258,7 +262,7 @@ public class GanttTableReaderTests
                 : BodyMatrix(FullRow(id: "A")),
             chart: new GanttChartRef(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2"));
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(reader.Chart);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
         Assert.Equal(2, outcome.Rows.Count);
@@ -282,7 +286,7 @@ public class GanttTableReaderTests
             date1904: _ => false,
             chart: new GanttChartRef(GanttChartId.New(), "Gantt Data (9)", "tblGanttData_9"));
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(reader.Chart);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
