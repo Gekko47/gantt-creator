@@ -128,7 +128,15 @@ internal sealed class GanttRefreshScheduler : IDisposable
     /// <summary>Whether the pending pass was scheduled by a cell edit or by a command.</summary>
     private string _pendingSource = "cell";
     private IDisposable? _sheetChangeSubscription;
-    private bool _disposed;
+
+    /// <summary>Set before the timer is stopped, so a callback in flight returns without marshalling.</summary>
+    private volatile bool _disposed;
+
+    /// <summary>Set before the timer is disposed, so a callback that has not started yet is a no-op.</summary>
+    private volatile bool _timerStopped;
+
+    /// <summary>Timer callbacks that have started but not yet returned; teardown waits for zero.</summary>
+    private int _callbacksInFlight;
 
     /// <summary>
     /// Whether a successful command has a refresh queued, so the cell events that
@@ -453,6 +461,9 @@ internal sealed class GanttRefreshScheduler : IDisposable
     {
         DisposeTimer();
         int generation = Interlocked.Increment(ref _timerGeneration);
+
+        // Armed again: a callback too old for the new generation is still discarded by the check above.
+        _timerStopped = false;
         if (_timerFactory is not null)
         {
             _timer = _timerFactory(debounceMilliseconds, () => OnTimerElapsed(generation));
@@ -483,8 +494,26 @@ internal sealed class GanttRefreshScheduler : IDisposable
     /// <param name="generation">The timer generation that created this callback.</param>
     private void OnTimerElapsed(int generation)
     {
-        // Discard stale callbacks from superseded timer generations.
-        if (generation != _timerGeneration)
+        // Counted so teardown can wait for a callback that has already started; the finally block
+        // decrements it even when the body returns early, which is the common case.
+        _ = Interlocked.Increment(ref _callbacksInFlight);
+        try
+        {
+            RunTimerElapsed(generation);
+        }
+        finally
+        {
+            _ = Interlocked.Decrement(ref _callbacksInFlight);
+        }
+    }
+
+    /// <summary>Runs one debounce callback body. Callers must have counted it in flight.</summary>
+    /// <param name="generation">The timer generation that created this callback.</param>
+    private void RunTimerElapsed(int generation)
+    {
+        // Discard stale callbacks from superseded timer generations, and callbacks that started before
+        // teardown set the stop flag. Both checks precede every marshal and every host call.
+        if (generation != _timerGeneration || _timerStopped)
         {
             return;
         }
@@ -525,6 +554,14 @@ internal sealed class GanttRefreshScheduler : IDisposable
         // The detect line names the action this burst produced: "state" when the render was
         // suspended, the original source otherwise.
         string traceSource = suspended ? "state" : source;
+
+        // A callback can pass the generation check above and still be here when teardown starts.
+        // DisposeTimer waits for such a callback, so this is belt and braces: never marshal into an
+        // add-in that has already been torn down.
+        if (_disposed)
+        {
+            return;
+        }
 
         // Marshal to the Excel main STA thread before touching COM.
         _queueAsMacro(() =>
@@ -594,12 +631,35 @@ internal sealed class GanttRefreshScheduler : IDisposable
     }
 
     /// <summary>
-    /// Disposes the debounce timer if one is pending.
+    /// Disposes the debounce timer and waits until a callback that has already started has finished.
     /// </summary>
+    /// <remarks>
+    /// <b>Why a stop flag and a deadline, not just <c>Dispose()</c>.</b> A timer queues its callback for
+    /// a thread-pool thread, so a callback can still run after <c>Dispose()</c> returns — the platform
+    /// documents exactly that. The callback's last act is to marshal into Excel, so a survivor reaches
+    /// <c>ExcelAsyncUtil</c> after the add-in is gone and faults on a thread-pool thread that no caller
+    /// can observe or handle (observed as a crashed test host, 2026-11-30).
+    /// <para>
+    /// Two windows have to be closed, and neither needs a host call. A callback that has <b>not started</b>
+    /// reads <see cref="_timerStopped"/> before moving on, so setting the flag first makes it a no-op. A
+    /// callback that <b>has started</b> is counted by <see cref="_callbacksInFlight"/>; the deadline wait
+    /// below is how teardown knows it has finished. The poll is the repository's mandated form of waiting
+    /// (a named condition with a deadline), and the flag is ordered before it, so a callback that starts
+    /// during the poll still cannot marshal.
+    /// </para>
+    /// </remarks>
     private void DisposeTimer()
     {
+        _timerStopped = true;
         _timer?.Dispose();
         _timer = null;
+
+        if (!SpinWait.SpinUntil(
+                () => Volatile.Read(ref _callbacksInFlight) == 0,
+                TimeSpan.FromSeconds(5)))
+        {
+            _trace?.Invoke("gantt.refresh timer did not drain within 5s");
+        }
     }
 
     /// <inheritdoc />

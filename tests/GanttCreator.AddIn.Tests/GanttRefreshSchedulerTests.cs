@@ -527,6 +527,42 @@ public sealed class GanttRefreshSchedulerTests
     }
 
     /// <summary>
+    /// Disposing the scheduler stops the real timer, so no callback survives to marshal into Excel.
+    /// </summary>
+    /// <remarks>
+    /// This is the isolation race observed on 2026-11-30: the test host crashed inside
+    /// `ExcelAsyncUtil.QueueAsMacro` because a debounce callback fired after the scheduler had been
+    /// disposed. `Timer.Dispose()` documents that a callback it already queued can still run; the
+    /// scheduler uses `Dispose(WaitHandle)`, which signals only once every queued callback has
+    /// completed. The assertion is a bounded wait for a negative, so it does not depend on the
+    /// scheduler thread being prompt: once `Dispose` has returned, no callback can reach the queue.
+    /// </remarks>
+    [Fact]
+    public async Task Dispose_stops_a_pending_timer_before_it_can_marshal()
+    {
+        int queued = 0;
+
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            using GanttRefreshScheduler scheduler = new(
+                Mock.Of<IExcelApplicationAdapter>(),
+                Mock.Of<ISheetChangeAnalyzer>(),
+                _ => Interlocked.Increment(ref queued),
+                () => { });
+            scheduler.ScheduleCommandRefresh();
+
+            // Dispose immediately: a burst is armed and must not outlive the scheduler.
+            scheduler.Dispose();
+        }
+
+        // Ten command windows is long enough that a surviving callback from any attempt would have
+        // marshalled; after a completed Dispose nothing can.
+        await Task.Delay(GanttRefreshScheduler.CommandDebounce * 10);
+
+        Assert.Equal(0, Volatile.Read(ref queued));
+    }
+
+    /// <summary>
     /// The second change in the same burst escalates to the burst window.
     /// </summary>
     /// <remarks>
