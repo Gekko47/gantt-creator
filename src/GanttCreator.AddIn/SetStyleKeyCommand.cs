@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Office;
 
 namespace GanttCreator.AddIn;
@@ -13,23 +14,31 @@ internal static class SetStyleKeyCommand
 {
     /// <summary>Runs the production style-key command in the current Excel session.</summary>
     /// <param name="styleKey">The exact style key to assign to the selected row.</param>
-    internal static void RunForExcel(string styleKey) =>
+    internal static void RunForExcel(string styleKey)
+    {
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
         Run(
-            new ExcelStyleKeyMutator(ExcelDna.Integration.ExcelDnaUtil.Application),
-            new ExcelSelectionIdentifier(ExcelDna.Integration.ExcelDnaUtil.Application),
+            new ExcelStyleKeyMutator(application),
+            new ExcelSelectionIdentifier(application),
             CommandErrorDialog.Show,
-            styleKey);
+            styleKey,
+            RefreshSheetCommand.ResolveActiveChart(application));
+    }
 
     /// <summary>Runs an injected style-key command.</summary>
     /// <param name="mutator">The style-key mutation port.</param>
     /// <param name="selection">The standalone selection identifier (ruling 1).</param>
     /// <param name="presenter">The user-safe refusal presenter.</param>
     /// <param name="styleKey">The exact style key to assign to the selected row.</param>
+    /// <param name="chart">
+    /// The active chart the write targets, or <see langword="null"/> for the first-match table.
+    /// </param>
     internal static void Run(
         IStyleKeyMutator mutator,
         ISelectionIdentifier selection,
         Action<string> presenter,
-        string styleKey)
+        string styleKey,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(mutator);
         ArgumentNullException.ThrowIfNull(selection);
@@ -46,7 +55,7 @@ internal static class SetStyleKeyCommand
             return;
         }
 
-        StyleKeyMutationOutcome outcome = mutator.SetStyleKey(styleKey);
+        StyleKeyMutationOutcome outcome = mutator.SetStyleKey(styleKey, chart);
 
         // R2.2/R2.6: success is silent; the post-command ribbon refresh
         // handles any enabled-state consequences (R1.5 D3).

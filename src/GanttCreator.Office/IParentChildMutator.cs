@@ -131,8 +131,12 @@ public interface IParentChildMutator
     /// its <c>ParentId</c> is cleared, and the remaining run is
     /// resequenced densely.
     /// </summary>
+    /// <param name="chart">
+    /// The chart the selection's sheet belongs to, or <see langword="null"/> for the historical
+    /// first-match table. The command resolves the active chart (ADR-0078 D4).
+    /// </param>
     /// <returns>The typed mutation outcome.</returns>
-    ParentChildMutationOutcome Promote();
+    ParentChildMutationOutcome Promote(GanttChartRef? chart = null);
 
     /// <summary>
     /// Demotes the top-level row under the active cell to a child of
@@ -142,7 +146,7 @@ public interface IParentChildMutator
     /// run it leaves. No physical row move.
     /// </summary>
     /// <returns>The typed mutation outcome.</returns>
-    ParentChildMutationOutcome Demote();
+    ParentChildMutationOutcome Demote(GanttChartRef? chart = null);
 
     /// <summary>
     /// Moves the group under the active cell up one position (R5.4
@@ -157,7 +161,7 @@ public interface IParentChildMutator
     /// so the caller can move the selection onto it.
     /// </summary>
     /// <returns>The typed mutation outcome.</returns>
-    ParentChildMutationOutcome MoveUp();
+    ParentChildMutationOutcome MoveUp(GanttChartRef? chart = null);
 
     /// <summary>
     /// Moves the group under the active cell down one position (R5.4
@@ -167,7 +171,7 @@ public interface IParentChildMutator
     /// the caller can move the selection onto it.
     /// </summary>
     /// <returns>The typed mutation outcome.</returns>
-    ParentChildMutationOutcome MoveDown();
+    ParentChildMutationOutcome MoveDown(GanttChartRef? chart = null);
 
     /// <summary>
     /// Removes the row under the active cell (R5.4 D6): the row is
@@ -177,5 +181,5 @@ public interface IParentChildMutator
     /// caller confirms before invoking, and No mutates nothing.
     /// </summary>
     /// <returns>The typed mutation outcome.</returns>
-    ParentChildMutationOutcome Remove();
+    ParentChildMutationOutcome Remove(GanttChartRef? chart = null);
 }

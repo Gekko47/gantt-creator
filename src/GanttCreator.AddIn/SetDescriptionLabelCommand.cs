@@ -14,23 +14,31 @@ internal static class SetDescriptionLabelCommand
 {
     /// <summary>Runs the production description-label command in the current Excel session.</summary>
     /// <param name="position">The position to write, or null to clear the cell (Default).</param>
-    internal static void RunForExcel(GanttLabelPosition? position) =>
+    internal static void RunForExcel(GanttLabelPosition? position)
+    {
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
         Run(
-            new ExcelLabelPositionMutator(ExcelDna.Integration.ExcelDnaUtil.Application),
-            new ExcelSelectionIdentifier(ExcelDna.Integration.ExcelDnaUtil.Application),
+            new ExcelLabelPositionMutator(application),
+            new ExcelSelectionIdentifier(application),
             CommandErrorDialog.Show,
-            position);
+            position,
+            RefreshSheetCommand.ResolveActiveChart(application));
+    }
 
     /// <summary>Runs an injected description-label command.</summary>
     /// <param name="mutator">The description-label mutation port.</param>
     /// <param name="selection">The standalone selection identifier (ruling 6).</param>
     /// <param name="presenter">The user-safe refusal presenter.</param>
     /// <param name="position">The position to write, or null to clear the cell (Default).</param>
+    /// <param name="chart">
+    /// The active chart the write targets, or <see langword="null"/> for the first-match table.
+    /// </param>
     internal static void Run(
         ILabelPositionMutator mutator,
         ISelectionIdentifier selection,
         Action<string> presenter,
-        GanttLabelPosition? position)
+        GanttLabelPosition? position,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(mutator);
         ArgumentNullException.ThrowIfNull(selection);
@@ -47,7 +55,7 @@ internal static class SetDescriptionLabelCommand
             return;
         }
 
-        LabelPositionMutationOutcome outcome = mutator.SetLabelPosition(position);
+        LabelPositionMutationOutcome outcome = mutator.SetLabelPosition(position, chart);
 
         // R2.2/R2.6: success is silent; the post-command ribbon refresh
         // handles any enabled-state consequences (R1.5 D3).

@@ -33,13 +33,15 @@ internal static class RemoveCommand
         // inside the same window and only the outermost scope re-protects.
         using IDisposable window = RefreshSheetCommand.OpenProtectionWindow();
 
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
         Run(
             new ExcelParentChildMutator(
-                ExcelDna.Integration.ExcelDnaUtil.Application,
-                outlineGroups: new ExcelOutlineGroupWriter(ExcelDna.Integration.ExcelDnaUtil.Application)),
+                application,
+                outlineGroups: new ExcelOutlineGroupWriter(application)),
             CommandErrorDialog.Confirm,
             CommandErrorDialog.Show,
-            RibbonStateService.Instance.ScheduleAutomaticRefresh);
+            RibbonStateService.Instance.ScheduleAutomaticRefresh,
+            RefreshSheetCommand.ResolveActiveChart(application));
     }
 
     /// <summary>Runs an injected remove command.</summary>
@@ -58,12 +60,16 @@ internal static class RemoveCommand
     /// shapes, so the chart must be rebuilt immediately. Not
     /// invoked on a declined confirmation or a refusal.
     /// </param>
+    /// <param name="chart">
+    /// The active chart the delete targets, or <see langword="null"/> for the first-match table.
+    /// </param>
     internal static void Run(
         IParentChildMutator mutator,
         Func<string, ConfirmationSession?, bool> confirm,
         Action<string> presenter,
-        Action? onMutated = null)
-        => Run(mutator, confirm, presenter, onMutated, _session);
+        Action? onMutated = null,
+        GanttChartRef? chart = null)
+        => Run(mutator, confirm, presenter, onMutated, _session, chart);
 
     /// <summary>
     /// Runs an injected remove command against an explicit
@@ -90,12 +96,16 @@ internal static class RemoveCommand
     /// production entry point passes the process-scoped
     /// session; tests pass a fresh instance.
     /// </param>
+    /// <param name="chart">
+    /// The active chart the delete targets, or <see langword="null"/> for the first-match table.
+    /// </param>
     internal static void Run(
         IParentChildMutator mutator,
         Func<string, ConfirmationSession?, bool> confirm,
         Action<string> presenter,
         Action? onMutated,
-        ConfirmationSession session)
+        ConfirmationSession session,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(mutator);
         ArgumentNullException.ThrowIfNull(confirm);
@@ -122,7 +132,7 @@ internal static class RemoveCommand
             }
         }
 
-        ParentChildMutationOutcome outcome = mutator.Remove();
+        ParentChildMutationOutcome outcome = mutator.Remove(chart);
 
         // R2.2/R2.6: success is silent; the ribbon state refresh
         // handles any enabled-state consequences (R1.5 D3).

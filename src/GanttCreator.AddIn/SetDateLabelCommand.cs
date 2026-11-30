@@ -14,23 +14,31 @@ internal static class SetDateLabelCommand
 {
     /// <summary>Runs the production date-label command in the current Excel session.</summary>
     /// <param name="position">The choice to write, or null to clear the cell (Auto).</param>
-    internal static void RunForExcel(GanttDateLabelPosition? position) =>
+    internal static void RunForExcel(GanttDateLabelPosition? position)
+    {
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
         Run(
-            new ExcelDateLabelPositionMutator(ExcelDna.Integration.ExcelDnaUtil.Application),
-            new ExcelSelectionIdentifier(ExcelDna.Integration.ExcelDnaUtil.Application),
+            new ExcelDateLabelPositionMutator(application),
+            new ExcelSelectionIdentifier(application),
             CommandErrorDialog.Show,
-            position);
+            position,
+            RefreshSheetCommand.ResolveActiveChart(application));
+    }
 
     /// <summary>Runs an injected date-label command.</summary>
     /// <param name="mutator">The date-label mutation port.</param>
     /// <param name="selection">The standalone selection identifier.</param>
     /// <param name="presenter">The user-safe refusal presenter.</param>
     /// <param name="position">The choice to write, or null to clear the cell (Auto).</param>
+    /// <param name="chart">
+    /// The active chart the write targets, or <see langword="null"/> for the first-match table.
+    /// </param>
     internal static void Run(
         IDateLabelPositionMutator mutator,
         ISelectionIdentifier selection,
         Action<string> presenter,
-        GanttDateLabelPosition? position)
+        GanttDateLabelPosition? position,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(mutator);
         ArgumentNullException.ThrowIfNull(selection);
@@ -47,7 +55,7 @@ internal static class SetDateLabelCommand
             return;
         }
 
-        DateLabelMutationOutcome outcome = mutator.SetDateLabelPosition(position);
+        DateLabelMutationOutcome outcome = mutator.SetDateLabelPosition(position, chart);
 
         // R2.2/R2.6: success is silent; the post-command ribbon refresh
         // handles any enabled-state consequences (R1.5 D3).

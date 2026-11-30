@@ -101,6 +101,27 @@ public class ParentChildCommandTests
             () => MoveDownCommand.Run(mutator.Object, Selector().Object, null!));
     }
 
+    /// <summary>
+    /// The active chart reaches the mutator, so a command on a duplicated chart mutates that chart.
+    /// </summary>
+    /// <remarks>
+    /// Live defect 2026-11-30: editing the duplicate's chart answered "No Gantt row is selected",
+    /// because the mutator resolved the workbook's first contract table while the selection was in
+    /// the copy's table.
+    /// </remarks>
+    [Fact]
+    public void Promote_forwards_the_active_chart_to_the_mutator()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        var mutator = new Mock<IParentChildMutator>();
+        _ = mutator.Setup(m => m.Promote(It.IsAny<GanttChartRef?>()))
+            .Returns(ParentChildMutationOutcome.Ok(6, 4));
+
+        PromoteToParentCommand.Run(mutator.Object, Selector().Object, _ => { }, chart);
+
+        mutator.Verify(m => m.Promote(chart), Times.Once);
+    }
+
     [Fact]
     public void Promote_success_is_silent_and_calls_promote_exactly_once()
     {

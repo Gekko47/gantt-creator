@@ -385,6 +385,22 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.Contains("data row", presented[0], StringComparison.Ordinal);
     }
 
+    /// <summary>The active chart reaches the style-key mutator (duplicated-chart edit).</summary>
+    [Fact]
+    public void The_active_chart_reaches_the_style_key_mutator()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        var mutator = new Mock<IStyleKeyMutator>();
+        mutator.Setup(item => item.SetStyleKey("MyStyle", It.IsAny<GanttChartRef?>()))
+            .Returns(StyleKeyMutationOutcome.Ok(1, 1));
+        var selection = new Mock<ISelectionIdentifier>();
+        selection.Setup(item => item.Identify()).Returns(SingleRow());
+
+        SetStyleKeyCommand.Run(mutator.Object, selection.Object, _ => { }, "MyStyle", chart);
+
+        mutator.Verify(item => item.SetStyleKey("MyStyle", chart), Times.Once);
+    }
+
     [Fact]
     public void The_command_silence_on_success()
     {

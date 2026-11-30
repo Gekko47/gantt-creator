@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Office;
 
 namespace GanttCreator.AddIn;
@@ -19,28 +20,34 @@ internal static class PromoteToParentCommand
         // inside the same window and only the outermost scope re-protects.
         using IDisposable window = RefreshSheetCommand.OpenProtectionWindow();
 
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
         Run(
             new ExcelParentChildMutator(
-                ExcelDna.Integration.ExcelDnaUtil.Application,
-                outlineGroups: new ExcelOutlineGroupWriter(ExcelDna.Integration.ExcelDnaUtil.Application)),
-            new ExcelInsertedRowSelector(ExcelDna.Integration.ExcelDnaUtil.Application),
-            CommandErrorDialog.Show);
+                application,
+                outlineGroups: new ExcelOutlineGroupWriter(application)),
+            new ExcelInsertedRowSelector(application),
+            CommandErrorDialog.Show,
+            RefreshSheetCommand.ResolveActiveChart(application));
     }
 
     /// <summary>Runs an injected promote command.</summary>
     /// <param name="mutator">The parent/child mutation port.</param>
     /// <param name="selector">Moves the selection onto the promoted row's cell.</param>
     /// <param name="presenter">The user-safe refusal presenter.</param>
+    /// <param name="chart">
+    /// The active chart the mutation targets, or <see langword="null"/> for the first-match table.
+    /// </param>
     internal static void Run(
         IParentChildMutator mutator,
         IInsertedRowSelector selector,
-        Action<string> presenter)
+        Action<string> presenter,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(mutator);
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentNullException.ThrowIfNull(presenter);
 
-        ParentChildMutationOutcome outcome = mutator.Promote();
+        ParentChildMutationOutcome outcome = mutator.Promote(chart);
 
         // R2.2/R2.6: success is silent; the ribbon state refresh handles
         // any enabled-state consequences (R1.5 D3).

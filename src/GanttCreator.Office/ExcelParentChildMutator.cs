@@ -72,19 +72,24 @@ public class ExcelParentChildMutator(
     private readonly IOutlineGroupPort? _outlineGroups = outlineGroups;
 
     /// <inheritdoc />
-    public ParentChildMutationOutcome Promote() => Mutate(MutationAction.Promote);
+    public ParentChildMutationOutcome Promote(GanttChartRef? chart = null) =>
+        Mutate(MutationAction.Promote, chart);
 
     /// <inheritdoc />
-    public ParentChildMutationOutcome Demote() => Mutate(MutationAction.Demote);
+    public ParentChildMutationOutcome Demote(GanttChartRef? chart = null) =>
+        Mutate(MutationAction.Demote, chart);
 
     /// <inheritdoc />
-    public ParentChildMutationOutcome MoveUp() => Mutate(MutationAction.MoveUp);
+    public ParentChildMutationOutcome MoveUp(GanttChartRef? chart = null) =>
+        Mutate(MutationAction.MoveUp, chart);
 
     /// <inheritdoc />
-    public ParentChildMutationOutcome MoveDown() => Mutate(MutationAction.MoveDown);
+    public ParentChildMutationOutcome MoveDown(GanttChartRef? chart = null) =>
+        Mutate(MutationAction.MoveDown, chart);
 
     /// <inheritdoc />
-    public ParentChildMutationOutcome Remove() => Mutate(MutationAction.Remove);
+    public ParentChildMutationOutcome Remove(GanttChartRef? chart = null) =>
+        Mutate(MutationAction.Remove, chart);
 
     /// <summary>The mutation one <see cref="Mutate"/> run performs.</summary>
     private enum MutationAction
@@ -106,8 +111,12 @@ public class ExcelParentChildMutator(
     /// <param name="action">
     /// The promotion, demotion, or move the run performs.
     /// </param>
+    /// <param name="chart">
+    /// The chart the selection's sheet belongs to, or <see langword="null"/> for the historical
+    /// first-match table. Chart-scoped so a command on a duplicated chart mutates that chart.
+    /// </param>
     /// <returns>The typed mutation outcome.</returns>
-    private ParentChildMutationOutcome Mutate(MutationAction action)
+    private ParentChildMutationOutcome Mutate(MutationAction action, GanttChartRef? chart)
     {
         // ADR-0008 D4: intentionally the first operation in the mutating
         // entry point, before any application/workbook/table access.
@@ -127,8 +136,12 @@ public class ExcelParentChildMutator(
             return ParentChildMutationOutcome.Refused(ParentChildMutationRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryLocateTable(workbook.Sheets, out Worksheet? worksheet, out ListObject? table)
-            || worksheet is null || table is null)
+        // With a chart, the chart-scoped walk runs; with none the historical first-match
+        // overload runs, which keeps every single-chart contract test on its existing seam.
+        bool located = chart is null
+            ? TryLocateTable(workbook.Sheets, out Worksheet? worksheet, out ListObject? table)
+            : TryLocateTable(workbook.Sheets, chart, out worksheet, out table);
+        if (!located || worksheet is null || table is null)
         {
             return ParentChildMutationOutcome.Refused(ParentChildMutationRefusalReason.TableMissing);
         }

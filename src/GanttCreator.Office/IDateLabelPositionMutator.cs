@@ -80,8 +80,14 @@ public interface IDateLabelPositionMutator
     /// A null choice clears the cell (blank = Auto per R5.14 D3).
     /// </summary>
     /// <param name="position">The choice to write, or null to clear.</param>
+    /// <param name="chart">
+    /// The chart the selection's sheet belongs to, or <see langword="null"/> for the historical
+    /// first-match table. The command resolves the active chart (ADR-0078 D4).
+    /// </param>
     /// <returns>The typed mutation outcome.</returns>
-    DateLabelMutationOutcome SetDateLabelPosition(GanttDateLabelPosition? position);
+    DateLabelMutationOutcome SetDateLabelPosition(
+        GanttDateLabelPosition? position,
+        GanttChartRef? chart = null);
 
     /// <summary>
     /// Sets the <c>DateLabelPosition</c> cell of the row under the active
@@ -92,6 +98,12 @@ public interface IDateLabelPositionMutator
     /// placement clears the cell (blank = Auto).
     /// </summary>
     /// <param name="placement">The corner to write, or null to clear.</param>
+    /// <param name="chart">
+    /// The chart the selection's sheet belongs to, or <see langword="null"/> for the historical
+    /// first-match table.
+    /// </param>
     /// <returns>The typed mutation outcome.</returns>
-    DateLabelMutationOutcome SetDateLabelPlacement(GanttLabelPosition? placement);
+    DateLabelMutationOutcome SetDateLabelPlacement(
+        GanttLabelPosition? placement,
+        GanttChartRef? chart = null);
 }

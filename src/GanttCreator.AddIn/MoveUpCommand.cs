@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Office;
 
 namespace GanttCreator.AddIn;
@@ -21,13 +22,15 @@ internal static class MoveUpCommand
         // inside the same window and only the outermost scope re-protects.
         using IDisposable window = RefreshSheetCommand.OpenProtectionWindow();
 
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
         Run(
             new ExcelParentChildMutator(
-                ExcelDna.Integration.ExcelDnaUtil.Application,
-                outlineGroups: new ExcelOutlineGroupWriter(ExcelDna.Integration.ExcelDnaUtil.Application)),
-            new ExcelInsertedRowSelector(ExcelDna.Integration.ExcelDnaUtil.Application),
+                application,
+                outlineGroups: new ExcelOutlineGroupWriter(application)),
+            new ExcelInsertedRowSelector(application),
             CommandErrorDialog.Show,
-            RibbonStateService.Instance.ScheduleAutomaticRefresh);
+            RibbonStateService.Instance.ScheduleAutomaticRefresh,
+            RefreshSheetCommand.ResolveActiveChart(application));
     }
 
     /// <summary>Runs an injected move-up command.</summary>
@@ -40,17 +43,21 @@ internal static class MoveUpCommand
     /// must be rebuilt immediately for the shapes to follow. Not
     /// invoked on a boundary no-op, which changed nothing.
     /// </param>
+    /// <param name="chart">
+    /// The active chart the mutation targets, or <see langword="null"/> for the first-match table.
+    /// </param>
     internal static void Run(
         IParentChildMutator mutator,
         IInsertedRowSelector selector,
         Action<string> presenter,
-        Action? onMutated = null)
+        Action? onMutated = null,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(mutator);
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentNullException.ThrowIfNull(presenter);
 
-        ParentChildMutationOutcome outcome = mutator.MoveUp();
+        ParentChildMutationOutcome outcome = mutator.MoveUp(chart);
 
         // R2.2/R2.6 and R5.4 D4: success is silent ÔÇö including the boundary
         // no-op, which writes zero cells and reports nothing because the

@@ -44,7 +44,9 @@ public class ExcelDateLabelPositionMutator(
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <inheritdoc />
-    public DateLabelMutationOutcome SetDateLabelPosition(GanttDateLabelPosition? position)
+    public DateLabelMutationOutcome SetDateLabelPosition(
+        GanttDateLabelPosition? position,
+        GanttChartRef? chart = null)
     {
         // ADR-0008 D4: the shared protection guard is the first
         // operation of this mutating entry point, before any
@@ -59,6 +61,7 @@ public class ExcelDateLabelPositionMutator(
         }
 
         DateLabelMutationOutcome? refusal = RunGuards(
+            chart,
             out ListObject? table,
             out List<object?[]>? body,
             out int[]? columnMap,
@@ -67,7 +70,9 @@ public class ExcelDateLabelPositionMutator(
     }
 
     /// <inheritdoc />
-    public DateLabelMutationOutcome SetDateLabelPlacement(GanttLabelPosition? placement)
+    public DateLabelMutationOutcome SetDateLabelPlacement(
+        GanttLabelPosition? placement,
+        GanttChartRef? chart = null)
     {
         // ADR-0008 D4: the shared protection guard is the first
         // operation of this mutating entry point, before any
@@ -82,6 +87,7 @@ public class ExcelDateLabelPositionMutator(
         }
 
         DateLabelMutationOutcome? refusal = RunGuards(
+            chart,
             out ListObject? table,
             out List<object?[]>? body,
             out int[]? columnMap,
@@ -99,6 +105,7 @@ public class ExcelDateLabelPositionMutator(
     /// when every step passes.
     /// </summary>
     private DateLabelMutationOutcome? RunGuards(
+        GanttChartRef? chart,
         out ListObject? table,
         out List<object?[]>? body,
         out int[]? columnMap,
@@ -117,7 +124,10 @@ public class ExcelDateLabelPositionMutator(
         }
 
         Sheets sheets = workbook.Sheets;
-        if (!TryLocateTable(sheets, out Worksheet? worksheet, out ListObject? foundTable) || worksheet is null || foundTable is null)
+        bool located = chart is null
+            ? TryLocateTable(sheets, out Worksheet? worksheet, out ListObject? foundTable)
+            : TryLocateTable(sheets, chart, out worksheet, out foundTable);
+        if (!located || worksheet is null || foundTable is null)
         {
             return DateLabelMutationOutcome.Refused(DateLabelMutationRefusalReason.TableMissing);
         }

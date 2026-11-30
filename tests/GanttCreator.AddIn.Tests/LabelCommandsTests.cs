@@ -60,6 +60,25 @@ public sealed class SetDescriptionLabelCommandTests
         mutator.Verify(m => m.SetLabelPosition(GanttLabelPosition.Right), Times.Once);
     }
 
+    /// <summary>The active chart reaches the label mutator (duplicated-chart edit).</summary>
+    [Fact]
+    public void The_active_chart_reaches_the_description_label_mutator()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        Mock<ILabelPositionMutator> mutator = Labels.LabelMutator(LabelPositionMutationOutcome.Ok(1, 3));
+        mutator.Setup(m => m.SetLabelPosition(It.IsAny<GanttLabelPosition?>(), It.IsAny<GanttChartRef?>()))
+            .Returns(LabelPositionMutationOutcome.Ok(1, 3));
+
+        SetDescriptionLabelCommand.Run(
+            mutator.Object,
+            Labels.Selection(),
+            _ => { },
+            GanttLabelPosition.Right,
+            chart);
+
+        mutator.Verify(m => m.SetLabelPosition(GanttLabelPosition.Right, chart), Times.Once);
+    }
+
     [Fact]
     public void A_refusal_is_presented_as_the_translated_message()
     {
