@@ -60,6 +60,21 @@ public class GanttChartResolutionTests
         Assert.False(charts[0].IsDefault);
     }
 
+    /// <summary>
+    /// C0: a chart whose sheet stores no identity is still a real reference, and the active sheet
+    /// resolves it. This is the fact the rest of the plan builds on — "null means the first chart" is
+    /// replaced by a reference whose id is <see cref="GanttChartId.Default"/>.
+    /// </summary>
+    [Fact]
+    public void A_chart_without_a_stored_identity_resolves_to_the_default_chart()
+    {
+        IReadOnlyList<GanttChartRef> charts = GanttChartResolution.Resolve([Observation(1)]);
+
+        GanttChartRef chart = Assert.Single(charts);
+        Assert.True(chart.Id.IsDefault);
+        Assert.Equal(chart, GanttChartResolution.FindActive(charts, Sheet(1)));
+    }
+
     [Fact]
     public void A_foreign_table_is_refused()
     {
