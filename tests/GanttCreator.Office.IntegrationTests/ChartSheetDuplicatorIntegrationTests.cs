@@ -72,6 +72,54 @@ public class ChartSheetDuplicatorIntegrationTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// Plan §5 rule 5, live: a duplicate's first write to _GanttCreatorConfig is its empty
+    /// tblGanttChartSettings table, so the scoped override path exists before the user edits the
+    /// copy. An absent table is valid; this proves the command's preparation step creates it.
+    /// </summary>
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task A_duplicate_prepares_the_copys_empty_settings_table()
+    {
+        OfficeFixture fixture = new();
+        try
+        {
+            await fixture.InitializeAsync().ConfigureAwait(true);
+            Assert.True(fixture.RegisterXll(XllPath), $"Application.RegisterXLL returned false for '{XllPath}'.");
+
+            Excel.Workbook workbook = fixture.CreateWorkbook();
+            WorkbookInitialiseOutcome initialised = new ExcelWorkbookInitialiser(fixture.Excel).Initialise();
+            Assert.True(initialised.Succeeded, $"Initialise refused: {initialised.Refusal}");
+
+            ExcelGanttChartLocator locator = new(fixture.Excel);
+            GanttChartRef? source = locator.FindChartForSheet(GanttWorkbookContract.GanttSheetLabel);
+            Assert.NotNull(source);
+
+            ChartDuplicateOutcome outcome = new ExcelChartSheetDuplicator(fixture.Excel).Duplicate(source);
+            _output.WriteLine($"Duplicate outcome: succeeded={outcome.Succeeded} refusal={outcome.Refusal} sheet={outcome.Chart?.SheetName}");
+            Assert.True(outcome.Succeeded);
+            Assert.NotNull(outcome.Chart);
+
+            ConfigWriteOutcome prepared = new ExcelConfigCatalogueWriter(fixture.Excel)
+                .WriteChartSettings(outcome.Chart.Id, new Dictionary<string, string?>());
+            _output.WriteLine($"Prepare outcome: succeeded={prepared.Succeeded} refusal={prepared.Refusal}");
+            Assert.True(prepared.Succeeded);
+
+            Excel.Worksheet config = FindSheet(workbook, GanttWorkbookContract.ConfigSheetName);
+            Excel.ListObject table = config.ListObjects
+                .Cast<Excel.ListObject>()
+                .Single(candidate => string.Equals(
+                    candidate.Name,
+                    GanttCatalogues.ChartSettingsTableName,
+                    StringComparison.Ordinal));
+            Assert.Null(table.DataBodyRange);
+        }
+        finally
+        {
+            await fixture.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
     private static Excel.Worksheet FindSheet(Excel.Workbook workbook, string name) =>
         workbook.Sheets
             .Cast<Excel.Worksheet>()

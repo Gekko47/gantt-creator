@@ -1,5 +1,6 @@
 using GanttCreator.Core;
 using GanttCreator.Office;
+using Moq;
 
 namespace GanttCreator.AddIn.Tests;
 
@@ -29,6 +30,95 @@ public class DuplicateChartCommandTests
         Assert.Single(refreshes);
         Assert.Equal(copy, refreshes[0]);
         Assert.Equal(_source, duplicator.LastSource);
+    }
+
+    /// <summary>
+    /// Plan §5 rule 5: the duplicate's FIRST write to _GanttCreatorConfig is the copy's empty
+    /// settings table, so the scoped override path exists before the user edits the chart.
+    /// </summary>
+    [Fact]
+    public void A_successful_duplicate_prepares_the_copys_empty_settings_table()
+    {
+        GanttChartRef copy = new(GanttChartId.New(), "Gantt (2)", GanttTableSchema.TableName + "_2");
+        var duplicator = new RecordingDuplicator(ChartDuplicateOutcome.Ok(copy));
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        GanttChartId? preparedChart = null;
+        IReadOnlyDictionary<string, string?>? overrides = null;
+        _ = writer
+            .Setup(w => w.WriteChartSettings(
+                It.IsAny<GanttChartId>(),
+                It.IsAny<IReadOnlyDictionary<string, string?>>()))
+            .Callback<GanttChartId, IReadOnlyDictionary<string, string?>>(
+                (chartId, values) =>
+                {
+                    preparedChart = chartId;
+                    overrides = values;
+                })
+            .Returns(ConfigWriteOutcome.Ok());
+        List<string> messages = [];
+        List<GanttChartRef?> refreshes = [];
+
+        ChartDuplicateOutcome outcome = DuplicateChartCommand.Run(
+            duplicator, new FixedLocator(_source), messages.Add, refreshes.Add, writer.Object);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(copy.Id, preparedChart);
+        Assert.NotNull(overrides);
+        Assert.Empty(overrides);
+        Assert.Empty(messages);
+        Assert.Equal(copy, Assert.Single(refreshes));
+    }
+
+    /// <summary>
+    /// A copy that could not be made has nothing to scope, so no settings write is attempted.
+    /// </summary>
+    [Fact]
+    public void A_refused_duplicate_prepares_nothing()
+    {
+        var duplicator = new RecordingDuplicator(
+            ChartDuplicateOutcome.Refused(ChartDuplicateRefusal.CopyFailed));
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        List<string> messages = [];
+        List<GanttChartRef?> refreshes = [];
+
+        ChartDuplicateOutcome outcome = DuplicateChartCommand.Run(
+            duplicator, new FixedLocator(_source), messages.Add, refreshes.Add, writer.Object);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Empty(refreshes);
+        writer.Verify(
+            w => w.WriteChartSettings(
+                It.IsAny<GanttChartId>(),
+                It.IsAny<IReadOnlyDictionary<string, string?>>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// The copy is already valid when the table preparation runs, so a refusal on that step is
+    /// reported and the new chart is still rendered from the workbook defaults.
+    /// </summary>
+    [Fact]
+    public void A_settings_table_that_could_not_be_prepared_is_reported_and_the_copy_still_renders()
+    {
+        GanttChartRef copy = new(GanttChartId.New(), "Gantt (2)", GanttTableSchema.TableName + "_2");
+        var duplicator = new RecordingDuplicator(ChartDuplicateOutcome.Ok(copy));
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        _ = writer
+            .Setup(w => w.WriteChartSettings(
+                It.IsAny<GanttChartId>(),
+                It.IsAny<IReadOnlyDictionary<string, string?>>()))
+            .Returns(ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.HostRejected));
+        List<string> messages = [];
+        List<GanttChartRef?> refreshes = [];
+
+        ChartDuplicateOutcome outcome = DuplicateChartCommand.Run(
+            duplicator, new FixedLocator(_source), messages.Add, refreshes.Add, writer.Object);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Contains(
+            messages,
+            message => message.Contains("settings table could not be prepared", StringComparison.Ordinal));
+        Assert.Equal(copy, Assert.Single(refreshes));
     }
 
     [Fact]

@@ -1648,7 +1648,7 @@ internal class RibbonStateService
 #pragma warning disable CA1031
         try
         {
-            outcome = writer.WriteSettings(values);
+            outcome = WriteSettingsForActiveChart(writer, values);
         }
         catch (Exception exception)
         {
@@ -1672,6 +1672,67 @@ internal class RibbonStateService
         PresentWarning(
             $"The plot settings could not be saved ({outcome.Refusal}). The previous value has been kept.");
         return false;
+    }
+
+    /// <summary>
+    /// Writes one key set to the chart the ribbon is showing.
+    /// </summary>
+    /// <param name="writer">The catalogue writer to use.</param>
+    /// <param name="values">The keys to write.</param>
+    /// <returns>The typed outcome. On a refusal nothing was mutated.</returns>
+    /// <remarks>
+    /// <para>
+    /// ADR-0078 D5: a chart-presentation key on a duplicated chart is that chart's override, so
+    /// the write goes to <c>tblGanttChartSettings</c> and the first chart's global rows keep their
+    /// values. The default chart — and every session with no resolved chart — keeps writing the
+    /// global rows, so a one-chart workbook is byte-identical.
+    /// </para>
+    /// <para>
+    /// <see cref="GanttWorkbookSettings.WorkbookGlobalKeys"/> are user preferences, not chart
+    /// presentation (owner default 2026-11-28), so they stay in the global rows whichever chart
+    /// is active. No current caller mixes the two classes in one payload; if one ever does, the
+    /// global rows are written first and the chart override second.
+    /// </para>
+    /// </remarks>
+    private ConfigWriteOutcome WriteSettingsForActiveChart(
+        IConfigCatalogueWriter writer,
+        IReadOnlyDictionary<string, string> values)
+    {
+        GanttChartRef? chart = ActiveChart();
+        if (chart is not { } resolved || resolved.Id.IsDefault)
+        {
+            return writer.WriteSettings(values);
+        }
+
+        Dictionary<string, string> global = new(StringComparer.Ordinal);
+        Dictionary<string, string?> overrides = new(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> entry in values)
+        {
+            if (GanttWorkbookSettings.IsWorkbookGlobal(entry.Key))
+            {
+                global[entry.Key] = entry.Value;
+            }
+            else
+            {
+                overrides[entry.Key] = entry.Value;
+            }
+        }
+
+        bool wroteGlobal = false;
+        if (global.Count > 0)
+        {
+            ConfigWriteOutcome globalOutcome = writer.WriteSettings(global);
+            if (!globalOutcome.Succeeded)
+            {
+                return globalOutcome;
+            }
+
+            wroteGlobal = true;
+        }
+
+        return overrides.Count == 0
+            ? (wroteGlobal ? ConfigWriteOutcome.Ok() : ConfigWriteOutcome.OkWithoutChanges())
+            : writer.WriteChartSettings(resolved.Id, overrides);
     }
 
     /// <summary>
@@ -1799,10 +1860,16 @@ internal class RibbonStateService
                 return false;
             }
 
-            string currentTitle = outcome.Settings.TryGetValue("ChartTitle", out string? title)
+            // ADR-0078 D7: the dialog must show the ACTIVE chart's effective title, so a
+            // duplicated chart is not pre-filled from the first chart's global row.
+            GanttChartRef? activeChart = ActiveChart();
+            IReadOnlyDictionary<string, string> settings = activeChart is null
+                ? outcome.Settings
+                : outcome.SettingsFor(activeChart.Id);
+            string currentTitle = settings.TryGetValue("ChartTitle", out string? title)
                 ? title
                 : GanttCatalogues.SettingDefault("ChartTitle") ?? GanttWorkbookContract.DefaultChartTitle;
-            bool currentShow = !outcome.Settings.TryGetValue("ShowTitle", out string? showText)
+            bool currentShow = !settings.TryGetValue("ShowTitle", out string? showText)
                 || !string.Equals(showText, "FALSE", StringComparison.Ordinal);
 
             // Show the WinForms dialog
@@ -1812,8 +1879,9 @@ internal class RibbonStateService
                 ChartTitleEditRequest? validated = dialog.GetValidatedRequest();
                 if (validated != null)
                 {
-                    // Write exactly the two intended settings rows
-                    ConfigWriteOutcome? writeOutcome = _catalogueWriter.WriteSettings(
+                    // Write exactly the two intended settings rows, to the active chart.
+                    ConfigWriteOutcome? writeOutcome = WriteSettingsForActiveChart(
+                        _catalogueWriter,
                         ChartTitleEditRequest.ToSettings(validated));
                     if (writeOutcome is not null && writeOutcome.Succeeded)
                     {
@@ -2795,7 +2863,9 @@ internal class RibbonStateService
         {
             [GanttColumnVisibility.SettingKey] = GanttColumnVisibility.Format(next),
         };
-        ConfigWriteOutcome? write = _catalogueWriter?.WriteSettings(values);
+        ConfigWriteOutcome? write = _catalogueWriter is { } writer
+            ? WriteSettingsForActiveChart(writer, values)
+            : null;
         if (write is not null && !write.Succeeded)
         {
             ColumnVisibilityPortOutcome restored = _columnVisibilityPort is { } restorePort

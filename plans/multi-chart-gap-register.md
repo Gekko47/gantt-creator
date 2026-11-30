@@ -96,6 +96,17 @@ and the `.roo` mirror refreshed, but the entity-guide paragraph was not verified
 **Fix:** check `docs/07-GANTT-ENTITY-GUIDE.md` for the chart-identity paragraph; add it, run
 `sync-cline-skills.ps1`, commit with the `.cline` view.
 
+## Fix log
+
+- **G1 + G3 — fixed (2026-11-30, tenth increment).** `GanttWorkbookSettings` classifies the
+  three workbook-global preferences; `RibbonStateService.WriteSettingsForActiveChart` writes
+  presentation keys as the active chart's override and keeps the default chart on the global
+  rows; the chart-title and hidden-column writes use it; `DuplicateChartCommand` takes a writer
+  and prepares the copy's empty table. Facts: `GanttWorkbookSettingsTests`,
+  `PerChartSettingsWriteTests`, three duplicate-command facts and the live
+  `A_duplicate_prepares_the_copys_empty_settings_table`. Work item:
+  [`docs/work-items/R11.3-multi-chart-sheets.md`](../docs/work-items/R11.3-multi-chart-sheets.md).
+
 ## Fix order (one commit per group, gates after each)
 
 1. **G1 + G3** — per-chart settings write path (service choke point, duplicate lazy table,
