@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Office;
 
 namespace GanttCreator.AddIn;
@@ -60,7 +61,16 @@ internal sealed class RibbonEventWiring
     }
 
     /// <summary>Schedules the coalesced automatic refresh, when the scheduler was created.</summary>
-    internal void ScheduleCommandRefresh() => _refreshScheduler?.ScheduleCommandRefresh();
+    /// <param name="chart">
+    /// The chart the command acted on, or <see langword="null"/> to let the scheduler resolve the
+    /// active chart.
+    /// </param>
+    /// <remarks>
+    /// The chart travels with the request so the debounced pass renders the chart the command
+    /// changed, not the workbook's first chart (ADR-0078 D7).
+    /// </remarks>
+    internal void ScheduleCommandRefresh(GanttChartRef? chart = null) =>
+        _refreshScheduler?.ScheduleCommandRefresh(chart);
 
     /// <summary>Cancels a pending automatic refresh, when the scheduler was created.</summary>
     internal void CancelPendingRefresh() => _refreshScheduler?.CancelPendingRefresh();

@@ -471,11 +471,20 @@ internal class RibbonStateService
 
     /// <summary>Coalesces a successful command/configuration write into the automatic refresh queue.</summary>
     /// <remarks>
+    /// <para>
     /// Uses the command window rather than the cell-edit window: the command's writes are
     /// already committed, so there is no user burst left to absorb and the full cell
     /// window was 300ms of dead time between the click and the plot.
+    /// </para>
+    /// <para>
+    /// The chart the command acted on travels with the request. Without it the scheduled pass had
+    /// no chart, and the timer fell back to the historical first-match pass, so every automatic
+    /// refresh rebuilt the workbook's first chart while the user was editing a duplicate (owner
+    /// report 2026-11-30). Resolving here, at schedule time, keeps the answer the command itself
+    /// saw rather than reading the active sheet again after the debounce.
+    /// </para>
     /// </remarks>
-    internal void ScheduleAutomaticRefresh() => _eventWiring?.ScheduleCommandRefresh();
+    internal void ScheduleAutomaticRefresh() => _eventWiring?.ScheduleCommandRefresh(ActiveChart());
 
     /// <summary>
     /// Injects the log-availability source that supplies the second state fact.

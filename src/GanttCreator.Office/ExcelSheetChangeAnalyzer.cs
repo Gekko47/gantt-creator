@@ -56,6 +56,20 @@ public partial class ExcelSheetChangeAnalyzer(object? application, IGanttChartLo
             GanttTableSchema.Default.Columns, columnMap, bodyFirstColumn, firstColumn, lastColumn);
 
     /// <inheritdoc />
+    public GanttChartRef? ResolveActiveChart()
+    {
+#pragma warning disable CA1031 // A locator failure degrades to the first-match pass; it never throws.
+        try
+        {
+            return _chartLocator.FindActiveChart();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+#pragma warning restore CA1031
+    }
+
     /// <inheritdoc />
     public GanttChartRef? ResolveChangedChart(string? changedAddress)
     {

@@ -45,6 +45,24 @@ public interface ISheetChangeAnalyzer
     bool IsTypeColumnChange(string? changedAddress);
 
     /// <summary>
+    /// Names the chart the active sheet carries, so a command-scheduled pass renders the chart the
+    /// user is looking at (ADR-0078 D7).
+    /// </summary>
+    /// <returns>
+    /// The active chart, or <see langword="null"/> when the active sheet is not a chart sheet —
+    /// including a one-chart workbook viewed from another sheet.
+    /// </returns>
+    /// <remarks>
+    /// The command-scheduler arm of the resolver, and the reason a command's coalesced pass stopped
+    /// rebuilding the workbook's first chart: a command cannot describe a change address, so without
+    /// this the schedule carried no chart and the timer fell back to the historical first-match pass
+    /// (owner report 2026-11-30: automatic refresh always redrew the first chart). A locator failure
+    /// degrades to <see langword="null"/>; the pass then keeps the first-match path a one-chart
+    /// workbook has always used.
+    /// </remarks>
+    GanttChartRef? ResolveActiveChart();
+
+    /// <summary>
     /// Resolves the chart whose table the change landed in, so the scheduler can capture it at
     /// event time (ADR-0078 D10).
     /// </summary>

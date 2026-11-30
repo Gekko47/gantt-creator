@@ -276,22 +276,63 @@ internal sealed class GanttRefreshScheduler : IDisposable
         _sheetChangeSubscription = null;
     }
 
-    internal void ScheduleCommandRefresh()
+    /// <summary>
+    /// Schedules the coalesced pass a successful command asked for.
+    /// </summary>
+    /// <param name="chart">
+    /// The chart the command acted on, or <see langword="null"/> to resolve the active chart.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// <b>The command's pass names its chart.</b> A command has no changed address to resolve, so
+    /// this path used to write <see langword="null"/> and the timer ran the historical first-match
+    /// pass: every automatic refresh rebuilt the workbook's FIRST chart, whichever chart the user
+    /// was on (owner report 2026-11-30, live log 09:28 — automatic passes wrote the 95-shape first
+    /// chart while the manual Refresh on the same sheet wrote the secondary chart's 88 shapes).
+    /// A null argument still resolves the chart the active sheet carries, so a caller that cannot
+    /// name one is not silently re-targeted at the first chart.
+    /// </para>
+    /// <para>
+    /// The command's own cell writes raise SheetChange synchronously; without the flag below they
+    /// would reset the timer to the longer cell window and delay (or duplicate) the pass the command
+    /// just asked for. Cleared when the queued macro runs, so a genuine edit made while the refresh
+    /// is in flight still schedules the follow-up pass.
+    /// </para>
+    /// </remarks>
+    internal void ScheduleCommandRefresh(GanttChartRef? chart = null)
     {
         if (_disposed || IsSuspended)
         {
             return;
         }
 
-        // The command's own cell writes raise SheetChange synchronously; without this
-        // flag they would reset the timer to the longer cell window and delay (or
-        // duplicate) the pass the command just asked for. Cleared when the queued macro
-        // runs, so a genuine edit made while the refresh is in flight still schedules the
-        // follow-up pass.
         _commandRefreshPending = true;
         Volatile.Write(ref _pendingSource, "command");
-        Volatile.Write(ref _pendingChart, null);
+        Volatile.Write(ref _pendingChart, chart ?? ResolveActiveChart());
         ResetTimer(_commandDebounceMilliseconds);
+    }
+
+    /// <summary>
+    /// Asks the analyzer which chart the active sheet carries, or <see langword="null"/>.
+    /// </summary>
+    /// <returns>The active chart, or <see langword="null"/> when there is none or the probe fails.</returns>
+    /// <remarks>
+    /// Only reached when the caller supplied no chart, so a command that already resolved one pays
+    /// no additional host sweep. A null result keeps the first-match pass a one-chart workbook has
+    /// always used; it is never a reason to refuse the command's own refresh.
+    /// </remarks>
+    private GanttChartRef? ResolveActiveChart()
+    {
+#pragma warning disable CA1031 // A probe failure degrades to the first-match pass; it never throws.
+        try
+        {
+            return _analyzer.ResolveActiveChart();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+#pragma warning restore CA1031
     }
 
     internal void CancelPendingRefresh()

@@ -780,6 +780,131 @@ public sealed class GanttRefreshSchedulerTests
             line => line.Contains("gantt.refresh drop reason=chart-deleted", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// A command-scheduled pass renders the chart the command named (ADR-0078 D7).
+    /// </summary>
+    /// <remarks>
+    /// Owner report 2026-11-30: the command path wrote <see langword="null"/> into the pending
+    /// chart, so every coalesced pass ran the historical first-match refresh and rebuilt the
+    /// workbook's first chart. The live log shows it as alternating shape counts — automatic passes
+    /// writing the first chart's 95 shapes while the manual Refresh on the same sheet wrote the
+    /// secondary chart's 88. This is the regression test for that exact substitution.
+    /// </remarks>
+    [Fact]
+    public void A_command_scheduled_pass_renders_the_chart_it_names()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        GanttChartRef? transported = null;
+        int chartRefreshes = 0;
+        int plainRefreshes = 0;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(true);
+
+        using GanttRefreshScheduler scheduler = new(
+            Mock.Of<IExcelApplicationAdapter>(),
+            analyzer.Object,
+            macros.Enqueue,
+            () => Interlocked.Increment(ref plainRefreshes),
+            chartRefresh: value =>
+            {
+                chartRefreshes++;
+                transported = value;
+            });
+
+        scheduler.ScheduleCommandRefresh(chart);
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The command-scheduled burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal(chart, transported);
+        Assert.Equal(1, chartRefreshes);
+        Assert.Equal(0, plainRefreshes);
+
+        // The command named the chart, so no second locator sweep is paid for it.
+        analyzer.Verify(a => a.ResolveActiveChart(), Times.Never);
+    }
+
+    /// <summary>
+    /// A command that cannot name its chart still renders the active chart rather than the first one.
+    /// </summary>
+    [Fact]
+    public void A_command_scheduled_pass_resolves_the_active_chart_when_none_is_named()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        GanttChartRef? transported = null;
+        int plainRefreshes = 0;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ResolveActiveChart()).Returns(chart);
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(true);
+
+        using GanttRefreshScheduler scheduler = new(
+            Mock.Of<IExcelApplicationAdapter>(),
+            analyzer.Object,
+            macros.Enqueue,
+            () => Interlocked.Increment(ref plainRefreshes),
+            chartRefresh: value => transported = value);
+
+        scheduler.ScheduleCommandRefresh();
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The command-scheduled burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal(chart, transported);
+        Assert.Equal(0, plainRefreshes);
+    }
+
+    /// <summary>
+    /// With no chart to name, the command pass keeps the historical first-match path.
+    /// </summary>
+    /// <remarks>
+    /// A one-chart workbook, and a host whose locator cannot answer, both land here: the pass must
+    /// still run, exactly as it did before the chart travelled with the command.
+    /// </remarks>
+    [Fact]
+    public void A_command_scheduled_pass_with_no_resolvable_chart_keeps_the_first_match_path()
+    {
+        GanttChartRef? transported = null;
+        bool chartRefreshed = false;
+        int plainRefreshes = 0;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ResolveActiveChart()).Returns((GanttChartRef?)null);
+
+        using GanttRefreshScheduler scheduler = new(
+            Mock.Of<IExcelApplicationAdapter>(),
+            analyzer.Object,
+            macros.Enqueue,
+            () => Interlocked.Increment(ref plainRefreshes),
+            chartRefresh: value =>
+            {
+                chartRefreshed = true;
+                transported = value;
+            });
+
+        scheduler.ScheduleCommandRefresh();
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The command-scheduled burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.True(chartRefreshed);
+        Assert.Null(transported);
+        Assert.Equal(0, plainRefreshes);
+    }
+
     private static GanttRefreshScheduler CreateScheduler(
         Action<ExcelAction> queue,
         Action refresh,
