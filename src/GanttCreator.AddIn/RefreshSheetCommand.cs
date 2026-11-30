@@ -139,7 +139,15 @@ internal static class RefreshSheetCommand
     /// refuses this add-in's writes until protection is re-applied. It is also called before the
     /// next refresh after the user opts out, so the release path runs.
     /// </remarks>
-    internal static void ResetProtectionArming() => _protectionArming.InvalidateAll();
+    internal static void ResetProtectionArming()
+    {
+        _protectionArming.InvalidateAll();
+
+        // Ownership is remembered per sheet (ADR-0078 D7), so the previous workbook's sheet names
+        // must not authorise a write in the next one. Arming and ownership are forgotten together:
+        // they describe the same protection.
+        _protectionOwnership.InvalidateAll();
+    }
 
     /// <summary>
     /// Forgets the session's protection window, shape-delta cache and arming memory at teardown.
@@ -162,6 +170,7 @@ internal static class RefreshSheetCommand
         _protectionWindow = null;
         _shapeDeltaCache.Invalidate();
         _protectionArming.InvalidateAll();
+        _protectionOwnership.InvalidateAll();
     }
 
     /// <summary>

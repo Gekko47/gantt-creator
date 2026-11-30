@@ -383,7 +383,9 @@ public sealed class GanttRefreshOrchestrator(
         // halfway through the write.
         if (_protectionOwnership is { } ownership)
         {
-            ownership.Set(protects && (_protectionArming?.IsArmedFor(chart) ?? true));
+            // Keyed by chart (ADR-0078 D7): one session flag let a pass on chart 1 authorise a write
+            // to chart 2's protected sheet — including protection the user applied.
+            ownership.Set(protects && (_protectionArming?.IsArmedFor(chart) ?? true), chart);
         }
 
         // Step 3. The mutation boundary, consulted before any write. A protected

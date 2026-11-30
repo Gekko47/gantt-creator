@@ -45,5 +45,4 @@ public interface IWorksheetProtectionGuard
     /// <param name="target">The resolved target worksheet proxy.</param>
     /// <returns>The typed target protection outcome.</returns>
     ProtectionGuardOutcome QueryTarget(object? target);
-
 }

@@ -303,7 +303,8 @@ public partial class ExcelShapeWriter
 
         // The authoritative check is against the resolved target, not the active
         // sheet: the Gantt worksheet is not necessarily the active one (R4.8 D3
-        // forbids the refresh path from activating another sheet).
+        // forbids the refresh path from activating another sheet). Ownership is keyed
+        // by sheet (ADR-0078 D7), so the answer is this chart's, not chart 1's.
         ProtectionGuardOutcome target = _protectionGuard.QueryTarget(gantt);
         if (target != ProtectionGuardOutcome.NotProtected)
         {

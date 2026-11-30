@@ -114,6 +114,8 @@ public class ExcelColumnVisibilityPort(
             return ColumnVisibilityPortOutcome.Refused(ColumnVisibilityRefusalReason.TableMissing);
         }
 
+        // Ownership is keyed by sheet (ADR-0078 D7), so this question answers for the chart that
+        // owns the resolved table rather than for whichever chart last armed protection.
         ProtectionGuardOutcome protection = _protectionGuard.QueryTarget(worksheet!);
         if (protection != ProtectionGuardOutcome.NotProtected)
         {

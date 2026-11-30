@@ -192,6 +192,10 @@ public class WorksheetProtectionGuardTests
         workbook.SetupGet(w => w.ProtectStructure).Returns(false);
         sheet.SetupGet(s => s.ProtectContents).Returns(true);
 
+        // Ownership is keyed by sheet (ADR-0078 D7), so a protected sheet is identified by its own
+        // name before the ownership question is asked. That is a read, not a mutation.
+        sheet.SetupGet(s => s.Name).Returns("Gantt Data");
+
         ExcelWorksheetProtectionGuard guard = new ExcelWorksheetProtectionGuard(application.Object);
         _ = guard.Query();
     }

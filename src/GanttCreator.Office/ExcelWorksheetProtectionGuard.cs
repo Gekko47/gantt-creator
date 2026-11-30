@@ -129,22 +129,21 @@ public class ExcelWorksheetProtectionGuard(
     /// </returns>
     /// <remarks>
     /// <para>
-    /// <b>Ownership (ADR-0055).</b> The add-in protects the visible Gantt worksheet so its shapes
-    /// can be locked, which would otherwise make the sheet unwritable to the very code that
-    /// protects it. When ownership is recorded, a protected sheet is authorised; when it is not,
-    /// every protected sheet refuses exactly as before.
+    /// <b>Ownership (ADR-0055).</b> The add-in protects a Gantt chart worksheet so its shapes can be
+    /// locked, which would otherwise make the sheet unwritable to the very code that protects it.
+    /// When ownership is recorded for that chart, a protected sheet is authorised; when it is not,
+    /// the sheet refuses exactly as before.
     /// </para>
     /// <para>
-    /// <b>Why the flag names no worksheet.</b> It cannot: COM proxies for the same sheet are not
-    /// reliably reference-equal, and asking "is this the sheet we protected" would cost a table
-    /// walk on every call — the extra step ADR-0055 forbids. The invariant that makes the flag
-    /// sufficient is that the add-in protects exactly one worksheet, the visible Gantt sheet, and
-    /// every guard call site acts on that sheet or on the VeryHidden configuration sheet, which
-    /// the add-in never protects.
+    /// <b>The flag is keyed by sheet (ADR-0078 D7).</b> It has to be: the add-in now protects one
+    /// worksheet per chart, so a single session-wide flag let a pass on one chart authorise a write
+    /// to another chart's protected sheet — including protection the user applied. The question is
+    /// asked with the sheet's own name, which is the one identity this guard can read without a
+    /// second workbook walk, and the source answers for the chart that names it.
     /// </para>
     /// </remarks>
     private ProtectionGuardOutcome ProtectedOutcome(Excel._Worksheet worksheet) =>
-        !IsWorksheetProtected(worksheet) || _ownershipSource.AddInOwnsProtection
+        !IsWorksheetProtected(worksheet) || _ownershipSource.IsOwnedFor(worksheet.Name)
             ? ProtectionGuardOutcome.NotProtected
             : ProtectionGuardOutcome.SheetProtected;
 

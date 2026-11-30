@@ -396,6 +396,18 @@ protects exactly one worksheet, the visible Gantt sheet", which multi-chart made
 `QueryTarget` for a protected sheet with ownership recorded only for another chart returns
 `SheetProtected`. (c) The existing single-chart facts still pass unchanged.
 
+**As implemented (2026-11-30) — the guard asks by sheet, not by chart.** Step 2's chart parameter was
+dropped: a second overload on `IWorksheetProtectionGuard` is silently satisfied by a `Moq` fake as
+`default(ProtectionGuardOutcome)` = `NotProtected`, which would have blinded the guard in every
+contract test that stubs the one-argument form (two facts failed exactly that way during the first
+attempt). The guard already holds the worksheet and needs one fact, not a workbook walk, so
+`IProtectionOwnershipSource.IsOwnedFor(string? sheetName)` asks with the sheet's own name and
+`ProtectionOwnershipSource` stores the set of owned sheet names — keyed from the chart the orchestrator
+names, which is the same string. Sheet names are the identity Excel hands the guard, so no adapter call
+site changes and no fake needs a new setup. `ProtectionOwnershipSource.InvalidateAll` is called from
+`RefreshSheetCommand.ResetProtectionArming` and `ResetSessionState`, so a previous workbook's sheet
+names cannot authorise a write in the next.
+
 ### 12.3 One refresh flow: manual and automatic differ only by a mode (P2, must-fix, owner directive)
 
 **Cause.** [`RefreshSheetCommand.RunForExcel()`](../../src/GanttCreator.AddIn/RefreshSheetCommand.cs)

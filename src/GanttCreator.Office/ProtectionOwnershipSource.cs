@@ -1,8 +1,10 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
-/// Supplies the fact that the add-in owns the protection currently applied to the visible Gantt
-/// worksheet (ADR-0055).
+/// Supplies the fact that the add-in owns the protection currently applied to a Gantt chart
+/// worksheet (ADR-0055, keyed per chart by ADR-0078 D7).
 /// </summary>
 /// <remarks>
 /// The guard cannot discover this for itself: Excel reports <c>ProtectContents</c> for any
@@ -13,13 +15,29 @@ namespace GanttCreator.Office;
 public interface IProtectionOwnershipSource
 {
     /// <summary>
-    /// Gets whether the protection on the Gantt worksheet is the add-in's own.
+    /// Gets whether the protection on the default chart's worksheet is the add-in's own.
     /// </summary>
     bool AddInOwnsProtection { get; }
+
+    /// <summary>
+    /// Gets whether the add-in owns the protection on one worksheet.
+    /// </summary>
+    /// <param name="sheetName">The worksheet name the guard is about to write, or null.</param>
+    /// <returns><see langword="true"/> when the add-in applied that sheet's protection.</returns>
+    /// <remarks>
+    /// <b>Why a sheet name, and why this may default.</b> The guard already holds the worksheet and
+    /// needs one fact, not a workbook walk, so the sheet's own name is the identity it can supply
+    /// (ADR-0055 forbids adding a step to the refresh). A source that knows one chart answers
+    /// <see cref="AddInOwnsProtection"/> for every sheet — exactly its old behaviour — so every
+    /// existing implementation and test fake keeps compiling and behaving as before. The shared
+    /// source overrides it with per-chart memory; the default can only ever authorise what the single
+    /// flag already authorised, which is the safe direction.
+    /// </remarks>
+    bool IsOwnedFor(string? sheetName) => AddInOwnsProtection;
 }
 
 /// <summary>
-/// The in-memory ownership flag the add-in sets when it reads the configuration.
+/// The in-memory ownership memory the add-in sets when it reads the configuration.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,31 +48,93 @@ public interface IProtectionOwnershipSource
 /// which is precisely the step ADR-0055 forbids.
 /// </para>
 /// <para>
-/// It is <see langword="false"/> until something sets it, so every caller that constructs a guard
-/// without an ownership source keeps today's behaviour exactly: a protected sheet refuses.
+/// It is empty until something sets it, so every caller that constructs a guard without an
+/// ownership source keeps today's behaviour exactly: a protected sheet refuses.
 /// </para>
 /// </remarks>
 public sealed class ProtectionOwnershipSource : IProtectionOwnershipSource
 {
-    private volatile bool _addInOwnsProtection;
+    private readonly Lock _gate = new();
 
     /// <summary>
-    /// The Excel session's single ownership flag, used by every guard constructed without an
+    /// The sheet names whose protection this session applied. In memory only. The member is named
+    /// for the fact it holds rather than for the collection it resembles: the architecture
+    /// discovery treats <c>Sheets.Add(</c>, <c>Names.Add(</c> and <c>ListObjects.Add(</c> as
+    /// workbook mutations, and this set is none of those.
+    /// </summary>
+    private readonly HashSet<string> _ownedProtectionOn = new(StringComparer.OrdinalIgnoreCase);
+
+    private volatile bool _defaultChartOwned;
+
+    /// <summary>
+    /// The Excel session's ownership memory, used by every guard constructed without an
     /// explicit source.
     /// </summary>
     /// <remarks>
-    /// One add-in runs in one Excel session and protects at most one visible Gantt worksheet at a
-    /// time, while roughly two dozen adapters each construct their own guard; threading this
-    /// instance through every one of those call sites would be noise with no behavioural gain. A
-    /// test that needs isolation passes its own instance, which the guard's constructor accepts.
-    /// It starts <see langword="false"/>, so nothing changes for a caller that never sets it.
+    /// One add-in runs in one Excel session, while roughly two dozen adapters each construct their
+    /// own guard; threading this instance through every one of those call sites would be noise with
+    /// no behavioural gain. A test that needs isolation passes its own instance, which the guard's
+    /// constructor accepts. It starts empty, so nothing changes for a caller that never sets it.
     /// </remarks>
     public static ProtectionOwnershipSource Shared { get; } = new();
 
     /// <inheritdoc />
-    public bool AddInOwnsProtection => _addInOwnsProtection;
+    public bool AddInOwnsProtection => _defaultChartOwned;
 
-    /// <summary>Records whether the add-in currently owns the Gantt worksheet's protection.</summary>
+    /// <inheritdoc />
+    /// <remarks>
+    /// Keyed by sheet, so a pass on one chart cannot authorise a write to another chart's protected
+    /// sheet. A single flag said "the add-in protects the one visible Gantt sheet", which
+    /// multi-chart made false.
+    /// </remarks>
+    public bool IsOwnedFor(string? sheetName)
+    {
+        if (string.IsNullOrWhiteSpace(sheetName))
+        {
+            return _defaultChartOwned;
+        }
+
+        lock (_gate)
+        {
+            return _ownedProtectionOn.Contains(sheetName);
+        }
+    }
+
+    /// <summary>Records whether the add-in currently owns the default chart's protection.</summary>
     /// <param name="addInOwnsProtection">The ownership fact, from the configuration just read.</param>
-    public void Set(bool addInOwnsProtection) => _addInOwnsProtection = addInOwnsProtection;
+    public void Set(bool addInOwnsProtection) => Set(addInOwnsProtection, chart: null);
+
+    /// <summary>Records whether the add-in currently owns one chart's protection.</summary>
+    /// <param name="addInOwnsProtection">The ownership fact, from the configuration just read.</param>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
+    public void Set(bool addInOwnsProtection, GanttChartRef? chart)
+    {
+        if (chart is null || chart.Id.IsDefault || string.IsNullOrWhiteSpace(chart.SheetName))
+        {
+            _defaultChartOwned = addInOwnsProtection;
+            return;
+        }
+
+        lock (_gate)
+        {
+            _ = addInOwnsProtection
+                ? _ownedProtectionOn.Add(chart.SheetName)
+                : _ownedProtectionOn.Remove(chart.SheetName);
+        }
+    }
+
+    /// <summary>Forgets every chart's ownership, so the next refresh re-establishes it.</summary>
+    /// <remarks>
+    /// Called when the active workbook changes and when the user opts out of protection: neither
+    /// fact is chart-scoped, and a stale "owned" answer would authorise a write to a sheet this
+    /// session has not protected.
+    /// </remarks>
+    public void InvalidateAll()
+    {
+        _defaultChartOwned = false;
+        lock (_gate)
+        {
+            _ownedProtectionOn.Clear();
+        }
+    }
 }
