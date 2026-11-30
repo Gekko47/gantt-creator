@@ -83,7 +83,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
     private readonly IExcelApplicationAdapter _adapter;
     private readonly ISheetChangeAnalyzer _analyzer;
     private readonly Action<ExcelDna.Integration.ExcelAction> _queueAsMacro;
-    private readonly Action _refresh;
+    private readonly Action? _refresh;
 
     /// <summary>
     /// Runs the pass for the chart captured when the change happened, or
@@ -162,8 +162,11 @@ internal sealed class GanttRefreshScheduler : IDisposable
             adapter,
             analyzer,
             QueueMacro,
-            RefreshSheetCommand.RunSilentForExcel,
-            ProtectionPreferences.Shared,
+
+            // No chart-less pass in production (plan §13.3): chartRefresh below always has a
+            // chart, and a burst that captured none is dropped rather than rendering chart 1.
+            refresh: null,
+            preferences: ProtectionPreferences.Shared,
             AutoRefreshPreferences.Shared,
             CommandBoundary.Instance.WriteTechnicalRecord,
             stateRefresh: () => RibbonStateService.Instance.RefreshAfterTableChange(),
@@ -176,7 +179,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         IExcelApplicationAdapter adapter,
         ISheetChangeAnalyzer analyzer,
         Action<ExcelDna.Integration.ExcelAction> queueAsMacro,
-        Action refresh,
+        Action? refresh = null,
         IProtectionPreferenceSource? preferences = null,
         IAutoRefreshPreferenceSource? autoRefresh = null,
         Action<string>? trace = null,
@@ -188,7 +191,14 @@ internal sealed class GanttRefreshScheduler : IDisposable
         _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
         _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
         _queueAsMacro = queueAsMacro ?? throw new ArgumentNullException(nameof(queueAsMacro));
-        _refresh = refresh ?? throw new ArgumentNullException(nameof(refresh));
+        if (refresh is null && chartRefresh is null)
+        {
+            throw new ArgumentNullException(
+                nameof(refresh),
+                "A scheduler needs a chart-bound refresh action or a plain one.");
+        }
+
+        _refresh = refresh;
         _preferences = preferences;
         _autoRefresh = autoRefresh;
         _trace = trace;
@@ -547,12 +557,25 @@ internal sealed class GanttRefreshScheduler : IDisposable
 
                 if (_chartRefresh is not null)
                 {
+                    // A workbook-level burst captured no chart. Rendering is chart work, and the
+                    // workbook's first chart is not the sheet the user is looking at (ADR-0078 D4),
+                    // so the burst is dropped rather than repainting chart 1 — including its
+                    // protection, which the release window would have re-applied to that sheet
+                    // (owner report 2026-11-30, plan §13.3).
+                    if (chart is null)
+                    {
+                        _trace?.Invoke(string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"gantt.refresh drop reason=no-chart scheduled=\"{target}\""));
+                        return;
+                    }
+
                     // The debounce window is long enough for the edited sheet to be deleted. The
                     // captured chart is checked HERE, on the Excel main thread, rather than at event
                     // time: acting on a chart that no longer exists would refuse for a chart the
                     // user removed, or be re-targeted at whichever chart now answers the same sheet
-                    // name. A null capture is the historical first-match pass and takes no check.
-                    if (chart is not null && !_analyzer.ChartStillExists(chart))
+                    // name.
+                    if (!_analyzer.ChartStillExists(chart))
                     {
                         _trace?.Invoke(string.Create(
                             CultureInfo.InvariantCulture,
@@ -564,7 +587,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
                 }
                 else
                 {
-                    _refresh();
+                    _refresh?.Invoke();
                 }
             }
         });

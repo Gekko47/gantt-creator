@@ -574,6 +574,16 @@ public sealed class RibbonStateSnapshotTests : IDisposable
             LastChart = chart;
             return GanttTableReadOutcome.Ok([], configurationPresent: true);
         }
+
+        /// <inheritdoc />
+        public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
+        {
+            // Plan §13.2: the targeted read is chart-scoped too, so the wrapper cannot leave it on
+            // the first chart.
+            ChartReadCount++;
+            LastChart = chart;
+            return GanttTableReadOutcome.Ok([], configurationPresent: true);
+        }
     }
 
     /// <summary>A locator that names one chart as the active one.</summary>

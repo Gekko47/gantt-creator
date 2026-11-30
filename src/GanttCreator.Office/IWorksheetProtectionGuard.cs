@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
@@ -45,4 +47,21 @@ public interface IWorksheetProtectionGuard
     /// <param name="target">The resolved target worksheet proxy.</param>
     /// <returns>The typed target protection outcome.</returns>
     ProtectionGuardOutcome QueryTarget(object? target);
+
+    /// <summary>
+    /// Reports the protection on one chart's worksheet, whatever sheet is active.
+    /// </summary>
+    /// <param name="chart">The chart the caller is about to write.</param>
+    /// <returns>The typed target protection outcome.</returns>
+    /// <remarks>
+    /// <b>Why a default member.</b> A refresh pass is authorised by the sheet it will write, not by
+    /// the sheet in front of the user: on a duplicated chart the two differ, and asking the active
+    /// sheet either refuses the pass for someone else's protection or authorises it with another
+    /// chart's ownership. Keying by chart needs the caller's chart, which
+    /// <see cref="QueryTarget(object?)"/> cannot express without re-interpreting its argument. The
+    /// default answers exactly as <see cref="Query()"/> does, so every existing implementation, fake
+    /// and test keeps today's behaviour; <see cref="ExcelWorksheetProtectionGuard"/> overrides it
+    /// with the chart's own sheet.
+    /// </remarks>
+    ProtectionGuardOutcome QueryForChart(GanttChartRef chart) => Query();
 }

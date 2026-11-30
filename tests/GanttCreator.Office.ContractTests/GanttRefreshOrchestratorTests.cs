@@ -1061,6 +1061,43 @@ public class GanttRefreshOrchestratorTests
     }
 
     /// <summary>
+    /// A pass for a duplicated chart applies THAT chart's setting overrides, not the workbook
+    /// globals (plan §13.1).
+    /// </summary>
+    /// <remarks>
+    /// The positive control for the fix that made a chart-2 column hide, size change and title
+    /// edit reach the render. Before it, the pipeline read <c>config.Settings</c> — the global
+    /// map — so the hidden column was measured at width 0 and the measurement refused, the size
+    /// never changed, and the title never updated. The hidden column is taken from the measured
+    /// set itself, so the assertion cannot pass because the name was never in it.
+    /// </remarks>
+    [Fact]
+    public void A_pass_for_a_duplicated_chart_measures_with_that_charts_overrides()
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows =
+            [
+                Row(1, null, "As-Planned Activity", "Design", new DateOnly(2024, 1, 8), new DateOnly(2024, 1, 19)),
+            ],
+        };
+        string hidden = ExcelSceneBuildRequestFactory.MeasuredColumns[0];
+        GanttChartId id = GanttChartId.New();
+        fakes.ChartSettings = new Dictionary<GanttChartId, IReadOnlyDictionary<string, string>>
+        {
+            [id] = new Dictionary<string, string> { [GanttColumnVisibility.SettingKey] = hidden },
+        };
+        GanttChartRef chart = new(id, "Gantt Data (2)", "tblGanttData_2");
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(chart);
+
+        Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
+        Assert.DoesNotContain(hidden, fakes.LastMeasuredColumns);
+        Assert.Equal(ExcelSceneBuildRequestFactory.MeasuredColumns.Count - 1, fakes.LastMeasuredColumns.Count);
+        Assert.Equal(chart, fakes.LastPortChart);
+    }
+
+    /// <summary>
     /// The three targets are each positive, so no row is normalised to a height that
     /// Excel cannot store.
     /// </summary>

@@ -67,6 +67,10 @@ public class ExcelGanttTableReader(
     /// <inheritdoc />
     public GanttTableReadOutcome ReadForChart(GanttChartRef? chart) => ReadCore(chart);
 
+    /// <inheritdoc />
+    public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) =>
+        ReadRowsCore(chart, rowNumbers);
+
     private GanttTableReadOutcome ReadCore(GanttChartRef? chart)
     {
         Application? application = _application;

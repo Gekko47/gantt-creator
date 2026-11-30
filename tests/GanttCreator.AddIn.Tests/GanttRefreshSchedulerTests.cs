@@ -716,6 +716,9 @@ public sealed class GanttRefreshSchedulerTests
         Assert.Equal(1, captures);
         Assert.Equal(0, plainRefreshes);
 
+        // Plan §13.3: a change that captures no chart is a workbook-level burst and is DROPPED.
+        // The pass that used to re-render — and re-protect — the workbook's first chart no longer
+        // runs, so the transported chart is still the first burst's and no plain pass is used.
         expected = null;
         onChanged!("\"Book|Gantt Data (2)\"!D6");
 
@@ -725,8 +728,8 @@ public sealed class GanttRefreshSchedulerTests
         Assert.True(macros.TryDequeue(out ExcelAction? second));
         second!();
 
-        Assert.Null(transported);
-        Assert.False(transportHadValue);
+        Assert.Equal(chart, transported);
+        Assert.True(transportHadValue);
         Assert.Equal(2, captures);
         Assert.Equal(0, plainRefreshes);
     }
@@ -864,14 +867,16 @@ public sealed class GanttRefreshSchedulerTests
     }
 
     /// <summary>
-    /// With no chart to name, the command pass keeps the historical first-match path.
+    /// With no chart to name, the burst is dropped rather than rendering the first chart.
     /// </summary>
     /// <remarks>
-    /// A one-chart workbook, and a host whose locator cannot answer, both land here: the pass must
-    /// still run, exactly as it did before the chart travelled with the command.
+    /// Plan §13.3. The historical first-match pass is deleted: a burst that captured no chart is a
+    /// workbook-level change, and rendering the workbook's FIRST chart repainted — and re-protected
+    /// — a sheet the user was not looking at (owner report 2026-11-30). The ribbon projection still
+    /// runs; only the render is dropped.
     /// </remarks>
     [Fact]
-    public void A_command_scheduled_pass_with_no_resolvable_chart_keeps_the_first_match_path()
+    public void A_command_scheduled_pass_with_no_resolvable_chart_is_dropped()
     {
         GanttChartRef? transported = null;
         bool chartRefreshed = false;
@@ -900,7 +905,7 @@ public sealed class GanttRefreshSchedulerTests
         Assert.True(macros.TryDequeue(out ExcelAction? macro));
         macro!();
 
-        Assert.True(chartRefreshed);
+        Assert.False(chartRefreshed, "A burst with no chart must not render the first chart.");
         Assert.Null(transported);
         Assert.Equal(0, plainRefreshes);
     }

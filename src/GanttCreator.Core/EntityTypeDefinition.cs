@@ -26,6 +26,11 @@ public sealed class EntityTypeDefinition
     /// The permitted label positions, or empty when the permitted subset is
     /// resolved from the row's required named style.
     /// </param>
+    /// <param name="acceptsRowStyleKey">
+    /// Whether a <c>StyleKey</c> cell may name a user style for this type, or <see langword="null"/>
+    /// to follow <paramref name="requiresStyleKey"/>. The Delineator requires a key but owns its own
+    /// preset, so it sets this false (owner report 2026-11-30).
+    /// </param>
     public EntityTypeDefinition(
         GanttEntityType type,
         string displayName,
@@ -34,7 +39,8 @@ public sealed class EntityTypeDefinition
         string defaultStyleKey,
         EntityColourCapability colourCapability,
         bool requiresStyleKey,
-        IReadOnlySet<GanttLabelPosition> allowedLabelPositions)
+        IReadOnlySet<GanttLabelPosition> allowedLabelPositions,
+        bool? acceptsRowStyleKey = null)
     {
         ArgumentNullException.ThrowIfNull(displayName);
         ArgumentNullException.ThrowIfNull(defaultStyleKey);
@@ -47,6 +53,7 @@ public sealed class EntityTypeDefinition
         DefaultStyleKey = defaultStyleKey;
         ColourCapability = colourCapability;
         RequiresStyleKey = requiresStyleKey;
+        AcceptsRowStyleKey = acceptsRowStyleKey ?? requiresStyleKey;
         AllowedLabelPositions = allowedLabelPositions.ToFrozenSet();
     }
 
@@ -76,6 +83,18 @@ public sealed class EntityTypeDefinition
 
     /// <summary>Whether the row must supply a <c>StyleKey</c>.</summary>
     public bool RequiresStyleKey { get; }
+
+    /// <summary>
+    /// Whether a <c>StyleKey</c> cell may name a user style for this type.
+    /// </summary>
+    /// <remarks>
+    /// Two different questions, separated because one flag was doing both jobs. A Delineator must
+    /// carry a key (validation) but must not let that key select a custom style: its line comes from
+    /// its own preset, and a custom activity style applied to it usually has no stroke, so honouring
+    /// the key rendered the delineator invisible (owner report 2026-11-30). Every other type that
+    /// requires a key — Custom Activity, Custom Milestone — accepts one.
+    /// </remarks>
+    public bool AcceptsRowStyleKey { get; }
 
     /// <summary>
     /// The permitted label positions, or empty when the permitted subset is

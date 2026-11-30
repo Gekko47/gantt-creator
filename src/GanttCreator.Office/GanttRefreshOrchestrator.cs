@@ -362,13 +362,21 @@ public sealed class GanttRefreshOrchestrator(
 
         long configRead = Stopwatch.GetTimestamp();
 
+        // One effective settings map for THIS pass: the chart's overrides over the workbook globals
+        // (ADR-0078 D5/D7). ConfigReadOutcome.SettingsFor returns the global instance unchanged for
+        // the default chart, so a one-chart workbook allocates nothing and behaves exactly as before.
+        // Every decision below reads this local: a chart-presentation key the ribbon wrote to
+        // tblGanttChartSettings is then the value the render actually uses (owner report 2026-11-30,
+        // where size, title and column visibility changed on chart 2 were written and then ignored).
+        IReadOnlyDictionary<string, string> settings = config.SettingsFor(chart?.Id);
+
         // Step 2b. Arm the add-in's own protection, BEFORE the guard below, because arming is what
         // makes the guard's authorisation true for the sheet it protects. It runs once per session:
         // the state object says whether it is already in force, so a refresh that follows one just
         // reads a bool. It cannot refuse the refresh — a chart that renders without the lock is the
         // previous behaviour and is strictly better than no chart at all — so a refused write is
         // recorded and retried next pass.
-        bool protects = ProtectsGanttSheet(config);
+        bool protects = ProtectsGanttSheet(settings);
         _protectionArming?.Arm(protects, chart);
 
         // Step 2c. Record protection ownership from the configuration just read (ADR-0055), so the
@@ -391,7 +399,14 @@ public sealed class GanttRefreshOrchestrator(
         // Step 3. The mutation boundary, consulted before any write. A protected
         // worksheet would otherwise be discovered halfway through, leaving a
         // half-written sheet behind.
-        ProtectionGuardOutcome protection = _protectionGuard.Query();
+        //
+        // The question is about the sheet this pass will WRITE, not the sheet in front of the user:
+        // on a duplicated chart the two differ, and the active-sheet answer either refused the pass
+        // for another chart's protection or authorised it with another chart's ownership (plan
+        // §13.5). A pass with no chart keeps the active-sheet question.
+        ProtectionGuardOutcome protection = chart is not null
+            ? _protectionGuard.QueryForChart(chart)
+            : _protectionGuard.Query();
         if (protection != ProtectionGuardOutcome.NotProtected)
         {
             return Refuse(
@@ -713,7 +728,7 @@ public sealed class GanttRefreshOrchestrator(
         // every Refresh after a hide into "The worksheet columns could not be measured."
         // Excluding it also moves the plot left by that column's width.
         PanelGridOutcome grid = _panelMeasurement.Measure(
-            ExcelSceneBuildRequestFactory.MeasuredColumnsFor(config.Settings),
+            ExcelSceneBuildRequestFactory.MeasuredColumnsFor(settings),
             measuredBodyHeights,
             chart);
         if (!grid.Succeeded)
@@ -734,7 +749,7 @@ public sealed class GanttRefreshOrchestrator(
         // custom style would validate and then fail to resolve at render time.
         SceneBuildRequestOutcome request = _requestFactory.Create(
             events,
-            config.Settings,
+            settings,
             config.Styles,
             grid.Grid!,
             config.Metrics);
@@ -790,8 +805,8 @@ public sealed class GanttRefreshOrchestrator(
         // overlaps the chart. Omitting the request deletes an owned ChartTitle, and
         // the next refresh with any visible column re-creates it — the title returns
         // without a separate command.
-        string? chartTitle = config.Settings.TryGetValue("ChartTitle", out string? title) ? title : null;
-        bool showTitle = !config.Settings.TryGetValue("ShowTitle", out string? showText)
+        string? chartTitle = settings.TryGetValue("ChartTitle", out string? title) ? title : null;
+        bool showTitle = !settings.TryGetValue("ShowTitle", out string? showText)
             || !string.Equals(showText, "FALSE", StringComparison.Ordinal);
         PanelCellGrid? titleGrid = grid.Grid;
         int titleColumnCount = titleGrid?.Columns.Count ?? 0;
@@ -810,9 +825,9 @@ public sealed class GanttRefreshOrchestrator(
         // owned textbox on every pass, which reads as a flicker rather than a decision. The
         // measurement is consulted only when the workbook carries no setting at all, because
         // then nothing else is authoritative.
-        bool settingNamesHiddenColumns = config.Settings.ContainsKey(GanttColumnVisibility.SettingKey);
+        bool settingNamesHiddenColumns = settings.ContainsKey(GanttColumnVisibility.SettingKey);
         bool columnsGone = settingNamesHiddenColumns
-            ? SettingHidesEveryColumn(config.Settings)
+            ? SettingHidesEveryColumn(settings)
             : titleColumnCount == 0;
 
         string titleOmission = (showTitle, IsBlank: string.IsNullOrWhiteSpace(chartTitle), HasGrid: titleGrid is not null) switch
@@ -946,7 +961,7 @@ public sealed class GanttRefreshOrchestrator(
         // deleted, which is what a create/delete oscillation needs to be attributable.
         TraceRefreshPhases(
             reconcile,
-            config.Settings,
+            settings,
             new PhaseTimings(
                 refreshStarted,
                 tableRead,
@@ -1041,15 +1056,15 @@ public sealed class GanttRefreshOrchestrator(
     /// <summary>
     /// Reads whether the workbook records that the add-in owns the Gantt worksheet's protection.
     /// </summary>
-    /// <param name="config">The configuration this refresh already read.</param>
+    /// <param name="settings">The effective settings for this pass's chart.</param>
     /// <returns><see langword="true"/> unless the setting is explicitly <c>FALSE</c>.</returns>
     /// <remarks>
     /// Absent means "on", which is the key's catalogue default: a workbook written before schema 22
     /// reports a schema mismatch and is repaired by Initialise, so the fallback only matters while
     /// a configuration is being built.
     /// </remarks>
-    private static bool ProtectsGanttSheet(ConfigReadOutcome config) =>
-        !config.Settings.TryGetValue(_protectGanttSheetSettingKey, out string? value)
+    private static bool ProtectsGanttSheet(IReadOnlyDictionary<string, string> settings) =>
+        !settings.TryGetValue(_protectGanttSheetSettingKey, out string? value)
         || !string.Equals(value, "FALSE", StringComparison.Ordinal);
 
     /// <summary>

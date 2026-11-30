@@ -207,7 +207,12 @@ internal static class RefreshSheetCommand
             // The same sink the window uses, so a repair is visible in the log next to the
             // protection lines it produces.
             ExcelWorksheetProtectionPort port = new(application, CommandBoundary.Instance.WriteTechnicalRecord);
-            WorksheetProtectionState? state = port.Read();
+
+            // The chart the user is looking at, so a repair on chart 2 cycles CHART 2's protection.
+            // With no chart the port resolves the workbook's first chart, which protected chart 1
+            // whenever anything ran on another sheet (plan §13.5).
+            GanttChartRef? chart = ResolveActiveChart(application);
+            WorksheetProtectionState? state = port.Read(chart);
             if (state is null || !state.ContentsProtected)
             {
                 return;
@@ -215,7 +220,7 @@ internal static class RefreshSheetCommand
 
             // Protect cycles the protection (release -> set the option -> re-protect), which is the
             // only way to set a property the host refuses in the current state.
-            _ = port.Protect();
+            _ = port.Protect(chart: chart);
         }
 #pragma warning disable CA1031
         catch
@@ -301,9 +306,6 @@ internal static class RefreshSheetCommand
     /// pass that runs after the user switches sheets still renders the edited chart.
     /// </param>
     internal static void RunSilentForChart(GanttChartRef? chart) => Run(chart, RefreshMode.Automatic);
-
-    /// <summary>Runs a silent refresh with no chart: the historical first-match pass.</summary>
-    internal static void RunSilentForExcel() => RunSilentForChart(chart: null);
 
     /// <summary>The one refresh flow both entry points run.</summary>
     /// <param name="chart">

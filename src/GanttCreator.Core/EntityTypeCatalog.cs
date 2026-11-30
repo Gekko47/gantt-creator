@@ -239,7 +239,12 @@ public static class EntityTypeCatalog
             "DefaultDelineator",
             EntityColourCapability.Stroke,
             requiresStyleKey: true,
-            _delineatorLabelPositions),
+            _delineatorLabelPositions,
+
+            // The line is drawn from the DefaultDelineator preset whatever the row's StyleKey
+            // names: a custom activity style has no stroke, so honouring one rendered the
+            // delineator invisible (owner report 2026-11-30).
+            acceptsRowStyleKey: false),
     ];
 
     /// <summary>Gets the catalogue entries in the exact entity-guide order.</summary>

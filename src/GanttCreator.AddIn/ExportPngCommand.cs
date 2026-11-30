@@ -243,6 +243,19 @@ internal static class ExportPngCommand
     internal static void RunForExcel()
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+
+        // ADR-0078 D4: an export acts on the chart the user is looking at. Without this the
+        // preflight read the workbook's first table, the first chart's globals and the first
+        // chart's panel, so a duplicate exported chart 1 (owner report 2026-11-30).
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? resolvedChart)
+            || resolvedChart is null)
+        {
+            return;
+        }
+
+        GanttChartRef chart = resolvedChart;
+
         Action<string> trace = CommandBoundary.Instance.WriteTechnicalRecord;
 
         // D9-5: the status bar is the non-modal channel; a user who hid it gets the dialog.
@@ -252,12 +265,18 @@ internal static class ExportPngCommand
             CommandErrorDialog.Show);
 
         EditableExportPreflightRequest preflight = new(
-            new ExcelGanttTableReader(application),
-            new ExcelConfigCatalogueReader(application),
-            new ExcelPanelGridMeasurement(application),
+            ExportPorts.TableReader(application, chart),
+            ExportPorts.ConfigReader(application, chart),
+            ExportPorts.Measurement(application, chart),
             EditableExportRequest.Create,
             ExportBoundsResolver.TryResolve,
             trace);
+
+        // The freshness pass refreshes the chart being exported, never the first one.
+        void EnsureChartCurrent()
+        {
+            RefreshSheetCommand.RunSilentForChart(chart);
+        }
 
         ExportPngRequest request = new(
             preflight,
@@ -277,9 +296,6 @@ internal static class ExportPngCommand
 
         RibbonStateService.Instance.ActivateGanttTab();
     }
-
-    /// <summary>Runs the freshness step: the existing silent refresh entry (D10).</summary>
-    private static void EnsureChartCurrent() => RefreshSheetCommand.RunSilentForExcel();
 
     /// <summary>Runs one PNG export pipeline and presents its one-line result.</summary>
     /// <param name="request">The run's inputs; see <see cref="ExportPngRequest"/>.</param>

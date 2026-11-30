@@ -78,10 +78,11 @@ public sealed record GanttResolvedStyle
 public static class GanttStyleResolver
 {
     /// <summary>
-    /// Compatibility overload: resolves against an empty
-    /// <see cref="GanttStyleRegistry"/>, which — since the code-owned preset
-    /// fallback was removed — always refuses. No production caller remains; the
-    /// registry overload below is the render path.
+    /// Compatibility overload: resolves against an empty <see cref="GanttStyleRegistry"/>.
+    /// A built-in type refuses there, because its style is a workbook-owned row and an empty
+    /// registry means the configuration is damaged; a style-key type still reaches the code-owned
+    /// preset fallback in <see cref="TrySelect"/>. No production caller remains; the registry
+    /// overload below is the render path.
     /// </summary>
     /// <param name="type">The validated entity Type.</param>
     /// <param name="styleKey">The selected named style, or null.</param>
@@ -163,10 +164,13 @@ public static class GanttStyleResolver
             return false;
         }
 
-        bool usedFallback = styleKey is not null && !string.Equals(
-            selected.StyleKey,
-            styleKey,
-            StringComparison.Ordinal);
+        // The flag means "the row named a key that was not used". A built-in type still reports it,
+        // because its StyleKey cell is a real but unusable choice. The Delineator is the one type
+        // whose key is ignored BY DESIGN — it owns its preset — so it reports no substitution.
+        bool keyIgnoredByDesign = definition.RequiresStyleKey && !definition.AcceptsRowStyleKey;
+        bool usedFallback = styleKey is not null
+            && !keyIgnoredByDesign
+            && !string.Equals(selected.StyleKey, styleKey, StringComparison.Ordinal);
 
         // The text colour is validated on the same footing as fill and stroke: a
         // malformed catalogue value is an unavailable style, not a colour to be
@@ -215,7 +219,14 @@ public static class GanttStyleResolver
         GanttStyleRegistry registry,
         out StyleBase selected)
     {
+        // A row key is honoured for every type that does not own its own line preset. The
+        // Delineator is the only such type: it must carry a key but must render from
+        // DefaultDelineator, because honouring a custom activity style gave the line no stroke and
+        // rendered it invisible (owner report 2026-11-30). Every other type keeps the existing
+        // cross-style contract — an As-Planned Activity row may name an As-Built Activity style.
+        bool ownsOwnPreset = definition.RequiresStyleKey && !definition.AcceptsRowStyleKey;
         if (styleKey is not null
+            && !ownsOwnPreset
             && registry.TryGet(styleKey, out GanttStyleDefinition? registered)
             && registered is not null)
         {

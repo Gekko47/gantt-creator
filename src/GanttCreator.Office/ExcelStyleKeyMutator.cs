@@ -129,10 +129,12 @@ public class ExcelStyleKeyMutator(
                 StyleKeyMutationRefusalReason.TypeUnknown, bodyIndex);
         }
 
-        // The catalogue's RequiresStyleKey flag is the single authority for
-        // which types carry a style: Custom Activity and Custom Milestone
-        // (R5.6a); every other type is refused before any write.
-        if (EntityTypeCatalog.GetDefinition(type) is not { RequiresStyleKey: true })
+        // Two flags, two questions: RequiresStyleKey says the row must carry a key (validation),
+        // AcceptsRowStyleKey says the key may select a user style (authoring). The Delineator is
+        // the one type where they differ — it must carry a key but owns its own preset — so a
+        // custom key written there would be ignored by the render; refuse it before any write
+        // (owner report 2026-11-30).
+        if (EntityTypeCatalog.GetDefinition(type) is not { RequiresStyleKey: true, AcceptsRowStyleKey: true })
         {
             return StyleKeyMutationOutcome.Refused(
                 StyleKeyMutationRefusalReason.TypeNotCustomStyled, bodyIndex);

@@ -383,31 +383,8 @@ internal class RibbonStateService
     {
         GanttChartRef? chart = ActiveChart();
         return chart is not null && _tableReader is IChartAwareGanttTableReader aware
-            ? new ChartScopedTableReader(aware, _tableReader, chart)
+            ? new ChartScopedTableReader(aware, chart)
             : _tableReader;
-    }
-
-    /// <summary>
-    /// Presents one chart's reads as the plain reader the snapshot already consumes.
-    /// </summary>
-    /// <remarks>
-    /// The snapshot takes an <see cref="IGanttTableReader"/> and reads it several times; scoping the
-    /// reader once here keeps that call shape and makes every read the active chart's. The targeted
-    /// overload is unchanged: its row numbers are the same table's.
-    /// </remarks>
-    /// <param name="aware">The chart-aware reader.</param>
-    /// <param name="reader">The same reader as the plain port, for the targeted overload.</param>
-    /// <param name="chart">The chart every read is for.</param>
-    private sealed class ChartScopedTableReader(
-        IChartAwareGanttTableReader aware,
-        IGanttTableReader reader,
-        GanttChartRef chart) : IGanttTableReader
-    {
-        /// <inheritdoc />
-        public GanttTableReadOutcome Read() => aware.ReadForChart(chart);
-
-        /// <inheritdoc />
-        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => reader.Read(rowNumbers);
     }
 
     /// <summary>

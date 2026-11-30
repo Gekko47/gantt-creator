@@ -405,6 +405,41 @@ public class ExcelStyleKeyMutatorTests
     }
 
     [Fact]
+    public void SetStyleKey_refuses_a_delineator_even_though_it_requires_a_key()
+    {
+        // Plan §13.4. A Delineator carries a StyleKey (validation) but must not let it select a
+        // user style: its line comes from its own preset, and a custom activity style has no
+        // stroke, so honouring the key rendered the delineator invisible (owner report
+        // 2026-11-30). The refused-and-unwritten pair is the proof: the cell keeps whatever it
+        // had, so the render can never see a foreign key it must ignore.
+        var matrix = Matrix(Row(RowOneId, EntityTypeCatalog.Format(GanttEntityType.Delineator)));
+        Graph graph = SeededGraph(matrix, activeRow: 2);
+        graph.Catalogue = RegistryWith("MyStyle");
+
+        StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
+            .SetStyleKey("MyStyle");
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(StyleKeyMutationRefusalReason.TypeNotCustomStyled, outcome.Refusal);
+        Assert.Empty(graph.WrittenCells);
+    }
+
+    [Fact]
+    public void SetStyleKey_still_accepts_a_registered_key_on_a_custom_activity()
+    {
+        // The counterweight: the new AcceptsRowStyleKey gate must not narrow the two types whose
+        // StyleKey IS the row's choice. Same fixture as the delineator fact, opposite answer.
+        var matrix = Matrix(Row(RowOneId, EntityTypeCatalog.Format(GanttEntityType.CustomActivity)));
+        Graph graph = SeededGraph(matrix, activeRow: 2);
+        graph.Catalogue = RegistryWith("MyStyle");
+
+        StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
+            .SetStyleKey("MyStyle");
+
+        Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal);
+    }
+
+    [Fact]
     public void SetStyleKey_clears_a_blank_key_on_a_style_key_row()
     {
         // The dropdown's <c>None</c> item clears the cell: a blank key on a

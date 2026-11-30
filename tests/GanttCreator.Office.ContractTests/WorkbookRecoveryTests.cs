@@ -436,6 +436,13 @@ public class WorkbookRecoveryTests
             LastChart = chart;
             return outcome;
         }
+
+        public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
+        {
+            ChartReads++;
+            LastChart = chart;
+            return outcome;
+        }
     }
 
     private static SheetGraph GanttSheet(string name = "Gantt Data", params string[] tables) =>

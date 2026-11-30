@@ -1,6 +1,7 @@
 // Namespace alias rather than a wholesale using: Microsoft.Office.Interop.Excel
 // declares its own Action type, which would collide with System.Action under a
 // plain `using Microsoft.Office.Interop.Excel;`.
+using GanttCreator.Core;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace GanttCreator.Office;
@@ -117,6 +118,62 @@ public class ExcelWorksheetProtectionGuard(
                 : target is Excel._Worksheet sheet
                     ? ProtectedOutcome(sheet)
                     : ProtectionGuardOutcome.NoActiveWorkbook;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The chart names its own sheet, so this is the pass's target rather than the active one. A
+    /// refresh on a duplicated chart is then authorised, or refused, by ITS protection state — the
+    /// previous active-sheet answer could refuse a pass for the user's own protection on another
+    /// chart, or authorise it using that chart's ownership (plan §13.5).
+    /// </remarks>
+    public ProtectionGuardOutcome QueryForChart(GanttChartRef chart)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+
+        Excel.Application? application = _application;
+        if (application is null)
+        {
+            return ProtectionGuardOutcome.NoActiveWorkbook;
+        }
+
+        Excel.Workbook? workbook = application.ActiveWorkbook;
+        return workbook is null
+            ? ProtectionGuardOutcome.NoActiveWorkbook
+            : IsWorkbookStructureProtected(workbook)
+                ? ProtectionGuardOutcome.WorkbookStructureProtected
+                : GetSheetByName(workbook, chart.SheetName) is { } sheet
+                    ? ProtectedOutcome(sheet)
+                    : ProtectionGuardOutcome.NoActiveWorkbook;
+    }
+
+    /// <summary>Reads one worksheet by name. Test seam over the <c>Sheets</c> indexer.</summary>
+    /// <param name="workbook">The active workbook.</param>
+    /// <param name="sheetName">The worksheet name the chart carries.</param>
+    /// <returns>The worksheet, or <see langword="null"/> when the name does not resolve.</returns>
+    internal virtual Excel._Worksheet? GetSheetByName(Excel.Workbook workbook, string sheetName)
+    {
+        ArgumentNullException.ThrowIfNull(workbook);
+
+        if (string.IsNullOrWhiteSpace(sheetName))
+        {
+            return null;
+        }
+
+        Excel.Sheets? sheets = workbook.Sheets;
+        if (sheets is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return sheets[sheetName] as Excel._Worksheet;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

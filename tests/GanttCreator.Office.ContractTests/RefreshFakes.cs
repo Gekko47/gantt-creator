@@ -78,6 +78,14 @@ internal sealed class RefreshFakes
     public IReadOnlyDictionary<string, string> Settings { get; set; } = new Dictionary<string, string>();
 
     /// <summary>
+    /// The per-chart setting overrides the configuration read returns, so a test can prove
+    /// that a pass for a duplicated chart reads ITS values rather than the workbook globals
+    /// (ADR-0078 D5/D7, plan §13.1).
+    /// </summary>
+    public IReadOnlyDictionary<GanttChartId, IReadOnlyDictionary<string, string>> ChartSettings { get; set; } =
+        new Dictionary<GanttChartId, IReadOnlyDictionary<string, string>>();
+
+    /// <summary>
     /// The grid the panel measurement returns, or null for the Excel-like
     /// default.
     /// </summary>
@@ -601,6 +609,17 @@ internal sealed class RefreshFakes
             return Read();
         }
 
+        /// <summary>Reads the chart's rows, recording the chart the same way.</summary>
+        /// <param name="chart">The chart the rows belong to.</param>
+        /// <param name="rowNumbers">The worksheet row numbers to read.</param>
+        /// <returns>The targeted read outcome.</returns>
+        public GanttTableReadOutcome ReadRowsForChart(GanttChartRef? chart, IReadOnlyList<int> rowNumbers)
+        {
+            owner.ChartReadCount++;
+            owner.LastChartRequested = chart;
+            return Read(rowNumbers);
+        }
+
         public GanttTableReadOutcome Read()
         {
             owner.Steps.Add("Read");
@@ -639,7 +658,7 @@ internal sealed class RefreshFakes
         public ConfigReadOutcome Read()
         {
             owner.Steps.Add("Config");
-            return owner.ConfigReadRefused
+            ConfigReadOutcome outcome = owner.ConfigReadRefused
                 ? ConfigReadOutcome.Refused(ConfigReadRefusalReason.ConfigSheetMissing)
 
                 // A registry with one real style. An EMPTY registry is refused by the
@@ -674,6 +693,7 @@ internal sealed class RefreshFakes
                                 ActivityHeightPt: 12),
                         ]),
                     owner.Metrics);
+            return outcome with { ChartSettings = owner.ChartSettings };
         }
     }
 

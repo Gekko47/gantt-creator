@@ -769,6 +769,32 @@ public sealed class GanttStyleFormattingTests
     }
 
     [Fact]
+    public void Resolver_ignores_a_row_style_key_on_a_delineator()
+    {
+        // Plan §13.4. A Delineator must carry a StyleKey but owns its own preset: a custom
+        // activity style resolved for its row gave the line no stroke, so the delineator was
+        // drawn invisible (owner report 2026-11-30). The key is not honoured even when it
+        // resolves in the registry, and the answer is the type default rather than a fallback.
+        var registry = new GanttStyleRegistry([
+            Formatted(styleKey: "MyActivityStyle")]);
+
+        Assert.True(GanttStyleResolver.TryResolve(
+            GanttEntityType.Delineator,
+            registry,
+            "MyActivityStyle",
+            null,
+            null,
+            null,
+            null,
+            out GanttResolvedStyle? resolved,
+            out GanttStyleResolutionRefusal? refusal));
+
+        Assert.Null(refusal);
+        Assert.Equal("DefaultDelineator", resolved!.StyleKey);
+        Assert.False(resolved.UsedFallback);
+    }
+
+    [Fact]
     public void Resolver_falls_back_to_builtin_custom_milestone_preset_when_custom_style_is_deleted()
     {
         // Mirrors the Custom Activity case for Custom Milestone: a row whose

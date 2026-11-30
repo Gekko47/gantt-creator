@@ -201,6 +201,18 @@ internal static class SendToPowerPointCommand
     internal static void RunForExcel()
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+
+        // One chart for the window, the preflight and the staging shapes (ADR-0078 D4): a send
+        // acts on the chart the user is looking at, and three separate resolutions were how the
+        // window and the readers could disagree about which one that was.
+        if (!RefreshSheetCommand.TryResolveCommandChart(
+                application, CommandErrorDialog.Show, out GanttChartRef? resolvedChart)
+            || resolvedChart is null)
+        {
+            return;
+        }
+
+        GanttChartRef chart = resolvedChart;
         Action<string> trace = CommandBoundary.Instance.WriteTechnicalRecord;
         IWorksheetProtectionGuard guard = new ExcelWorksheetProtectionGuard(application);
 
@@ -213,8 +225,7 @@ internal static class SendToPowerPointCommand
         // ADR-0055: staging shape creation on a protected sheet is refused, so the window is
         // scoped to the pipeline only and the tab restore runs after it closes (ADR-0058). The
         // active chart names the sheet the staging shapes are created on.
-        using (RefreshSheetCommand.OpenProtectionWindow(
-            RefreshSheetCommand.ResolveActiveChart(application)))
+        using (RefreshSheetCommand.OpenProtectionWindow(chart))
         {
             // The lifecycle disposes this scope inside its finally; `using` is the
             // analyzer-satisfying double dispose, which ExcelApplicationStateScope guards,
@@ -226,9 +237,9 @@ internal static class SendToPowerPointCommand
             using PowerPointTransferAdapter adapter = new(new PowerPointProxyOwnership(), trace);
 
             SendToPowerPointRequest request = new(
-                new ExcelGanttTableReader(application),
-                new ExcelConfigCatalogueReader(application),
-                new ExcelPanelGridMeasurement(application),
+                ExportPorts.TableReader(application, chart),
+                ExportPorts.ConfigReader(application, chart),
+                ExportPorts.Measurement(application, chart),
                 EditableExportRequest.Create,
                 ExportBoundsResolver.TryResolve,
                 StagingLifecycle.Run,

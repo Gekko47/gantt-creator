@@ -448,6 +448,12 @@ public sealed class ProtectionGuardFirstTests
         // proceed.
         "src/GanttCreator.Office/ISceneBuildRequestFactory.cs",
         "src/GanttCreator.Office/ExcelSceneBuildRequestFactory.cs",
+        // Plan §13.2: the three chart-bound wrappers. Each is pure delegation over an
+        // already-constructed port - no COM proxy, no interop type, no statement that mutates
+        // anything - so a protection consultation here would be unreachable code rather than a
+        // missing guard. The protection question belongs to the pass (GanttRefreshOrchestrator)
+        // and to the adapters that actually write.
+        "src/GanttCreator.Office/ChartScopedPorts.cs",
         // R4.8A: the orchestrator's port and outcome. A pure interface declaration
         // with no statement and nothing to guard.
         "src/GanttCreator.Office/IGanttRefreshOrchestrator.cs",

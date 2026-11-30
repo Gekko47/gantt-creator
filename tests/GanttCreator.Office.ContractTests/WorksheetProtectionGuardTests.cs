@@ -399,6 +399,44 @@ public class WorksheetProtectionGuardTests
     }
 
     /// <summary>
+    /// A chart-scoped query asks for the CHART's sheet, not the active one (plan §13.5).
+    /// </summary>
+    /// <remarks>
+    /// The multi-chart half of the guard contract. With one chart the two sheets are the same and
+    /// the answer is unchanged — the 20 existing facts prove that — so this fact uses two different
+    /// sheets and asserts which one the guard asked about. Before the fix the pass on chart 2 was
+    /// authorised, or refused, by chart 1's state.
+    /// </remarks>
+    [Fact]
+    public void QueryForChart_asks_the_charts_own_sheet_not_the_active_one()
+    {
+        var application = new Mock<Excel.Application>();
+        var workbook = new Mock<Excel.Workbook>();
+        var activeSheet = new Mock<Excel._Worksheet>();
+        var chartSheet = new Mock<Excel._Worksheet>();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = workbook.SetupGet(w => w.ActiveSheet).Returns(activeSheet.Object);
+        _ = workbook.SetupGet(w => w.ProtectStructure).Returns(false);
+
+        var guard = new TestableGuard(application.Object)
+        {
+            StructureProtectedReturnValue = false,
+            SheetProtectedReturnValue = false,
+            SheetByNameReturnValue = chartSheet.Object,
+        };
+
+        ProtectionGuardOutcome outcome = guard.QueryForChart(
+            new GanttCreator.Core.GanttChartRef(
+                GanttCreator.Core.GanttChartId.New(),
+                "Gantt Data (2)",
+                "tblGanttData_2"));
+
+        Assert.Equal(ProtectionGuardOutcome.NotProtected, outcome);
+        Assert.Equal("Gantt Data (2)", guard.LastSheetName);
+    }
+
+
+    /// <summary>
     /// A guard whose protection-probe seams are injectable, so the contract test
     /// can prove the PIA properties are wired rather than hardcoded.
     /// </summary>
@@ -413,6 +451,18 @@ public class WorksheetProtectionGuardTests
 
         public bool StructureProtectedReturnValue { get; set; }
         public bool SheetProtectedReturnValue { get; set; }
+
+        /// <summary>The worksheet name the last chart-scoped query asked for.</summary>
+        public string? LastSheetName { get; private set; }
+
+        /// <summary>The worksheet the by-name lookup returns.</summary>
+        public Excel._Worksheet? SheetByNameReturnValue { get; set; }
+
+        internal override Excel._Worksheet? GetSheetByName(Excel.Workbook workbook, string sheetName)
+        {
+            LastSheetName = sheetName;
+            return SheetByNameReturnValue;
+        }
 
         internal override bool IsWorkbookStructureProtected(Excel.Workbook workbook) =>
             StructureProtectedReturnValue;
