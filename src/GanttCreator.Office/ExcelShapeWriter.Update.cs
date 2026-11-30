@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace GanttCreator.Office;
@@ -322,7 +323,22 @@ public partial class ExcelShapeWriter
         }
 
         string? bandBefore = DescribeBandShape(existing, request.PrimitiveId);
-        if (!ApplyGeometry(existing, request.Kind, request.Geometry, request.HostOwnsExtent))
+
+        // A host that refuses the write raises (0x800A03EC "The specified value is out of range"
+        // when the sheet is protected, 0x80070057 for an argument it will not take) rather than
+        // returning a refusal, and the live report named neither the primitive nor the box.
+        bool geometryApplied;
+        try
+        {
+            geometryApplied = ApplyGeometry(existing, request.Kind, request.Geometry, request.HostOwnsExtent);
+        }
+        catch (Exception ex) when (ex is COMException or ArgumentException)
+        {
+            TraceHostFailure(request, ex, "update-failed");
+            throw;
+        }
+
+        if (!geometryApplied)
         {
             return ShapeWriteOutcome.Refused(ShapeWriteRefusal.InvalidGeometry);
         }

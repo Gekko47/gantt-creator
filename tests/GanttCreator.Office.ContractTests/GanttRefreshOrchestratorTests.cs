@@ -1319,6 +1319,43 @@ public class GanttRefreshOrchestratorTests
     }
 
     /// <summary>
+    /// A measurement refusal records why it refused and which columns it measured.
+    /// </summary>
+    /// <remarks>
+    /// The record used to carry the enum alone, so the owner's "cannot measure the width" report
+    /// from a duplicated chart could not say which columns were measured or what the grid
+    /// objected to — the two facts that separate a hidden-column defect from a host one.
+    /// </remarks>
+    [Fact]
+    public void A_measurement_refusal_names_its_message_and_the_columns_it_measured()
+    {
+        (RefreshFakes fakes, _) = Ready();
+        fakes.MeasurementRefused = true;
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh();
+
+        Assert.Equal(GanttRefreshRefusal.MeasurementRefused, outcome.Refusal);
+
+        string refusal = Assert.Single(
+            trace,
+            line => line.Contains("refusal=MeasurementRefused", StringComparison.Ordinal));
+        Assert.Contains(
+            "message=The worksheet columns could not be measured.",
+            refusal,
+            StringComparison.Ordinal);
+
+        string measurement = Assert.Single(
+            trace,
+            line => line.Contains("measurement failed", StringComparison.Ordinal));
+        Assert.Contains("grid=", measurement, StringComparison.Ordinal);
+        Assert.Contains("columns=", measurement, StringComparison.Ordinal);
+        Assert.Contains("names=", measurement, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A blocking validation error with a chart ALREADY on the sheet stops the refresh, so a
     /// transient all-invalid table cannot wipe it (owner ruling 2026-11-16).
     /// </summary>

@@ -392,6 +392,28 @@ public partial class ExcelShapeWriter(
         return ShapeWriteOutcome.Refused(refusal);
     }
 
+    /// <summary>
+    /// Records a host refusal that escaped a geometry write, then lets it propagate unchanged.
+    /// </summary>
+    /// <param name="request">The request the host refused.</param>
+    /// <param name="failure">The exception the host raised.</param>
+    /// <param name="step">
+    /// The step that failed: <c>create-failed</c> for a creation, <c>update-failed</c> for an
+    /// in-place geometry write.
+    /// </param>
+    /// <remarks>
+    /// The 2026-11-29 and 2026-11-30 live reports carried the exception and the call site but
+    /// never the primitive or the rectangle, so "which shape, at what coordinates" had to be
+    /// inferred from the nearest inventory line. This adds evidence only: the exception is
+    /// rethrown unchanged, and no refusal policy changes here.
+    /// </remarks>
+    private void TraceHostFailure(OfficeShapeRequest request, Exception failure, string step)
+    {
+        _trace?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"gantt.shape {step} id={request.PrimitiveId} kind={request.Kind} hresult=0x{failure.HResult:X8} {DescribeGeometry(request.Geometry)}"));
+    }
+
     /// <summary>Renders a request's geometry into one bounded diagnostic field.</summary>
     /// <param name="geometry">The request's geometry.</param>
     /// <returns>A single-token description of the bounds or the line endpoints.</returns>

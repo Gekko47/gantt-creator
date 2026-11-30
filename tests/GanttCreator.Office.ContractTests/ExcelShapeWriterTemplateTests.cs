@@ -341,6 +341,38 @@ public sealed class ExcelShapeWriterTemplateTests
         Assert.Equal(["row-2:label", "row-4:label"], writer.GroupTextCalls[1].Names);
     }
 
+    /// <summary>
+    /// A host refusal on the create path names the primitive, the kind, the HRESULT and the
+    /// rectangle before it propagates.
+    /// </summary>
+    /// <remarks>
+    /// The 2026-11-29 and 2026-11-30 live records named the exception and the call site only, so
+    /// "which shape, at what coordinates" had to be read off the nearest inventory line. The
+    /// exception still propagates unchanged: the record is evidence, not a new refusal policy.
+    /// </remarks>
+    [Fact]
+    public void A_host_refusal_on_create_names_the_primitive_and_the_rectangle()
+    {
+        List<string> records = [];
+        TemplateWriter writer = new(
+            ActiveApplication().Object,
+            ClearGuard().Object,
+            failDuplication: false,
+            trace: records.Add,
+            throwOnAdd: true);
+
+        ArgumentException failure = Assert.Throws<ArgumentException>(
+            () => writer.Create(Rectangle("row-1:bar", y: 20)));
+
+        Assert.Equal(unchecked((int)0x80070057), failure.HResult);
+        string record = Assert.Single(
+            records,
+            line => line.Contains("create-failed", StringComparison.Ordinal));
+        Assert.Contains("id=row-1:bar", record, StringComparison.Ordinal);
+        Assert.Contains("hresult=0x80070057", record, StringComparison.Ordinal);
+        Assert.Contains("b=10,20,100,18", record, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_group_with_a_missing_shape_is_refused_before_any_write()
     {
@@ -431,8 +463,10 @@ public sealed class ExcelShapeWriterTemplateTests
     private sealed class TemplateWriter(
         object? application,
         IWorksheetProtectionGuard guard,
-        bool failDuplication)
-        : ExcelShapeWriter(application, guard, reuseTemplates: true)
+        bool failDuplication,
+        Action<string>? trace = null,
+        bool throwOnAdd = false)
+        : ExcelShapeWriter(application, guard, trace, reuseTemplates: true)
     {
         private readonly List<Excel.Shape> _shapes = [];
 
@@ -481,6 +515,15 @@ public sealed class ExcelShapeWriterTemplateTests
         internal override Excel.Shape? AddShape(Excel.Shapes shapes, OfficeShapeRequest request)
         {
             AddCalls++;
+            if (throwOnAdd)
+            {
+                // The host's refusal shape measured live: an ArgumentException carrying
+                // E_INVALIDARG, "The specified value is out of range" (the duplicate-chart record
+                // 0x80070057 on Shape.set_Left). A COMException with 0x800A03EC is the same family
+                // for Shapes.AddShape; both are caught by the writer's host-failure record.
+                throw new ArgumentException("The specified value is out of range.");
+            }
+
             Excel.Shape created = NewHostShape();
             _shapes.Add(created);
             Created.Add(created);

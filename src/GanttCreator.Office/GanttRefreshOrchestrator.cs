@@ -726,12 +726,18 @@ public sealed class GanttRefreshOrchestrator(
         // column measures as width 0, which PanelCellGrid refuses, so measuring it turned
         // every Refresh after a hide into "The worksheet columns could not be measured."
         // Excluding it also moves the plot left by that column's width.
+        IReadOnlyList<string> measuredColumns = ExcelSceneBuildRequestFactory.MeasuredColumnsFor(settings);
         PanelGridOutcome grid = _panelMeasurement.Measure(
-            ExcelSceneBuildRequestFactory.MeasuredColumnsFor(settings),
+            measuredColumns,
             measuredBodyHeights,
             chart);
         if (!grid.Succeeded)
         {
+            // The refusal record named only its enum, so the owner's "cannot measure the width"
+            // report could not say which columns were measured or what the grid objected to.
+            _trace?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.refresh measurement failed grid={grid.Refusal} columns={measuredColumns.Count} names={string.Join(',', measuredColumns)}"));
             return RefuseAfterWrites(
                 GanttRefreshRefusal.MeasurementRefused,
                 "The worksheet columns could not be measured.",
@@ -1576,9 +1582,33 @@ public sealed class GanttRefreshOrchestrator(
         // that refused at step 1 and one that refused at step 3 were indistinguishable in the log,
         // while only the exception path wrote a CommandError. The reason is the one fact a live
         // diagnosis needs, so it is recorded once, here.
-        _trace?.Invoke("gantt.refresh refusal=" + refusal);
+        _trace?.Invoke("gantt.refresh refusal=" + refusal + " message=" + OneLine(message));
         return GanttRefreshOutcome.Refused(refusal, message);
     }
+
+    /// <summary>Renders a refusal message as one bounded diagnostic field.</summary>
+    /// <param name="message">The user-facing explanation, or <see langword="null"/>.</param>
+    /// <returns>One line of at most <see cref="_maxTraceMessageLength"/> characters.</returns>
+    /// <remarks>
+    /// A record is one log line, so a message carrying a newline would split it and a long one
+    /// would bury the reason it is meant to explain. The refusal enum alone answered "which
+    /// check" but never "why", which is what a live diagnosis needs next.
+    /// </remarks>
+    private static string OneLine(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return "none";
+        }
+
+        string flattened = message.ReplaceLineEndings(" ").Trim();
+        return flattened.Length <= _maxTraceMessageLength
+            ? flattened
+            : flattened[.._maxTraceMessageLength] + "...";
+    }
+
+    /// <summary>The longest refusal message one diagnostic record carries.</summary>
+    private const int _maxTraceMessageLength = 160;
 
     /// <summary>
     /// Refuses with the worksheet writes that already landed before this point.
@@ -1615,7 +1645,7 @@ public sealed class GanttRefreshOrchestrator(
         // NOTHING, so "Initialise leaves a blank sheet" had no line naming the cause:
         // the log showed the row-warning pass and then silence. A silent failure path
         // is indistinguishable from a pipeline that never ran.
-        _trace?.Invoke("gantt.refresh refusal=" + refusal);
+        _trace?.Invoke("gantt.refresh refusal=" + refusal + " message=" + OneLine(message));
         return GanttRefreshOutcome.Refused(refusal, message, issues, durationCellsWritten, shapesWritten, styleKeyCellsWritten);
     }
 

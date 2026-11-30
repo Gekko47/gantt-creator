@@ -64,7 +64,19 @@ public partial class ExcelShapeWriter
             return duplicatedOutcome;
         }
 
-        Excel.Shape? created = AddShape(shapes, request);
+        Excel.Shape? created;
+        try
+        {
+            created = AddShape(shapes, request);
+        }
+        catch (Exception ex) when (ex is COMException or ArgumentException)
+        {
+            // The host's refusal is the operation's report, so it propagates unchanged. The
+            // record names the primitive and the rectangle, which the live reports could not.
+            TraceHostFailure(request, ex, "create-failed");
+            throw;
+        }
+
         if (created is null)
         {
             return RefuseCreate(request, ShapeWriteRefusal.HostRejected, "create");
