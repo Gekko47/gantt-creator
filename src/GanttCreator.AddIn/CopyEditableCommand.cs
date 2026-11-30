@@ -266,14 +266,20 @@ internal static class CopyEditableCommand
                 ExportBoundsResolver.TryResolve,
                 StagingLifecycle.Run,
                 scope,
+                // ADR-0078 D4: the chart names the sheet the staging shapes are created on.
+                // Without it each adapter resolved the workbook's first chart, so a copy taken
+                // from chart 2 created its staging shapes on chart 1's protected sheet and the
+                // host refused with "The specified value is out of range" (operation
+                // GC-20261130-220205-042-01).
                 new ExcelShapeWriter(
                     application,
                     guard,
                     trace,
                     ShapeOwnershipScheme.Staging,
-                    reuseTemplates: true),
-                new ExcelShapeGrouper(application, guard),
-                new ExcelShapeCopier(application, guard),
+                    reuseTemplates: true,
+                    chart: chart),
+                new ExcelShapeGrouper(application, guard, chart),
+                new ExcelShapeCopier(application, guard, chart),
                 new WindowsClipboardFormatReader(),
                 trace);
 

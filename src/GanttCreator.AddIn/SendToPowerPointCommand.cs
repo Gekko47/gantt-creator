@@ -244,14 +244,18 @@ internal static class SendToPowerPointCommand
                 ExportBoundsResolver.TryResolve,
                 StagingLifecycle.Run,
                 scope,
+                // ADR-0078 D4: the chart names the sheet the staging shapes are created on.
+                // Without it each adapter resolved the workbook's first chart, so a send taken
+                // from chart 2 staged its shapes on chart 1's protected sheet.
                 new ExcelShapeWriter(
                     application,
                     guard,
                     trace,
                     ShapeOwnershipScheme.Staging,
-                    reuseTemplates: true),
-                new ExcelShapeGrouper(application, guard),
-                new ExcelShapeCopier(application, guard),
+                    reuseTemplates: true,
+                    chart: chart),
+                new ExcelShapeGrouper(application, guard, chart),
+                new ExcelShapeCopier(application, guard, chart),
                 new WindowsClipboardFormatReader(),
                 adapter,
                 adapter,

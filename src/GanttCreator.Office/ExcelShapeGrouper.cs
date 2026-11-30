@@ -48,10 +48,15 @@ namespace GanttCreator.Office;
 /// <c>GroupItems</c> collection with no explanation.
 /// </para>
 /// </remarks>
+/// <param name="chart">
+/// The chart whose sheet the staged shapes live on, or <see langword="null"/> for the
+/// workbook's first chart (ADR-0078 D4).
+/// </param>
 public class ExcelShapeGrouper(
     object? application,
-    IWorksheetProtectionGuard? protectionGuard = null)
-    : StagingShapeAdapter(application, protectionGuard), IShapeGroupingPort
+    IWorksheetProtectionGuard? protectionGuard = null,
+    GanttChartRef? chart = null)
+    : StagingShapeAdapter(application, protectionGuard, chart), IShapeGroupingPort
 {
 
     /// <inheritdoc />

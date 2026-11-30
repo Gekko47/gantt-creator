@@ -39,13 +39,33 @@ namespace GanttCreator.Office;
 /// with no mutation.
 /// </param>
 /// <param name="protectionGuard">The shared read-only workbook-protection guard.</param>
+/// <param name="chart">
+/// The chart whose sheet the staged shapes are created on, or <see langword="null"/> for the
+/// workbook's historical first chart.
+/// </param>
 public abstract class StagingShapeAdapter(
     object? application,
-    IWorksheetProtectionGuard? protectionGuard = null) : ITableWalkSeams
+    IWorksheetProtectionGuard? protectionGuard = null,
+    GanttChartRef? chart = null) : ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
     private readonly IWorksheetProtectionGuard _protectionGuard =
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
+
+    /// <summary>
+    /// The chart whose sheet the staged shapes live on, or <see langword="null"/> for the
+    /// workbook's first chart.
+    /// </summary>
+    /// <remarks>
+    /// ADR-0078 D4. Both staging paths resolved the chart for the release window, the readers and
+    /// the measurement, then left the adapters that actually WRITE to a null chart — the
+    /// historical first match. With two charts that created the staging shapes on chart 1's sheet
+    /// while the window had released chart 2's: chart 1 was still protected by the chart lock, the
+    /// ownership guard waved the write through as ours, and Excel refused the create with "The
+    /// specified value is out of range" (owner report 2026-11-30, operation
+    /// GC-20261130-220205-042-01).
+    /// </remarks>
+    private readonly GanttChartRef? _chart = chart;
 
     /// <summary>
     /// ADR-0008 D4's first host check: queries the protection guard before any workbook
@@ -199,7 +219,7 @@ public abstract class StagingShapeAdapter(
 
         if (!GanttChartTableWalk.TryLocate(
                 sheets,
-                chart: null,
+                _chart,
                 this,
                 GanttChartContract.IsDataTableNameExact,
                 out Excel.Worksheet? worksheet,

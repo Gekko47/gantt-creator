@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using GanttCreator.Core;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace GanttCreator.Office;
@@ -37,10 +38,15 @@ namespace GanttCreator.Office;
 /// cast and degrades to the no-active-workbook refusal with no mutation.
 /// </param>
 /// <param name="protectionGuard">The shared read-only workbook-protection guard.</param>
+/// <param name="chart">
+/// The chart whose sheet the staged shapes live on, or <see langword="null"/> for the
+/// workbook's first chart (ADR-0078 D4).
+/// </param>
 public class ExcelShapeCopier(
     object? application,
-    IWorksheetProtectionGuard? protectionGuard = null)
-    : StagingShapeAdapter(application, protectionGuard), IShapeCopyPort
+    IWorksheetProtectionGuard? protectionGuard = null,
+    GanttChartRef? chart = null)
+    : StagingShapeAdapter(application, protectionGuard, chart), IShapeCopyPort
 {
     /// <inheritdoc />
     public ShapeWriteOutcome CopyStaged(string groupName)
