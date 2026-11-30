@@ -418,7 +418,9 @@ public class WorksheetProtectionGuardTests
         _ = workbook.SetupGet(w => w.ActiveSheet).Returns(activeSheet.Object);
         _ = workbook.SetupGet(w => w.ProtectStructure).Returns(false);
 
-        var guard = new TestableGuard(application.Object)
+        // An explicit source, so a Shared instance armed by another collection cannot short-circuit the
+        // ownership question and leave the by-name lookup unexercised.
+        var guard = new TestableGuard(application.Object, new ProtectionOwnershipSource())
         {
             StructureProtectedReturnValue = false,
             SheetProtectedReturnValue = false,

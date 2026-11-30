@@ -34,6 +34,24 @@ public interface IProtectionOwnershipSource
     /// flag already authorised, which is the safe direction.
     /// </remarks>
     bool IsOwnedFor(string? sheetName) => AddInOwnsProtection;
+
+    /// <summary>
+    /// Gets whether the add-in owns the protection on one chart's worksheet.
+    /// </summary>
+    /// <param name="chart">The chart the caller is about to write.</param>
+    /// <returns><see langword="true"/> when the add-in applied that chart's protection.</returns>
+    /// <remarks>
+    /// <b>Why a chart, when a sheet name was enough.</b> A worksheet name is cosmetic: renaming the sheet
+    /// left the name-keyed memory pointing at a name no sheet has, so the add-in refused its own protection
+    /// — and a different sheet that later took the old name inherited an authorisation it was never granted.
+    /// The chart's id is the identity arming already uses, so the two now agree. The default defers to the
+    /// name for implementations that know no charts; it authorises nothing the flag did not already.
+    /// </remarks>
+    bool IsOwnedFor(GanttChartRef chart)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        return IsOwnedFor(chart.SheetName);
+    }
 }
 
 /// <summary>
@@ -62,7 +80,21 @@ public sealed class ProtectionOwnershipSource : IProtectionOwnershipSource
     /// discovery treats <c>Sheets.Add(</c>, <c>Names.Add(</c> and <c>ListObjects.Add(</c> as
     /// workbook mutations, and this set is none of those.
     /// </summary>
+    /// <remarks>
+    /// Kept beside <see cref="_ownedProtectionCharts"/> for the legacy name-based question only. The id
+    /// set is authoritative; this one cannot survive a rename and must not be used to authorise.
+    /// </remarks>
     private readonly HashSet<string> _ownedProtectionOn = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The chart ids whose protection this session applied — the authoritative fact (ADR-0078 D7).
+    /// </summary>
+    /// <remarks>
+    /// Arming is keyed by <see cref="GanttChartId"/>, so ownership keyed the same way cannot disagree with
+    /// it, and a sheet rename cannot orphan it. The default chart shares one id across every un-identified
+    /// first chart, so it keeps <see cref="_defaultChartOwned"/> as well.
+    /// </remarks>
+    private readonly HashSet<GanttChartId> _ownedProtectionCharts = [];
 
     private volatile bool _defaultChartOwned;
 
@@ -100,8 +132,29 @@ public sealed class ProtectionOwnershipSource : IProtectionOwnershipSource
         }
     }
 
+    /// <summary>Gets whether the add-in owns the protection on one chart's worksheet.</summary>
+    /// <param name="chart">The chart the caller is about to write.</param>
+    /// <returns><see langword="true"/> when the add-in applied that chart's protection.</returns>
+    public bool IsOwnedFor(GanttChartRef chart)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+
+        // The id survives a rename; the name does not. The default chart shares one id across every
+        // un-identified first chart, so it is answered by the flag that was always its own.
+        if (chart.Id.IsDefault)
+        {
+            return _defaultChartOwned;
+        }
+
+        lock (_gate)
+        {
+            return _ownedProtectionCharts.Contains(chart.Id);
+        }
+    }
+
     /// <summary>Records whether the add-in currently owns the default chart's protection.</summary>
     /// <param name="addInOwnsProtection">The ownership fact, from the configuration just read.</param>
+    /// <remarks>Legacy: writes only the flag, so a caller with a chart must use the chart overload.</remarks>
     public void Set(bool addInOwnsProtection) => Set(addInOwnsProtection, chart: null);
 
     /// <summary>Records whether the add-in currently owns one chart's protection.</summary>
@@ -109,17 +162,31 @@ public sealed class ProtectionOwnershipSource : IProtectionOwnershipSource
     /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
     public void Set(bool addInOwnsProtection, GanttChartRef? chart)
     {
-        if (chart is null || chart.Id.IsDefault || string.IsNullOrWhiteSpace(chart.SheetName))
+        if (chart is null || string.IsNullOrWhiteSpace(chart.SheetName))
         {
             _defaultChartOwned = addInOwnsProtection;
             return;
         }
 
+        // Write BOTH keys while the name-based question survives: the id set is authoritative, and the
+        // name set keeps a legacy caller correct until C6 deletes it.
         lock (_gate)
         {
-            _ = addInOwnsProtection
-                ? _ownedProtectionOn.Add(chart.SheetName)
-                : _ownedProtectionOn.Remove(chart.SheetName);
+            if (addInOwnsProtection)
+            {
+                _ = _ownedProtectionCharts.Add(chart.Id);
+                _ = _ownedProtectionOn.Add(chart.SheetName);
+            }
+            else
+            {
+                _ = _ownedProtectionCharts.Remove(chart.Id);
+                _ = _ownedProtectionOn.Remove(chart.SheetName);
+            }
+        }
+
+        if (chart.Id.IsDefault)
+        {
+            _defaultChartOwned = addInOwnsProtection;
         }
     }
 
@@ -135,6 +202,7 @@ public sealed class ProtectionOwnershipSource : IProtectionOwnershipSource
         lock (_gate)
         {
             _ownedProtectionOn.Clear();
+            _ownedProtectionCharts.Clear();
         }
     }
 }

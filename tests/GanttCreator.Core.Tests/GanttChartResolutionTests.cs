@@ -182,12 +182,22 @@ public class GanttChartResolutionTests
             GanttChartContract.TableNameForOrdinal(2).ToUpperInvariant()));
     }
 
+    /// <summary>
+    /// A renamed sheet still names its chart: the table is the identity (plan §15 R10).
+    /// </summary>
+    /// <remarks>
+    /// The sheet name is cosmetic — a user can rename a worksheet at any time — so requiring it alongside
+    /// the table name meant a chart captured before a rename stopped resolving at the first filter: the pass
+    /// refused with "table missing" while the table sat under a new sheet name. A contract table name encodes
+    /// the chart's ordinal and is unique in a workbook, so it alone identifies the chart. A different table
+    /// still refuses, which the fact below pins.
+    /// </remarks>
     [Fact]
-    public void Another_charts_sheet_is_not_a_match()
+    public void A_renamed_sheet_still_matches_its_chart_by_table()
     {
         GanttChartRef chart = new(GanttChartId.Default, Sheet(2), GanttChartContract.TableNameForOrdinal(2));
 
-        Assert.False(GanttChartResolution.Matches(chart, Sheet(1), GanttChartContract.TableNameForOrdinal(2)));
+        Assert.True(GanttChartResolution.Matches(chart, "Schedule", GanttChartContract.TableNameForOrdinal(2)));
     }
 
     [Fact]

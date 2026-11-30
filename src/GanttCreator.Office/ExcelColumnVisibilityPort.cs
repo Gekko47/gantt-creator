@@ -114,9 +114,10 @@ public class ExcelColumnVisibilityPort(
             return ColumnVisibilityPortOutcome.Refused(ColumnVisibilityRefusalReason.TableMissing);
         }
 
-        // Ownership is keyed by sheet (ADR-0078 D7), so this question answers for the chart that
-        // owns the resolved table rather than for whichever chart last armed protection.
-        ProtectionGuardOutcome protection = _protectionGuard.QueryTarget(worksheet!);
+        // Ownership is keyed by the CHART (ADR-0078 D7, plan §15 C6a), so the question carries both the
+        // worksheet and the chart. Asking by worksheet alone passed only the sheet's name, which a user can
+        // rename, and a renamed sheet was refused as if the protection were foreign.
+        ProtectionGuardOutcome protection = _protectionGuard.QueryTarget(new ProtectionTarget(worksheet, chart));
         if (protection != ProtectionGuardOutcome.NotProtected)
         {
             return ColumnVisibilityPortOutcome.Refused(

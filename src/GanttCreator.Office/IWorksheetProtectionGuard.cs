@@ -3,6 +3,21 @@ using GanttCreator.Core;
 namespace GanttCreator.Office;
 
 /// <summary>
+/// A protection target: the worksheet a caller will write and the chart it belongs to.
+/// </summary>
+/// <param name="Worksheet">The worksheet the caller resolved, or <see langword="null"/> when it holds only a chart.</param>
+/// <param name="Chart">The chart that worksheet belongs to, or <see langword="null"/> when no chart is known.</param>
+/// <remarks>
+/// <b>Why a value rather than another interface member.</b> Ownership is a fact about the CHART, and a
+/// worksheet name is cosmetic, so a caller that has both must be able to say so. But a new guard member —
+/// required OR default — is intercepted by a <c>Moq</c> proxy and answered with
+/// <c>default(ProtectionGuardOutcome)</c>, which is <c>NoActiveWorkbook</c>: adding one refuses every command
+/// in the contract suite that uses a mock guard (measured 2026-11-30, 55 facts). Carrying both values inside
+/// the argument of the ONE member every fake already stubs adds the identity without adding a member.
+/// </remarks>
+public sealed record ProtectionTarget(object? Worksheet, GanttChartRef? Chart);
+
+/// <summary>
 /// A read-only port over the workbook-protection guard for destructive
 /// commands. The guard is the first check in every mutating adapter per
 /// ADR-0008 D4; it never mutates the workbook.
@@ -61,7 +76,8 @@ public interface IWorksheetProtectionGuard
     /// <see cref="QueryTarget(object?)"/> cannot express without re-interpreting its argument. The
     /// default answers exactly as <see cref="Query()"/> does, so every existing implementation, fake
     /// and test keeps today's behaviour; <see cref="ExcelWorksheetProtectionGuard"/> overrides it
-    /// with the chart's own sheet.
+    /// with the chart's own sheet. A caller that also holds the worksheet should prefer
+    /// <see cref="QueryTarget(object?)"/> with a <see cref="ProtectionTarget"/>, which carries both.
     /// </remarks>
     ProtectionGuardOutcome QueryForChart(GanttChartRef chart) => Query();
 }

@@ -156,7 +156,10 @@ public class ExcelWorksheetProtectionPort(
             return null;
         }
 
-        if (_target is Excel._Worksheet targeted)
+        // A worksheet-scoped port answers for ONE sheet and would otherwise ignore the caller's chart,
+        // so Protect(chart) could act on a sheet that is not the chart's (plan §15 C6a.4). The target
+        // still wins when no chart was named; with a chart, the chart decides.
+        if (chart is null && _target is Excel._Worksheet targeted)
         {
             return targeted;
         }

@@ -45,16 +45,9 @@ public class ExcelLabelPositionMutator(
         GanttLabelPosition? position,
         GanttChartRef? chart = null)
     {
-        // ADR-0008 D4: the shared protection guard is intentionally the first
-        // operation in this mutating entry point, before any workbook access.
-        ProtectionGuardOutcome protection = _protectionGuard.Query();
-        if (protection != ProtectionGuardOutcome.NotProtected)
-        {
-            return LabelPositionMutationOutcome.Refused(
-                protection == ProtectionGuardOutcome.NoActiveWorkbook
-                    ? LabelPositionMutationRefusalReason.NoActiveWorkbook
-                    : LabelPositionMutationRefusalReason.TargetProtected);
-        }
+        // ADR-0008 D4 asks for the guard before the first MUTATION. The target is not known until the
+        // chart's table is located, and asking the ACTIVE SHEET here refused a chart the user was not
+        // standing on (plan §15 R9). The one question is asked below, with both the worksheet and its chart.
 
         Application? application = _application;
         Workbook? workbook = application?.ActiveWorkbook;
@@ -69,7 +62,8 @@ public class ExcelLabelPositionMutator(
             return LabelPositionMutationOutcome.Refused(LabelPositionMutationRefusalReason.TableMissing);
         }
 
-        ProtectionGuardOutcome targetProtection = _protectionGuard.QueryTarget(worksheet);
+        ProtectionGuardOutcome targetProtection =
+            _protectionGuard.QueryTarget(new ProtectionTarget(worksheet, chart));
         if (targetProtection != ProtectionGuardOutcome.NotProtected)
         {
             return LabelPositionMutationOutcome.Refused(

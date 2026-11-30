@@ -275,8 +275,12 @@ public class ExcelStyleKeyMutatorTests
 
     private static IWorksheetProtectionGuard Protected()
     {
+        // The mutator asks its ONE question about the resolved target, which now carries the chart with the
+        // worksheet (plan §15 C6a). The active-sheet stub is kept so a regression that reintroduces the
+        // pre-flight still refuses here rather than passing.
         var mock = new Mock<IWorksheetProtectionGuard>();
         mock.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.SheetProtected);
+        mock.Setup(g => g.QueryTarget(It.IsAny<object>())).Returns(ProtectionGuardOutcome.SheetProtected);
         return mock.Object;
     }
 

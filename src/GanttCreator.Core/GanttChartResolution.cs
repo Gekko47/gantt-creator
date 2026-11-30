@@ -116,17 +116,27 @@ public static class GanttChartResolution
     /// <param name="sheetName">The candidate worksheet name.</param>
     /// <param name="tableName">The candidate data-table name.</param>
     /// <returns>
-    /// <see langword="true"/> when no chart was requested, or when both names match the chart's.
+    /// <see langword="true"/> when no chart was requested, or when the candidate is that chart's.
     /// </returns>
     /// <remarks>
-    /// Both comparisons are case-insensitive because Excel preserves whatever case a sheet or table was
-    /// created with. This is the filter an adapter applies after it has been handed a resolved chart: a
-    /// table belonging to a different chart is never accepted as a fallback.
+    /// <para>
+    /// <b>The table name is the identity; the sheet name is a hint.</b> A contract data-table name encodes the
+    /// chart's ordinal and is unique in a workbook, so it alone says which chart a located table is. The sheet
+    /// name is cosmetic — a user can rename a worksheet at any time — so requiring both names meant a chart
+    /// captured before a rename stopped resolving at the very first filter, and the pass refused with
+    /// "table missing" even though the table was right there under a new sheet name (owner report 2026-11-30).
+    /// </para>
+    /// <para>
+    /// A different chart's table is still refused: its name does not match. The sheet fallback exists only for
+    /// a chart reference that carries no table name.
+    /// </para>
     /// </remarks>
     public static bool Matches(GanttChartRef? chart, string sheetName, string tableName) =>
         chart is null
-        || (string.Equals(chart.SheetName, sheetName, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(chart.DataTableName, tableName, StringComparison.OrdinalIgnoreCase));
+        || (!string.IsNullOrEmpty(tableName)
+            && string.Equals(chart.DataTableName, tableName, StringComparison.OrdinalIgnoreCase))
+        || (chart.DataTableName.Length == 0
+            && string.Equals(chart.SheetName, sheetName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The chart a sheet names.

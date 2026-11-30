@@ -401,17 +401,26 @@ public class ExcelLabelPositionMutatorTests
         Assert.Empty(graph.WrittenCells);
     }
 
+    /// <summary>
+    /// The guard is consulted about the resolved target before the first write, and never about the
+    /// active sheet (plan §15 R9).
+    /// </summary>
+    /// <remarks>
+    /// The order changed deliberately. The mutator used to ask <c>Query()</c> — the ACTIVE SHEET — as its
+    /// first statement, which refused a chart the user was not standing on: the primary chart's ownership
+    /// lives on its chart id, which the active sheet never names. The guard is still the first thing that can
+    /// refuse, but it is asked with the worksheet and its chart, after a read-only resolution and before any
+    /// write. The `Times.Never` on <c>Query()</c> is what stops the pre-flight returning.
+    /// </remarks>
     [Fact]
-    public void SetLabelPosition_runs_the_protection_guard_before_any_workbook_access()
+    public void SetLabelPosition_asks_the_guard_about_the_target_and_never_the_active_sheet()
     {
-        // Positive guard-first test: the application is NULL, so reaching the
-        // workbook would report NoActiveWorkbook. Getting TargetProtected back
-        // proves the guard ran before any workbook/application access.
         var mock = new Mock<IWorksheetProtectionGuard>();
         mock.Setup(g => g.Query()).Returns(ProtectionGuardOutcome.SheetProtected);
-        var graph = new Graph { BodyMatrix = ThreeRowRun(), RowCount = 3, ActiveRow = 2 };
+        mock.Setup(g => g.QueryTarget(It.IsAny<object>())).Returns(ProtectionGuardOutcome.SheetProtected);
+        Graph graph = SeededGraph(ThreeRowRun(), activeRow: 2);
         var mutator = new TestableLabelMutator(
-            application: null,
+            graph.Application.Object,
             mock.Object,
             new StubCatalogueReader(() => graph.Catalogue),
             graph);
@@ -421,6 +430,7 @@ public class ExcelLabelPositionMutatorTests
         Assert.False(outcome.Succeeded);
         Assert.Equal(LabelPositionMutationRefusalReason.TargetProtected, outcome.Refusal);
         Assert.Empty(graph.WrittenCells);
+        mock.Verify(g => g.Query(), Times.Never);
     }
 
     [Fact]

@@ -132,7 +132,10 @@ public class ExcelDateLabelPositionMutator(
             return DateLabelMutationOutcome.Refused(DateLabelMutationRefusalReason.TableMissing);
         }
 
-        ProtectionGuardOutcome targetProtection = _protectionGuard.QueryTarget(worksheet);
+        // Asked with the chart, so a renamed sheet cannot make the add-in refuse its own protection
+        // (plan §15 C6a.2).
+        ProtectionGuardOutcome targetProtection =
+            _protectionGuard.QueryTarget(new ProtectionTarget(worksheet, chart));
         if (targetProtection != ProtectionGuardOutcome.NotProtected)
         {
             return DateLabelMutationOutcome.Refused(

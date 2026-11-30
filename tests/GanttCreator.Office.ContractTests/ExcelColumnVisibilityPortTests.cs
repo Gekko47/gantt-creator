@@ -210,7 +210,10 @@ public sealed class ExcelColumnVisibilityPortTests
     {
         Mock<IWorksheetProtectionGuard> guard = new();
         guard.Setup(g => g.Query()).Returns(outcome);
-        guard.Setup(g => g.QueryTarget(It.IsAny<Excel.Worksheet>())).Returns(outcome);
+
+        // The port asks about a ProtectionTarget now — the worksheet plus its chart — so the matcher is
+        // the argument type itself, not a worksheet (plan §15 C6a).
+        guard.Setup(g => g.QueryTarget(It.IsAny<object>())).Returns(outcome);
         return guard;
     }
 

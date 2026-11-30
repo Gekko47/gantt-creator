@@ -115,10 +115,26 @@ public class ExcelWorksheetProtectionGuard(
             ? ProtectionGuardOutcome.NoActiveWorkbook
             : IsWorkbookStructureProtected(workbook)
                 ? ProtectionGuardOutcome.WorkbookStructureProtected
-                : target is Excel._Worksheet sheet
-                    ? ProtectedOutcome(sheet)
-                    : ProtectionGuardOutcome.NoActiveWorkbook;
+                : ResolveTarget(target);
     }
+
+    /// <summary>Answers one target shape, authorising a scoped target by its chart first.</summary>
+    /// <param name="target">A <see cref="ProtectionTarget"/>, a worksheet, or something else.</param>
+    /// <returns>The typed target protection outcome.</returns>
+    /// <remarks>
+    /// A <see cref="ProtectionTarget"/> that names a chart the add-in owns is authorised without reading the
+    /// sheet at all, so a rename cannot make the add-in refuse its own protection. Anything else falls back to
+    /// the worksheet's own protection, which is the pre-existing answer.
+    /// </remarks>
+    private ProtectionGuardOutcome ResolveTarget(object? target) => target switch
+    {
+        ProtectionTarget { Chart: { } chart } when _ownershipSource.IsOwnedFor(chart) =>
+            ProtectionGuardOutcome.NotProtected,
+        ProtectionTarget { Worksheet: Excel._Worksheet scoped } => ProtectedOutcome(scoped),
+        ProtectionTarget => ProtectionGuardOutcome.NoActiveWorkbook,
+        Excel._Worksheet sheet => ProtectedOutcome(sheet),
+        _ => ProtectionGuardOutcome.NoActiveWorkbook,
+    };
 
     /// <inheritdoc />
     /// <remarks>
@@ -142,10 +158,15 @@ public class ExcelWorksheetProtectionGuard(
             ? ProtectionGuardOutcome.NoActiveWorkbook
             : IsWorkbookStructureProtected(workbook)
                 ? ProtectionGuardOutcome.WorkbookStructureProtected
-                : GetSheetByName(workbook, chart.SheetName) is { } sheet
-                    ? ProtectedOutcome(sheet)
-                    : ProtectionGuardOutcome.NoActiveWorkbook;
+                : _ownershipSource.IsOwnedFor(chart)
+                    // Ownership is a fact about the CHART, so it needs no sheet lookup: a sheet we own is
+                    // authorised even when the user renamed it after the chart was captured.
+                    ? ProtectionGuardOutcome.NotProtected
+                    : GetSheetByName(workbook, chart.SheetName) is { } sheet
+                        ? ProtectedOutcome(sheet)
+                        : ProtectionGuardOutcome.NoActiveWorkbook;
     }
+
 
     /// <summary>Reads one worksheet by name. Test seam over the <c>Sheets</c> indexer.</summary>
     /// <param name="workbook">The active workbook.</param>

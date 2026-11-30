@@ -841,6 +841,7 @@ wrong, not broken. Nothing throws, no test fails, and the user sees a plausible 
 | Refresh policy | `RefreshPolicy` / `PolicyFor(mode)` (§12.3) | the third shape `Run(orchestrator, …)` that skipped window and postlude | three steps were added without a chart and still compiled |
 | Settings | write: `WriteSettingsForActiveChart` → overrides | read: `config.Settings` in the pipeline | write per chart, read global: five reports (§13.1) |
 | Protection | arming keyed by chart, window keyed by chart, ownership keyed by sheet (§12.2) | `Protect(chart: null)` = the first chart; three callers pass null; `Query()` = the active sheet | chart 1 protected mid-session; wrong-sheet authorisation (§13.3, §13.5) |
+| Protection ownership | arming keyed by `GanttChartId` | ownership keyed by **sheet name**, with the default chart kept in a separate bool | a protected primary chart answers "not ours", so column visibility, label position and style-key writes refuse there while the same writes work on a duplicate (§15.2 R8) |
 | Style | mutator gated by `RequiresStyleKey`; resolver accepts any registered key | the type is never consulted at resolution | a delineator adopts a foreign style and vanishes (§13.4) |
 | Export | the chart-bound reader already existed — privately, in `RibbonStateService` | three commands rebuilt the adapter set chart-less | PNG exports chart 1; editable and PDF refuse (§13.2) |
 
@@ -863,6 +864,11 @@ workbook's settings" from "I forgot the chart", and `Protect(null)`/`FindGanttWo
    two-line entry point, a one-flag ownership field: none looks like a divergence until you list them together,
    as in 14.2.
 
+6. **A fixture can encode the wrong shape.** The ownership facts built chart 1 with `GanttChartId.New()`,
+   which is not what the primary chart resolves to, and the one fact that did use `GanttChartId.Default`
+   asked only the blank-name question. Every fact was green and the live path was red. A fixture that does
+   not use the shape the product produces tests the fixture.
+
 ### 14.4 The rule that was missing
 
 > A chart-scoped operation must receive its chart as a **required** argument, resolved once at the boundary.
@@ -870,6 +876,15 @@ workbook's settings" from "I forgot the chart", and `Protect(null)`/`FindGanttWo
 > integrity scan — and the type must say so.
 
 Every row of 14.2 is a violation of that rule, not a separate bug.
+
+A second rule follows from the first and was also missing:
+
+> A chart-scoped **fact** must be keyed by one identity, and that identity must be the chart. A name is a
+> label the user can change; a flag for "the first chart" is a second key for the same fact.
+
+§12.2 kept ownership under two keys — a `HashSet<string>` of sheet names for identified charts and a bool for
+the default one — and the guard can ask only the set. That is the same defect as a nullable chart argument,
+in data rather than in a signature: the omission is silent because the wrong answer is a valid one.
 
 ### 14.5 The consolidation path
 
@@ -951,11 +966,46 @@ the cosmetic member of the triple — [`GanttChartResolution.cs:140`](../../src/
 says so, and renaming a sheet is an ordinary user action with no hook in this code. After a rename on chart 2 the
 set still holds the old name, so the add-in refuses its own protection (a visible "the worksheet is protected"
 failure no command repairs without renaming back), and a **different** sheet that later takes the old name
-inherits ownership it was never granted — an authorisation it must not have. Fix without touching the guard
-interface, which §12.2 proved is a `Moq` trap: change the source member to
-`IsOwnedFor(string? sheetName, string? tableName)` as a default member and store the **table name**, the schema
-identity both the walk and [`GanttChartResolution.Matches`](../../src/GanttCreator.Core/GanttChartResolution.cs:126)
-already compare. One extra argument at the guard's one call site, no fake changes, rename-proof.
+inherits ownership it was never granted — an authorisation it must not have. The answer is to key the fact by a
+durable identity rather than by name. Both repair routes that look smallest are traps: adding the default chart's
+name to the set inherits this rename defect, and keying by table name needs a second workbook walk the guard cannot
+afford (ADR-0055). The confirmed live mechanism and the recommended key are recorded below, and scheduled as C6a.
+
+**Confirmed live (2026-11-30, owner report) — the prediction was the smaller half.** This two-key design already
+refuses on the **primary** chart with no rename needed: `ProtectionOwnershipSource.Set` records a default chart
+in `_defaultChartOwned` ([`ProtectionOwnershipSource.cs:112`](../../src/GanttCreator.Office/ProtectionOwnershipSource.cs:112))
+while `IsOwnedFor(string? sheetName)` consults the name set for any non-blank name
+([`:90-101`](../../src/GanttCreator.Office/ProtectionOwnershipSource.cs:90)). The primary chart resolves with
+`GanttChartId.Default`, so its sheet name is never in the set, and
+[`ProtectedOutcome`](../../src/GanttCreator.Office/ExcelWorksheetProtectionGuard.cs:202) answers
+`SheetProtected`. Every direct write outside a release window is refused as `TargetProtected`: column visibility
+([`ExcelColumnVisibilityPort.Apply`](../../src/GanttCreator.Office/ExcelColumnVisibilityPort.cs:119)), label
+position ([`ExcelLabelPositionMutator.cs:72`](../../src/GanttCreator.Office/ExcelLabelPositionMutator.cs:72),
+[`ExcelDateLabelPositionMutator.cs:135`](../../src/GanttCreator.Office/ExcelDateLabelPositionMutator.cs:135)) and
+the style key ([`ExcelStyleKeyMutator.cs:71`](../../src/GanttCreator.Office/ExcelStyleKeyMutator.cs:71)). The same
+writes succeed on a duplicate, which has a real id and therefore a name in the set. Refresh does not show it
+because the release window has already unprotected the sheet, so the ownership branch is never reached.
+
+**The obvious repair is a stopgap.** Adding the default chart's sheet name to the set closes the symptom in four
+lines, but it inherits the rename defect above on the primary chart, which the bool happened to survive: rename
+`Gantt Data` and the name key stops matching. It also keeps two keys for one fact. **The table-name variant above
+is not the answer either** — the guard holds only the worksheet, and learning its table needs a second workbook
+walk, which ADR-0055 forbids. **Key by `GanttChartId` instead**, the identity arming already uses, through one
+**default** guard member so no fake can be blinded:
+
+```csharp
+// IProtectionOwnershipSource
+bool IsOwnedFor(GanttChartRef chart) => IsOwnedFor(chart.SheetName);
+
+// IWorksheetProtectionGuard — the default answers today's question, so every fake is unchanged
+ProtectionGuardOutcome QueryTargetForChart(object? target, GanttChartRef chart) => QueryTarget(target);
+```
+
+`ProtectionOwnershipSource` gains a `HashSet<GanttChartId>`, `ExcelWorksheetProtectionGuard` overrides
+`QueryTargetForChart` to ask ownership by id for the supplied worksheet, and the three adapters pass the chart they
+already hold. Rename-proof, identical for both charts, additive, and no `Moq` blindness — the default is the safe
+answer, exactly as `QueryForChart` was in §13.5. `Set(bool)` and `AddInOwnsProtection` then serve only the
+`chart: null` path and are marked legacy.
 
 **R4 — §12.3 left the chart optional *inside* the orchestrator (P1, must-fix).**
 §12.3's "As implemented" note records that step 3 was not taken because "every chart-scoped adapter already
@@ -984,6 +1034,69 @@ is available for the first chart. **Verify** that
 [`FindAllCharts`](../../src/GanttCreator.Office/ExcelGanttChartLocator.cs:55) substitutes `GanttChartId.Default`
 when the id name is absent, and that `FindActive` therefore returns a ref on an un-identified first chart. If it
 already does, C6/C7 are mechanical. If not, the locator is the first edit, because everything else depends on it.
+
+**R8 — ownership is keyed by a name the user can change, and the default chart under a second key (P1,
+must-fix, ship now).** Confirmed live and reproduced in the code path, not inferred. The mechanism, the
+affected adapters, the reason refresh hides it and the reason the facts are green are recorded in R3's
+"Confirmed live" note; the repair options are compared there too. This is the highest-harm finding in this
+section: three ordinary user actions are unusable on the primary chart, and the workaround a user will reach
+for — use the second chart — is the one that hides the fault. It is small and independent of C1–C7, so it
+ships first, as **C6a** below.
+
+**Acceptance facts.**
+(a) `Ownership_is_remembered_by_chart_id`: `Set(true, defaultRef)` then `IsOwnedFor(defaultRef)` is true and
+`IsOwnedFor(secondRef)` is false; after `Set(false, defaultRef)` both false.
+(b) `A_guard_answers_for_the_chart_it_is_given`: with ownership recorded for the default chart and a sheet the
+guard reports as protected, `QueryTargetForChart(sheet, defaultRef)` is `NotProtected` and
+`QueryTargetForChart(sheet, secondRef)` is `SheetProtected` — the live path that refuses today, plus the
+safety direction §12.2 introduced.
+(c) `A_renamed_default_chart_stays_owned`: record with `(Default, "Gantt Data", "tblGanttData")`, then ask with
+`(Default, "Schedule", "tblGanttData")` — still owned. This is the fact the name-keyed store cannot pass, and
+it is why the stopgap is not acceptable as the fix.
+(d) `Set(bool)` is either removed or documented as the blank-name legacy path, with one fact fixing that
+choice, so the two-key hole cannot be reopened by a new caller.
+
+### 15.2a Further gaps found in the second review pass (2026-11-30)
+
+These survive R8 and would each stop a uniform flow on their own. They are ordered by what breaks first when a
+sheet is renamed, because rename is the only operation that turns a *valid* name into a wrong one without a
+command.
+
+**R9 — two guard questions in one method, and the first one cannot see the chart (P1, must-fix).**
+[`ExcelStyleKeyMutator.SetStyleKey`](../../src/GanttCreator.Office/ExcelStyleKeyMutator.cs:49) asks
+`_protectionGuard.Query()` — the **active sheet** — as its first statement, because ADR-0008 D4 requires the
+guard first in a mutating entry point. The chart is not resolved until line 66, and `QueryTarget(worksheet)` comes
+at line 71. On the primary chart the first question refuses before the chart-aware second question is ever asked:
+the active sheet is chart 1, `IsOwnedFor("Gantt Data")` consults the name set, and answers not-ours. So even a
+perfect `QueryTargetForChart` would not fix the style or label commands. The same pre-flight exists in
+[`ExcelLabelPositionMutator.cs:72`](../../src/GanttCreator.Office/ExcelLabelPositionMutator.cs:72) and
+[`ExcelDateLabelPositionMutator.cs:135`](../../src/GanttCreator.Office/ExcelDateLabelPositionMutator.cs:135);
+[`ExcelColumnVisibilityPort.Apply`](../../src/GanttCreator.Office/ExcelColumnVisibilityPort.cs:119) has no
+pre-flight, which is why it fails one layer later. Divergent flow: *pre-flight by active sheet, then by target
+sheet, then by chart elsewhere* — three questions, two of which ignore the chart. Rename: both name-based
+questions break. Moq: removing the pre-flight changes no interface, but every fake that stubs `Query()` for
+these adapters keeps a call that no longer happens — assert the absence, do not leave a dead stub.
+
+**R10 — resolution itself is rename-unsafe, so R8 alone cannot make a captured chart survive a rename (P1,
+must-fix).** [`GanttChartTableWalk.cs:161`](../../src/GanttCreator.Office/GanttChartTableWalk.cs:161) filters with
+[`GanttChartResolution.Matches`](../../src/GanttCreator.Core/GanttChartResolution.cs:126), which requires **both**
+the sheet name and the table name to match. `DataTableName` is the schema identity and is unique per chart by
+contract; `SheetName` is cosmetic. A ref captured before a rename (the scheduler's `_pendingChart`, a command's
+local, a port's constructor) therefore stops resolving at the walk, and the pass refuses with `TableMissing` or
+`WorksheetMissing` even though the protection arming — keyed by id — is correct. Divergent flow: *arming by id,
+resolution by name+table, ownership by name*. Rename: broken at resolution, before ownership is consulted. Moq:
+`Matches` is a static, so no fake is affected; the cost is a Core fact that pins the new rule and one that pins
+the old.
+
+**R11 — `QueryForChart` and the target-worksheet shortcut both bypass the chart (P2, must-fix).**
+(a) The `QueryForChart` added in §13.5 resolves with
+[`GetSheetByName(workbook, chart.SheetName)`](../../src/GanttCreator.Office/ExcelWorksheetProtectionGuard.cs:150),
+so it is name-keyed like everything else and returns `NoActiveWorkbook` for a renamed chart.
+(b) [`ExcelWorksheetProtectionPort.TryResolveWorksheet`](../../src/GanttCreator.Office/ExcelWorksheetProtectionPort.cs:159)
+returns `_target` when the port was built with one, **ignoring the `chart` argument entirely**, so
+`Protect(chart)` can act on a sheet that is not the chart's. Divergent flow: *the port's constructor outranks the
+caller's chart*. Rename: (a) breaks; (b) silently protects whatever `_target` is. Moq: none — both are concrete
+classes, which is why neither has a fake that could disagree.
 
 ### 15.3 Diagnosis: four mechanisms, one enabling condition
 
@@ -1053,6 +1166,66 @@ but the context.
 Each phase is one `refactor:` commit with **no behaviour change**, except where marked. Order is chosen so every
 phase is green alone and revert-safe alone.
 
+**C6a — one protection identity path (R8, R9, R10, R11; ships before C0).** One phase, because the four gaps are
+four faces of one decision: **a chart is identified by its `GanttChartId`; the table name is the schema identity;
+the sheet name is a hint.** Nothing may authorise, protect, unprotect or resolve by sheet name alone.
+
+*C6a.1 — ownership by id.* `ProtectionOwnershipSource`: add `HashSet<GanttChartId>`; implement
+`IsOwnedFor(GanttChartRef)` against it; keep `IsOwnedFor(string?)` only for the `chart: null` path and mark it
+legacy; `Set(bool)` legacy-marked. `IProtectionOwnershipSource`: the default member
+`IsOwnedFor(GanttChartRef chart) => IsOwnedFor(chart.SheetName)`.
+
+*C6a.2 — one guard question, asked with the chart.* **No new interface member.** A second attempt is the right
+one here, and the first attempt's failure is the finding: a new member — required **or** default — is intercepted
+by a `Moq` proxy and answered with `default(ProtectionGuardOutcome)`, which is `NoActiveWorkbook`, so every
+command in the contract suite that uses a mock guard refused (63 facts, measured 2026-11-30). A default member
+does **not** rescue this: Castle implements the member and never runs the interface body. The identity therefore
+travels inside the argument of the ONE member every fake already stubs:
+
+```csharp
+public sealed record ProtectionTarget(object? Worksheet, GanttChartRef? Chart);
+// IWorksheetProtectionGuard is unchanged apart from that type.
+```
+
+`ExcelWorksheetProtectionGuard.QueryTarget` resolves a `ProtectionTarget` through one switch: a chart the add-in
+owns authorises without reading the sheet (rename-proof), otherwise the worksheet's own protection decides — the
+pre-existing answer. `QueryForChart` stays for the orchestrator, which holds only a chart, and asks ownership by
+id first. `ExcelStyleKeyMutator` deletes the `Query()` pre-flight at line 49 and asks once, with the target;
+`ExcelLabelPositionMutator:72`, `ExcelDateLabelPositionMutator:135` and `ExcelColumnVisibilityPort:119` do the
+same via `QueryTarget(new ProtectionTarget(worksheet, chart))`. Fakes keep working because they already stub
+`QueryTarget(It.IsAny<object>())`.
+
+*C6a.3 — resolution survives a rename.* `GanttChartResolution.Matches(chart, sheetName, tableName)` matches on the
+chart's **table name** when it carries one, and treats the sheet name as a hint rather than a conjunct; `null`
+keeps today's "no filter" meaning. One Core fact for the new rule, one for the old rule that must still refuse a
+*different* chart's table, and one that a renamed sheet with the same table still resolves. No adapter changes —
+the walk at [`GanttChartTableWalk.cs:161`](../../src/GanttCreator.Office/GanttChartTableWalk.cs:161) and the
+reader, writer, port and locator all inherit it.
+
+*C6a.4 — the port stops outranking its caller.*
+[`TryResolveWorksheet`](../../src/GanttCreator.Office/ExcelWorksheetProtectionPort.cs:159) honours `_target` only
+when no chart was supplied, or when the target proves to be that chart's sheet; with a chart it resolves through
+the walk as every other path does. `Protect`/`Unprotect` lose the `chart = null` default at C6, not here, so this
+phase stays additive.
+
+This is the one phase with a user-visible behaviour change and it repairs a defect that exists today, so it is not
+a refactor and is not deferred.
+behaviour change and it repairs a defect that exists today, so it is not a refactor and is not deferred.
+- `src/GanttCreator.Office/ProtectionOwnershipSource.cs`: add `HashSet<GanttChartId>`; implement
+  `IsOwnedFor(GanttChartRef)` against it; keep `IsOwnedFor(string?)` as the blank-name legacy route; document
+  `Set(bool)` as legacy-only.
+- The same file's `IProtectionOwnershipSource`: the default member
+  `IsOwnedFor(GanttChartRef chart) => IsOwnedFor(chart.SheetName)`.
+- `src/GanttCreator.Office/IWorksheetProtectionGuard.cs`: the default member
+  `QueryTargetForChart(object? target, GanttChartRef chart) => QueryTarget(target)`.
+- `src/GanttCreator.Office/ExcelWorksheetProtectionGuard.cs`: override it as
+  `!IsWorksheetProtected(sheet) || _ownershipSource.IsOwnedFor(chart) ? NotProtected : SheetProtected`.
+- `ExcelColumnVisibilityPort.cs:119`, `ExcelLabelPositionMutator.cs:72`, `ExcelDateLabelPositionMutator.cs:135`,
+  `ExcelStyleKeyMutator.cs:71`: call `QueryTargetForChart(worksheet, chart)`.
+- Tests: the four R8 facts, plus the existing `ProtectionOwnershipChartTests` (5) and
+  `WorksheetProtectionGuardTests` (21) unchanged. Revert: remove the overrides and the default members restore
+  today's answer.
+
 **C0 — verify the first-chart ref exists (R7).** [`ExcelGanttChartLocator.cs:55`](../../src/GanttCreator.Office/ExcelGanttChartLocator.cs:55).
 One fact: a workbook whose first chart carries no `GanttCreator.ChartId` still yields a `GanttChartRef` with
 `Id == GanttChartId.Default`, and `FindActive` returns it. Nothing else starts until this is true, because C1-C7
@@ -1104,8 +1277,10 @@ replace "null means first" with "a ref whose id is Default".
   each collaborator in `GanttRefreshDependencies`.
 
 **C6 — protection names its chart (R3).**
-- `src/GanttCreator.Office/ProtectionOwnershipSource.cs`: `IsOwnedFor(string? sheetName, string? tableName)`
-  default member storing table names; `Set(bool, GanttChartRef)` only.
+- `src/GanttCreator.Office/ProtectionOwnershipSource.cs`: **after C6a**, delete `_defaultChartOwned` and
+  `AddInOwnsProtection` entirely once C0 has guaranteed a ref for every chart, so one identity remains; `Set(bool)`
+  and the sheet-name lookup go with them. Until then C6a's id set is authoritative and the legacy route serves only
+  the `chart: null` path.
 - `src/GanttCreator.Office/ExcelWorksheetProtectionPort.cs`: `Protect(GanttChartRef chart, bool repairCells)`,
   `Unprotect(GanttChartRef chart)`; `FindGanttWorksheet` loses its nullable path.
 - `src/GanttCreator.Office/WorksheetProtectionWindow.cs`: `Open(…, GanttChartRef chart)`.
@@ -1147,7 +1322,8 @@ each a `[Fact]` over source text. Together they turn §15.4's rules into a red b
 | C3 | `ConfigIntegrityCheckerTests` (9) + `ConfigIntegrityCheckerChartSheetTests` (3, from §12.1) | Office contract unchanged |
 | C4 | `ExcelStyleKeyMutatorTests` + `GanttStyleResolverTests`; §13.4's four required facts | +6 |
 | C5 | `RefreshModePolicyTests` (2) + `GanttRefreshSchedulerTests` (24) | AddIn 1,042 → +2 |
-| C6 | `WorksheetProtectionGuardTests` (20) + `ProtectionOwnershipChartTests` (5) | Office contract → +2 |
+| C6a | `WorksheetProtectionGuardTests` (21) + `ProtectionOwnershipChartTests` (5), both unchanged, plus the four R8 facts | Office contract → +4 |
+| C6 | `WorksheetProtectionGuardTests` (21) + `ProtectionOwnershipChartTests` (5) | Office contract → +2 |
 | C7 | `RibbonStateSnapshotTests` (28) with the refusal assertions | AddIn → +3 |
 | all | Architecture 154 + the four scans; Raster 129 untouched; mutation ≥ 90 % because §13.4 and §13.5 add branches with positive tests | Architecture → +5 |
 
@@ -1157,6 +1333,9 @@ C2 is the only phase whose revert is not purely additive (it renames a record me
 
 ### 15.8 Recommended order of work
 
+0. **C6a first.** Three user actions are refused on the primary chart today; the repair is four small files plus
+   two default members. Nothing in C0–C7 depends on it, and shipping it removes a safety finding from the backlog
+   rather than moving it.
 1. §13.1 (P0, four reports, one file), then §13.2 with its `ChartScopedTableReader` correction (P0).
 2. §13.3, §13.4, §13.5 (P1).
 3. C0-C3 as one `refactor:` sequence — this is where the class of defect is removed rather than the instances.
