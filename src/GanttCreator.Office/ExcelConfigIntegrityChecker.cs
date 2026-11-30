@@ -96,21 +96,23 @@ public class ExcelConfigIntegrityChecker(
             && ganttTable is not null;
         if (ganttFound)
         {
-            // The chart is a labelled worksheet plus its table. A table on any
-            // other worksheet is a state the product does not describe: the
-            // reader follows the table by name, but recovery and the plot anchor
-            // repair target the labelled sheet, so no path owns it. The
-            // configuration sheet is excluded because it is already reported by
-            // the stronger ScheduleDataOnConfig finding above — one table, one
-            // statement about what is wrong with it.
-            bool onLabelledSheet = GanttWorkbookContract.IsGanttSheetLabel(gantt!.Name);
+            // The chart is a worksheet that carries its table AND a sheet-scoped chart
+            // identity (ADR-0078 D1). The standard label was the only identity before
+            // multi-chart, so gating on it reported every duplicate — Excel names a copy
+            // "Gantt Data (2)" — as DataTableOnUnexpectedSheet, which the plan classifies
+            // Refuse, and Fix stopped before repairing one chart-2 finding (owner report
+            // 2026-11-30). The label is now one way to be a chart, not the way; when the
+            // caller names the chart, that chart is the answer.
+            bool onChartSheet = _chart is not null
+                || GanttWorkbookContract.IsGanttSheetLabel(gantt!.Name)
+                || SheetCarriesChartIdentity(gantt!);
             bool onConfigurationSheet = ReferenceEquals(gantt, config);
-            if (!onLabelledSheet && !onConfigurationSheet)
+            if (!onChartSheet && !onConfigurationSheet)
             {
                 findings.Add(
                     new ConfigIntegrityFinding(
                         ConfigIntegrityFindingKind.DataTableOnUnexpectedSheet,
-                        $"The data table '{ganttTable!.Name}' sits on worksheet '{gantt.Name}', which does not carry the standard Gantt label '{GanttWorkbookContract.GanttSheetLabel}'. Move the table to the labelled worksheet; this state is reported and never repaired automatically.",
+                        $"The data table '{ganttTable!.Name}' sits on worksheet '{gantt!.Name}', which is not a chart sheet (no standard label and no chart identity). Move the table to a chart sheet; this state is reported and never repaired automatically.",
                         TableName: ganttTable.Name
                     )
                 );
@@ -155,10 +157,11 @@ public class ExcelConfigIntegrityChecker(
             // meant to carry the chart. Checking it elsewhere reports a missing
             // anchor as if the chart were merely stale, and the anchor repair
             // writes to whichever sheet holds the table — a name on a sheet no
-            // repair path owns.
-            if (onLabelledSheet)
+            // repair path owns. The same gate now admits a duplicated chart, whose
+            // anchor and owned shapes were previously never examined at all.
+            if (onChartSheet)
             {
-                string expectedAnchor = GanttSheetLayout.BuildPlotAnchorRefersTo(gantt.Name);
+                string expectedAnchor = GanttSheetLayout.BuildPlotAnchorRefersTo(gantt!.Name);
                 Excel.Names sheetNames = gantt.Names;
                 Excel.Name? anchor = FindName(sheetNames, GanttWorkbookContract.PlotAnchorDefinedName);
                 if (anchor is null || !string.Equals(anchor.RefersTo, expectedAnchor, StringComparison.Ordinal))
@@ -406,6 +409,63 @@ public class ExcelConfigIntegrityChecker(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether a worksheet carries the sheet-scoped chart identity that makes it a chart.
+    /// </summary>
+    /// <param name="worksheet">The candidate worksheet.</param>
+    /// <returns><see langword="true"/> when a <c>GanttCreator.ChartId</c> name parses on it.</returns>
+    /// <remarks>
+    /// The identity rule the locator and the checker share (ADR-0078 D1): the label is one way
+    /// to be a chart, not the way, so a duplicated sheet named by Excel is a chart when it
+    /// carries this name. A corrupt identity reads as absent, exactly as it does in
+    /// <see cref="ExcelGanttChartLocator"/>: the finding is then kept, which is the safe
+    /// direction, rather than claiming a chart the add-in cannot resolve.
+    /// </remarks>
+    internal virtual bool SheetCarriesChartIdentity(Excel.Worksheet worksheet)
+    {
+        Excel.Names names = worksheet.Names;
+        bool found = false;
+        try
+        {
+            int count = names.Count;
+            for (int index = 1; index <= count && !found; index++)
+            {
+                object? entry = names.Item(index);
+                try
+                {
+                    if (entry is not Excel.Name name || !GanttWorkbookContract.IsChartIdName(name.Name))
+                    {
+                        continue;
+                    }
+
+                    if (ExcelGanttChartLocator.TryReadStoredText(name.RefersTo, out string stored)
+                        && GanttChartId.TryParse(stored, out _))
+                    {
+                        found = true;
+                    }
+                }
+                finally
+                {
+                    ComProxyRelease.Release(entry);
+                }
+            }
+        }
+#pragma warning disable CA1031
+        catch (Exception)
+        {
+            // A name collection that cannot be read proves nothing. Reporting "no identity"
+            // keeps the finding rather than claiming a chart the add-in cannot resolve.
+            return false;
+        }
+#pragma warning restore CA1031
+        finally
+        {
+            ComProxyRelease.Release(names);
+        }
+
+        return found;
     }
 
     private Excel.Worksheet? FindConfigSheet(Excel.Sheets sheets)

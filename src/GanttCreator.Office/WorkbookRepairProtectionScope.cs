@@ -47,6 +47,11 @@ public sealed class WorkbookRepairProtectionScope : IDisposable
     /// <param name="application">The Excel application object.</param>
     /// <param name="trace">Optional technical-record sink for the window's own records.</param>
     /// <param name="preferences">The user's protection toggles, or null for the shared source.</param>
+    /// <param name="chart">
+    /// The chart Fix acts on, or <see langword="null"/> for the workbook's first chart. A duplicated
+    /// chart must be named here, or the visible window releases the first chart's sheet while the
+    /// repair reads the duplicate's and refuses it as protected (owner report 2026-11-30).
+    /// </param>
     /// <returns>
     /// The scope that restores protection. Never null: a workbook with nothing protected costs
     /// one bool read per sheet and releases nothing.
@@ -54,7 +59,8 @@ public sealed class WorkbookRepairProtectionScope : IDisposable
     public static WorkbookRepairProtectionScope Open(
         object? application,
         Action<string>? trace = null,
-        IProtectionPreferenceSource? preferences = null)
+        IProtectionPreferenceSource? preferences = null,
+        GanttChartRef? chart = null)
     {
         // One arming state across both windows: the repair is not the add-in's own arming
         // (a reopened workbook's protection is a previous session's), so both windows release
@@ -66,7 +72,7 @@ public sealed class WorkbookRepairProtectionScope : IDisposable
             new ExcelWorksheetProtectionPort(application, trace, preferences),
             arming,
             trace);
-        windows.Add(gantt.Open(repairCells: true, releaseForeignProtection: true));
+        windows.Add(gantt.Open(repairCells: true, releaseForeignProtection: true, chart: chart));
 
         if (FindConfigWorksheet(application) is { } config)
         {

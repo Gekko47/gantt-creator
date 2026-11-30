@@ -56,7 +56,10 @@ internal static class RepairConfigCommand
             new ExcelWorkbookRecovery(application, trace: trace, chart: chart),
             RibbonStateService.Instance.ScheduleAutomaticRefresh,
             trace,
-            () => WorkbookRepairProtectionScope.Open(application, trace)
+
+            // The scope names the chart, so the release covers the sheet the repair will read.
+            // Without it Fix released the first chart's sheet and then refused the duplicate.
+            () => WorkbookRepairProtectionScope.Open(application, trace, chart: chart)
         );
     }
 

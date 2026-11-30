@@ -59,17 +59,43 @@ public class ExcelConfigRepairer(
     private readonly IWorksheetProtectionGuard _protectionGuard = protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <summary>
-    /// The release window this repair runs inside when the target is protected.
+    /// The protection port this repair reads and writes, scoped to the chart being repaired.
     /// </summary>
     /// <remarks>
-    /// Its arming state is deliberately a private, never-armed instance: the repair must release
-    /// whatever protection it finds and put back exactly what it found, so the session's "is this ours"
-    /// fact is the wrong question here and asking it would make the release depend on whether a
-    /// refresh had already run in this session.
+    /// The same instance backs the release window and the two protection reads below, so "is the
+    /// chart's sheet still protected" is asked of the sheet the window just released. Before
+    /// 2026-11-30 the repair asked the active-sheet guard instead, which refuses a duplicated chart
+    /// forever: the window released the FIRST chart's sheet and the guard kept reading the
+    /// duplicate's (owner report: Fix refused on a second Gantt sheet).
     /// </remarks>
-    private readonly WorksheetProtectionWindow _protectionWindow = new(
-        protectionPort ?? new ExcelWorksheetProtectionPort(application),
-        new ProtectionArmingState());
+    private readonly IWorksheetProtectionPort _protectionPort =
+        protectionPort ?? new ExcelWorksheetProtectionPort(application);
+
+    /// <summary>
+    /// The release window this repair runs inside when the target is protected, built once.
+    /// </summary>
+    /// <remarks>
+    /// <b>Built once, not per call.</b> The window is re-entrant by depth, so reusing it keeps the
+    /// release/re-protect at the outermost boundary. It is created over <see cref="_protectionPort"/>,
+    /// so the release and the two protection reads below are the same port asking about the same
+    /// chart. Its arming state is a private, never-armed instance: the repair must release whatever
+    /// protection it finds and put back exactly what it found, so the session's "is this ours" fact is
+    /// the wrong question here and asking it would make the release depend on whether a refresh had
+    /// already run in this session.
+    /// </remarks>
+    private WorksheetProtectionWindow? _releaseWindow;
+
+    /// <summary>
+    /// Returns the release window, building it on first use over the same port.
+    /// </summary>
+    /// <returns>The window this repair releases and re-applies protection through.</returns>
+    /// <remarks>
+    /// A method rather than a lazy property so the window is built once per repairer, over
+    /// <see cref="_protectionPort"/>, without a mutable property the style rules can rewrite into an
+    /// auto-property and thereby lose the lazy construction.
+    /// </remarks>
+    private WorksheetProtectionWindow ReleaseWindow() =>
+        _releaseWindow ??= new WorksheetProtectionWindow(_protectionPort, new ProtectionArmingState());
 
     /// <inheritdoc />
     public ConfigRepairOutcome Repair(ConfigIntegrityPlan plan, bool confirmRequiredChanges)
@@ -89,6 +115,9 @@ public class ExcelConfigRepairer(
 
         // The shared protection guard is intentionally the first operation in
         // this mutating entry point. Delegated adapters repeat it for direct callers.
+        // The sheet question is then refined to the chart this repair acts on: the guard's
+        // Query() reads the workbook's ACTIVE sheet, which is a different sheet the moment the
+        // user repairs a duplicate.
         ProtectionGuardOutcome protection = _protectionGuard.Query();
         if (protection is ProtectionGuardOutcome.NoActiveWorkbook
             or ProtectionGuardOutcome.WorkbookStructureProtected)
@@ -100,17 +129,28 @@ public class ExcelConfigRepairer(
             );
         }
 
+        if (_chart is not null)
+        {
+            protection = ChartSheetProtection();
+        }
+
         // A protected worksheet is released around the repair itself, not refused: the workbook Fix
         // exists to repair is the one a previous session left protected, and demanding a manual
-        // unprotect first made the command unusable on it (owner report 2026-11-21). The second guard
-        // query is what keeps a protection the window cannot release (a password we do not have) a
-        // refusal, and it happens before any write.
+        // unprotect first made the command unusable on it (owner report 2026-11-21). The second read
+        // is what keeps a protection the window cannot release (a password we do not have) a
+        // refusal, and it happens before any write. Both the window and the read name the chart.
         using IDisposable? release = protection == ProtectionGuardOutcome.SheetProtected
-            ? _protectionWindow.Open(repairCells: true, releaseForeignProtection: true)
+            ? ReleaseWindow().Open(repairCells: true, releaseForeignProtection: true, chart: _chart)
             : null;
-        if (release is not null && _protectionGuard.Query() != ProtectionGuardOutcome.NotProtected)
+        if (release is not null)
         {
-            return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.TargetProtected);
+            ProtectionGuardOutcome surviving = _chart is not null
+                ? ChartSheetProtection()
+                : _protectionGuard.Query();
+            if (surviving != ProtectionGuardOutcome.NotProtected)
+            {
+                return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.TargetProtected);
+            }
         }
 
         int repaired = 0;
@@ -239,5 +279,30 @@ public class ExcelConfigRepairer(
         }
 
         return ConfigRepairOutcome.Ok(repaired, 0, plan.QuarantinedFindings.Count);
+    }
+
+    /// <summary>
+    /// Reads the protection state of the chart this repair acts on.
+    /// </summary>
+    /// <returns>
+    /// <see cref="ProtectionGuardOutcome.SheetProtected"/> when the chart's worksheet is
+    /// protected, <see cref="ProtectionGuardOutcome.NoActiveWorkbook"/> when it cannot be
+    /// resolved, and <see cref="ProtectionGuardOutcome.NotProtected"/> otherwise.
+    /// </returns>
+    /// <remarks>
+    /// Read through the same port the release window used, so the question and the release cannot
+    /// disagree about which sheet they mean. The port resolves the chart itself; a chart whose sheet
+    /// is gone reads as "no active workbook", which refuses rather than repairing a chart that is
+    /// no longer there.
+    /// </remarks>
+    private ProtectionGuardOutcome ChartSheetProtection()
+    {
+        WorksheetProtectionState? state = _protectionPort.Read(_chart);
+        return state switch
+        {
+            null => ProtectionGuardOutcome.NoActiveWorkbook,
+            { ContentsProtected: false, ShapesProtected: false } => ProtectionGuardOutcome.NotProtected,
+            _ => ProtectionGuardOutcome.SheetProtected,
+        };
     }
 }

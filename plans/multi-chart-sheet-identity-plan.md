@@ -325,3 +325,131 @@ what it leaves behind.
 | Are orphaned chart settings pruned automatically? | **No.** Reported as `OrphanChartSettings`, pruned only on confirmation. |
 | Does a copy keep a duplicate `ChartId` from Excel's native copy? | **Refused and repaired by Fix**, which assigns a fresh id and the next free table name. |
 | Is a duplicate refused with no configuration sheet? | **Yes**, with the same typed refusal Fix already uses. |
+
+## 12. Second-sheet divergences found in review (2026-11-30) — implement in this order
+
+Owner reports: Fix is refused on a second Gantt sheet, and hidden columns on a second sheet cannot be
+measured or do not refresh it. Review found one flow per symptom that still behaves as if there were a
+single chart. Each slice is independent, testable without a host, and lands with its own commit.
+Rows are ordered by harm, not by size. R11.3f is the marker used in the work item for this group.
+
+### 12.1 The integrity checker still identifies a chart by the `Gantt Data` label (P1, must-fix)
+
+**Cause.** [`ExcelConfigIntegrityChecker.Check`](../../src/GanttCreator.Office/ExcelConfigIntegrityChecker.cs)
+asks `GanttWorkbookContract.IsGanttSheetLabel(gantt.Name)` (line 106). A duplicate is named
+`Gantt Data (2)`, so the check reports `DataTableOnUnexpectedSheet`, which
+[`ConfigIntegrityPlan.Classify`](../../src/GanttCreator.Core/ConfigIntegrity/ConfigIntegrity.cs) maps to
+`Refuse` (line 251). [`RepairConfigCommand.RunWithinScope`](../../src/GanttCreator.AddIn/RepairConfigCommand.cs)
+then takes the `plan.RefusedFindings.Count > 0` branch (line 165) and never calls the repairer. Live
+proof: `gantt.repair outcome repaired=0 … refused=1` with no `gantt.repair refused=` and no
+`gantt.repair check refused=` record.
+
+The same label gate wraps the anchor check (line 159) and `FindShapesThatCannotBeProvedOwned` (line 183),
+so a duplicate's plot anchor and ownership damage are never examined either.
+
+**Change.**
+
+1. Replace the label test with a chart-identity test: the sheet named by `_chart`, else the sheet
+   carrying a sheet-scoped `GanttCreator.ChartId` (reuse the `HasChartIdentity` logic already in
+   [`ExcelWorkbookRecovery`](../../src/GanttCreator.Office/ExcelWorkbookRecovery.cs), moved to one
+   shared helper rather than copied).
+2. Gate the anchor check and the ownership scan on that same test instead of `onLabelledSheet`.
+3. Keep `DataTableOnUnexpectedSheet` for a table with **no** chart identity — that table still has no
+   owning repair path.
+4. Thread the chart into the release windows Fix opens, or the gate fix never gets past protection:
+   `WorkbookRepairProtectionScope.Open` gains `GanttChartRef? chart` and opens the visible window with
+   it; `ExcelConfigRepairer` opens its inner window with `chart: _chart` and asks
+   `QueryTarget(chartSheet)` rather than `Query()` when `_chart` is not null. Use
+   [`ExcelPlotAnchorRepairer`](../../src/GanttCreator.Office/ExcelPlotAnchorRepairer.cs) as the template —
+   it already implements `ITableWalkSeams`, locates the chart's sheet and calls `QueryTarget`.
+
+**Acceptance tests.** (a) A checker fact: a table on a `ChartId`-bearing duplicate yields **no**
+`DataTableOnUnexpectedSheet`, and the anchor and ownership checks run for it. (b) A checker fact: a
+table with no identity on a non-labelled sheet still yields the finding. (c) A repairer fact: with a
+chart supplied and a protected chart sheet, the window opens naming that chart and the guard answers
+for it. (d) Core fact: `Classify(DataTableOnUnexpectedSheet)` is unchanged.
+
+### 12.2 Protection ownership is one session flag, but protection is per chart (P1, must-fix)
+
+**Cause.** [`ExcelWorksheetProtectionGuard.ProtectedOutcome`](../../src/GanttCreator.Office/ExcelWorksheetProtectionGuard.cs)
+authorises every protected worksheet once `ProtectionOwnershipSource.Shared` is true, and
+[`GanttRefreshOrchestrator`](../../src/GanttCreator.Office/GanttRefreshOrchestrator.cs) writes that one
+flag per pass (line 386). ADR-0078 D7 keys **arming** by chart. Its own remarks still assert "the add-in
+protects exactly one worksheet, the visible Gantt sheet", which multi-chart made false. A pass on chart
+1 therefore authorises a write aimed at a protected chart 2, including protection the user applied.
+
+**Change.**
+
+1. Key the ownership fact by chart, exactly as `ProtectionArmingState` is keyed:
+   `IsOwned(GanttChartRef?)`, `Set(bool, GanttChartRef?)`, `InvalidateAll()`. `AddInOwnsProtection`
+   stays as `IsOwned(null)` so the default chart is unchanged.
+2. Give the guard a chart-aware question without rewriting every call site: keep
+   `Query()` = active sheet with `IsOwned(null)`, and add `QueryTarget(object? target, GanttChartRef? chart)`
+   (optional parameter, so existing callers compile and keep the default-chart answer).
+3. Hand the chart to `QueryTarget` at the adapters that already hold one: `ExcelShapeWriter`,
+   `ExcelColumnVisibilityPort`, `ExcelPlotAnchorRepairer`, `WorksheetProtectionArming`,
+   `ExcelConfigRepairer`. A site that cannot name a chart keeps `chart: null`, which is **stricter**
+   than today, never looser.
+4. Update the class remarks: the invariant is "the add-in owns the protection it applied, per chart".
+
+**Acceptance tests.** (a) A pass that sets ownership for chart 2 leaves chart 1 unowned. (b) A
+`QueryTarget` for a protected sheet with ownership recorded only for another chart returns
+`SheetProtected`. (c) The existing single-chart facts still pass unchanged.
+
+### 12.3 One refresh flow: manual and automatic differ only by a mode (P2, must-fix, owner directive)
+
+**Cause.** [`RefreshSheetCommand.RunForExcel()`](../../src/GanttCreator.AddIn/RefreshSheetCommand.cs)
+and `RunSilentForExcel(chart)` are the same window → orchestrator → postlude sequence written twice,
+differing only in `repairCells`, `repairColumnClassification`, `useDeltaCache` and `measurePlot`. A third
+shape, `Run(orchestrator, …)`, skips the window and the postlude. Inside `CreateLiveOrchestrator` the
+chart reaches exactly one constructor collaborator (the shape writer); every other adapter is built
+chart-less and receives the chart per call, which is how three steps forgot it (command schedule,
+release window, repair scope) and still compiled.
+
+**Change.**
+
+1. Add `internal enum RefreshMode { Manual, Automatic }` beside the command, and one entry point
+   `internal static void Run(GanttChartRef? chart, RefreshMode mode)` that owns the window, the
+   orchestrator construction, the pipeline call and `FinishRefresh`, deriving the four policy values
+   from `mode` once.
+2. `RunForExcel()` resolves the chart through `TryResolveCommandChart` and calls `Run(chart, Manual)`;
+   `RunSilentForChart(chart)` calls `Run(chart, Automatic)`; `RunSilentForExcel()` forwards to
+   `RunSilentForChart(null)`. Delete the duplicated bodies.
+3. `CreateLiveOrchestrator` takes the chart and constructs the chart-scoped adapters with it, so a new
+   step cannot be added without a chart in reach. Where an adapter has no chart-aware constructor, add
+   one optional parameter; keep the parameterless overload for tests.
+4. Behaviour change: **none.** Manual keeps `repairCells: true`, classification repair, no delta cache
+   and `measurePlot: true`; automatic keeps the four declined values. State it in the commit message.
+
+**Acceptance tests.** The existing `GanttRefreshSchedulerTests` and `RefreshSheetCommandTests` must pass
+untouched; add one fact per mode asserting the four policy values reach the orchestrator, and one fact
+that the chart supplied to `Run` reaches the shape writer and the orchestrator.
+
+### 12.4 A refused width measurement writes no record (P2, must-fix)
+
+**Cause.** [`RibbonStateService.MeasurePlot`](../../src/GanttCreator.AddIn/RibbonStateService.cs:1428)
+turns every refusal into `default`, and `WithMeasurement` keeps the previous width with `??`. "Cannot
+measure the width" is that state, and it is indistinguishable from a success that returned the same
+number.
+
+**Change.** Record one line per refused measurement: the refusal, the resolved chart id (or `none`) and
+the included-column count, through the same `CommandBoundary` sink the ribbon already uses. Keep the
+merge-keeps-previous behaviour.
+
+**Acceptance tests.** A ribbon-state fact with a refusing measurement port asserts exactly one record
+naming the refusal and the chart; a succeeding measurement asserts none.
+
+### 12.5 Order, gates and rollback
+
+Order: 12.1, 12.2, 12.3, 12.4. 12.1 is the owner-reported refusal and ships first. 12.2 is a
+safety invariant and must not wait. 12.3 is the structural change that stops the class of bug
+recurring. 12.4 rides 12.3's commit if the trace line lands in the same file region.
+
+Each slice: targeted tests → `pwsh -NoProfile -File scripts/verify-quick.ps1` on the staged tree →
+commit → `verify.ps1` on the clean tree. Record `verify-office.ps1` as **Not run** with the live step
+owed: Fix on a renamed duplicate, and hide/unhide one column on a duplicate with the width readout
+changing.
+
+Rollback: 12.1 and 12.4 are additive and revert cleanly. 12.2 changes one interface default and reverts
+by restoring the single flag. 12.3 is a refactor: revert restores the two bodies with no schema change
+and no behaviour difference.
