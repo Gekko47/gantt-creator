@@ -226,71 +226,70 @@ internal static class RefreshSheetCommand
 #pragma warning restore CA1031
     }
 
+    /// <summary>Which entry point asked for the pass, and therefore which policy it runs.</summary>
+    /// <remarks>
+    /// The two paths differ ONLY by this value. They used to be two near-identical bodies — window,
+    /// orchestrator, pipeline, postlude — differing by four literals, and that duplication is how
+    /// three separate steps (the command schedule, the release window, the repair scope) could each
+    /// be added without the chart and still compile (plan §12.3).
+    /// </remarks>
+    internal enum RefreshMode
+    {
+        /// <summary>The ribbon's Refresh: repairs what it can, re-measures the readouts, shows dialogs.</summary>
+        Manual,
+
+        /// <summary>The coalesced scheduled pass: declines both repairs, keeps the delta cache, stays silent.</summary>
+        Automatic,
+    }
+
+    /// <summary>The policy the two modes differ by, in one place.</summary>
+    /// <param name="RepairCells">Whether the release window unlocks the visible table's cells.</param>
+    /// <param name="RepairColumnClassification">Whether the managed columns' presentation is re-asserted.</param>
+    /// <param name="UseDeltaCache">Whether unchanged payload writes may be skipped.</param>
+    /// <param name="Automatic">Whether the pass is scheduled (silent presenter, no re-measure).</param>
+    internal readonly record struct RefreshPolicy(
+        bool RepairCells,
+        bool RepairColumnClassification,
+        bool UseDeltaCache,
+        bool Automatic);
+
+    /// <summary>Returns the policy one mode runs.</summary>
+    /// <param name="mode">The entry point's mode.</param>
+    /// <returns>The four values that are the only difference between the two paths.</returns>
+    /// <remarks>
+    /// <b>Why the values live here.</b> The explicit Refresh repairs everything it is given — the
+    /// column classification and the table's cell locks — and that is what makes the automatic pass's
+    /// declining of both safe (owner ruling 2026-11-20: 19-45 ms and a 7.3 ms median respectively).
+    /// One owner means a test can assert the four values without a host, and a future difference
+    /// cannot be added to one body only.
+    /// </remarks>
+    internal static RefreshPolicy PolicyFor(RefreshMode mode) => mode == RefreshMode.Manual
+        ? new RefreshPolicy(
+            RepairCells: true,
+            RepairColumnClassification: true,
+            UseDeltaCache: false,
+            Automatic: false)
+        : new RefreshPolicy(
+            RepairCells: false,
+            RepairColumnClassification: false,
+            UseDeltaCache: true,
+            Automatic: true);
+
     /// <summary>Runs the production refresh in the current Excel session.</summary>
+    /// <remarks>
+    /// ADR-0078 D4: an explicit Refresh is a ribbon command, so it acts only on the chart the user is
+    /// looking at. From a non-chart sheet it refuses rather than refreshing the workbook's first
+    /// chart (owner report 2026-11-30).
+    /// </remarks>
     internal static void RunForExcel()
     {
-        // Click-to-plot, taken at the command's own first line. The pipeline reports
-        // `gantt.refresh timings total=`, which is only part of what the user waits for:
-        // the protection window, the ribbon state writes, the tab restore and the
-        // presenter all sit inside the command but outside the pipeline, and one live
-        // session recorded `post ms=1944.8` against a pipeline `total=1794.1`. Without
-        // this figure "it feels like four seconds" cannot be checked against a number.
-        long commandStarted = Stopwatch.GetTimestamp();
-
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
-
-        // ADR-0078 D4: an explicit Refresh is a ribbon command, so it acts only on the chart the
-        // user is looking at. From a non-chart sheet it refuses rather than refreshing the
-        // workbook's first chart (owner report 2026-11-30).
         if (!TryResolveCommandChart(application, CommandErrorDialog.Show, out GanttChartRef? chart))
         {
             return;
         }
 
-        // ADR-0055 clause 7: an explicit Refresh is the user asking for the chart to be rebuilt from
-        // the scene, so it re-asserts every shape's geometry and re-applies the user's toggles. It
-        // does NOT reset them — an unlocked chart stays unlocked, because the toggle is the user's
-        // durable choice rather than a transient manual-edit window.
-
-        // ADR-0055: the write phase runs with the add-in's protection released, because a protected
-        // sheet refuses shape creation and movement (measured; see ProtectionArmingIntegrationTests).
-        // The window is scoped to the pipeline ONLY: closing it restores the user's selection with
-        // Range.Select(), and that restore has to happen before the tab restore below.
-        GanttRefreshOutcome? outcome = null;
-        long refreshCompleted = Stopwatch.GetTimestamp();
-        // R11.3e: the chart resolved above is the target for both the release and the pass, so they
-        // cannot disagree about which sheet is being rebuilt.
-        // The explicit Refresh repairs everything it is given: the classification and the table's
-        // cell locks. That is what makes the automatic pass's declining of both safe.
-        try
-        {
-            using IDisposable window = ProtectionWindowFor(application).Open(repairCells: true, chart: chart);
-            GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
-                application,
-                useDeltaCache: false,
-                repairColumnClassification: true,
-                chart);
-            outcome = orchestrator.Refresh(chart);
-            refreshCompleted = Stopwatch.GetTimestamp();
-        }
-        finally
-        {
-            // The pass writes cells (notes, Duration, repaired cells) before it can return, so a
-            // throw must not leave the ribbon describing a sheet that has moved. A completed pass
-            // is republished by FinishRefresh below; this covers the path that never gets there.
-            if (outcome is null)
-            {
-                RibbonStateService.Instance.RefreshAfterTableChange();
-            }
-        }
-
-        FinishRefresh(
-            RibbonStateService.Instance,
-            outcome,
-            commandStarted,
-            refreshCompleted,
-            CommandErrorDialog.Show,
-            automatic: false);
+        Run(chart, RefreshMode.Manual);
     }
 
     /// <summary>
@@ -301,39 +300,59 @@ internal static class RefreshSheetCommand
     /// first-match pass. The scheduler passes the chart it resolved when the cell changed, so a
     /// pass that runs after the user switches sheets still renders the edited chart.
     /// </param>
-    internal static void RunSilentForChart(GanttChartRef? chart) => RunSilentForExcel(chart);
+    internal static void RunSilentForChart(GanttChartRef? chart) => Run(chart, RefreshMode.Automatic);
 
-    /// <summary>
-    /// Runs a silent production refresh: status bar only, no modal dialogs.
-    /// Used by the on-change refresh scheduler so an automatic refresh never
-    /// interrupts the user with a dialog. Follows the same sequencing as the
-    /// manual refresh: orchestrator pipeline, warning capture, then the ribbon
-    /// republish so the cell-aware controls resolve against the sheet the pass
-    /// just left.
-    /// </summary>
-    internal static void RunSilentForExcel() => RunSilentForExcel(chart: null);
+    /// <summary>Runs a silent refresh with no chart: the historical first-match pass.</summary>
+    internal static void RunSilentForExcel() => RunSilentForChart(chart: null);
 
-    private static void RunSilentForExcel(GanttChartRef? chart)
+    /// <summary>The one refresh flow both entry points run.</summary>
+    /// <param name="chart">
+    /// The chart the pass renders, or <see langword="null"/> for the historical first-match.
+    /// </param>
+    /// <param name="mode">Which entry point asked, and therefore which policy applies.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>One body (plan §12.3).</b> Everything the two paths shared — the release window, the
+    /// orchestrator construction, the pipeline call, the republish on a thrown pass — is written
+    /// once, and the four values they disagreed about come from <see cref="PolicyFor"/>.
+    /// </para>
+    /// <para>
+    /// <b>The clock.</b> Click-to-plot is taken at the command's own first line. The pipeline
+    /// reports <c>gantt.refresh timings total=</c>, which is only part of what the user waits for:
+    /// the protection window, the ribbon state writes, the tab restore and the presenter all sit
+    /// outside the pipeline, and one live session recorded <c>post ms=1944.8</c> against a pipeline
+    /// <c>total=1794.1</c>. Without this figure "it feels like four seconds" cannot be checked
+    /// against a number.
+    /// </para>
+    /// <para>
+    /// <b>The window.</b> ADR-0055: the write phase runs with the add-in's protection released,
+    /// because a protected sheet refuses shape creation and movement (measured; see
+    /// <c>ProtectionArmingIntegrationTests</c>). The window is scoped to the pipeline ONLY: closing
+    /// it restores the user's selection with <c>Range.Select()</c>, and that restore has to happen
+    /// before the tab restore.
+    /// </para>
+    /// <para>
+    /// <b>The chart.</b> R11.3e: the same chart is the target for the release, the orchestrator and
+    /// the pass, so they cannot disagree about which sheet is being rebuilt.
+    /// </para>
+    /// </remarks>
+    internal static void Run(GanttChartRef? chart, RefreshMode mode)
     {
         long commandStarted = Stopwatch.GetTimestamp();
 
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        RefreshPolicy policy = PolicyFor(mode);
 
-        // ADR-0055: same window as the manual path, so a scheduled refresh can create and move
-        // shapes on a sheet the add-in owns. Scoped to the pipeline only, for the reason given on
-        // the tab restore below.
         GanttRefreshOutcome? outcome = null;
         long refreshCompleted = Stopwatch.GetTimestamp();
-        // The automatic pass declines both repairs it can safely decline (owner ruling 2026-11-20):
-        // the column classification (19-45 ms) and the table's cell unlock (7.3 ms median of a 9.7 ms
-        // close). The explicit Refresh owns them, and the chart reads whichever state it finds.
         try
         {
-            using IDisposable window = ProtectionWindowFor(application).Open(repairCells: false, chart: chart);
+            using IDisposable window = ProtectionWindowFor(application)
+                .Open(repairCells: policy.RepairCells, chart: chart);
             GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
                 application,
-                useDeltaCache: true,
-                repairColumnClassification: false,
+                policy.UseDeltaCache,
+                policy.RepairColumnClassification,
                 chart);
             outcome = orchestrator.Refresh(chart);
             refreshCompleted = Stopwatch.GetTimestamp();
@@ -354,8 +373,8 @@ internal static class RefreshSheetCommand
             outcome,
             commandStarted,
             refreshCompleted,
-            RibbonStatusBar.Warn,
-            automatic: true);
+            policy.Automatic ? RibbonStatusBar.Warn : CommandErrorDialog.Show,
+            automatic: policy.Automatic);
     }
 
     /// <summary>

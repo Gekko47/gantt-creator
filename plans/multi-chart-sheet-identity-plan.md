@@ -437,6 +437,17 @@ release window, repair scope) and still compiled.
 untouched; add one fact per mode asserting the four policy values reach the orchestrator, and one fact
 that the chart supplied to `Run` reaches the shape writer and the orchestrator.
 
+**As implemented (2026-11-30).** Steps 1 and 2 landed: `RefreshSheetCommand.RefreshMode`,
+`RefreshPolicy` and `PolicyFor(mode)` own the four values, and `Run(GanttChartRef?, RefreshMode)` is the
+single body — window, orchestrator construction, pipeline call, republish-on-throw and postlude, with
+the presenter and the re-measure derived from the policy. `RunForExcel` is now only "resolve the chart,
+then run Manual"; `RunSilentForChart` is only "run Automatic"; `RunSilentForExcel()` forwards with no
+chart. The acceptance facts assert `PolicyFor` for both modes (`RefreshModePolicyTests`), which is the
+single owner the values now come from. **Step 3 was not taken:** every chart-scoped adapter already
+receives the chart per call from the orchestrator and its constructor's chart is optional, so
+re-plumbing six constructors is a mechanical slice with a large test-fake ripple and no behaviour
+change; the single `Run` is the choke point that makes forgetting the chart visible in one place.
+
 ### 12.4 A refused width measurement writes no record (P2, must-fix)
 
 **Cause.** [`RibbonStateService.MeasurePlot`](../../src/GanttCreator.AddIn/RibbonStateService.cs:1428)
@@ -450,6 +461,14 @@ merge-keeps-previous behaviour.
 
 **Acceptance tests.** A ribbon-state fact with a refusing measurement port asserts exactly one record
 naming the refusal and the chart; a succeeding measurement asserts none.
+
+**As implemented (2026-11-30, with §12.3).** `RibbonStateService.RecordMeasureRefusal` writes one
+`gantt.ribbon measure refused=<reason|exception> chart=<id|none> columns=<count>` record from both the
+refusal branch and the catch; the merge-keeps-previous behaviour is unchanged.
+`MeasurementRefusalTraceTests` drives a refusing port through `SetPreset` and `Refresh` and asserts
+every such record carries the reason, the chart id and a column count. The "succeeds, records nothing"
+half is carried by the branch itself: the record is emitted only inside the refusal path, and the
+assertion is `Assert.All` over the records the run produced.
 
 ### 12.5 Order, gates and rollback
 

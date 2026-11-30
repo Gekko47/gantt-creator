@@ -221,7 +221,7 @@ internal class RibbonStateService
     /// dialog is modal: a test that drives a refused write would block on a
     /// message box with nobody to dismiss it, so the test could never reach
     /// its own assertion. Every other command in this assembly takes the same
-    /// seam (see <see cref="RefreshSheetCommand.Run"/>).
+    /// seam (see <see cref="RefreshSheetCommand.RunSilentForChart"/>).
     /// </summary>
     private Action<string> _errorPresenter = CommandErrorDialog.Show;
 
@@ -1447,6 +1447,7 @@ internal class RibbonStateService
             PanelGridOutcome outcome = port.Measure(MeasuredColumns(hidden), null, ActiveChart());
             if (!outcome.Succeeded || outcome.Grid is null)
             {
+                RecordMeasureRefusal(outcome.Refusal?.ToString() ?? "none");
                 return default;
             }
 
@@ -1473,12 +1474,30 @@ internal class RibbonStateService
                 leftChrome,
                 rightChrome);
         }
-        catch
+        catch (Exception exception)
         {
+            RecordMeasureRefusal(exception.GetType().Name);
             return default;
         }
 #pragma warning restore CA1031
     }
+
+    /// <summary>
+    /// Records one refused panel measurement, with the chart it was taken for.
+    /// </summary>
+    /// <param name="reason">The typed refusal, or the exception type that replaced it.</param>
+    /// <remarks>
+    /// A refused measurement is merged into the snapshot as "keep the previous value", so the stale
+    /// width it leaves behind is indistinguishable from a fresh one — the owner's "cannot measure the
+    /// width" left no trace at all (plan §12.4). One record per refusal is enough to tell a refused
+    /// probe from a successful one that happened to return the same number. Never throws: it runs
+    /// inside a ribbon callback, and the sink degrades internally.
+    /// </remarks>
+    private void RecordMeasureRefusal(string reason) =>
+        _commandBoundary?.WriteTechnicalRecord(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.ribbon measure refused={reason} chart={ActiveChart()?.Id.Value ?? "none"} columns={MeasuredColumns(_hiddenColumns).Count}"));
 
     /// <summary>
     /// Applies one measurement to the snapshot, keeping previously known values when this
