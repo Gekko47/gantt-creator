@@ -225,7 +225,10 @@ internal static class SendToPowerPointCommand
         // ADR-0055: staging shape creation on a protected sheet is refused, so the window is
         // scoped to the pipeline only and the tab restore runs after it closes (ADR-0058). The
         // active chart names the sheet the staging shapes are created on.
-        using (RefreshSheetCommand.OpenProtectionWindow(chart))
+        //
+        // Foreign protection: a send before that chart's next refresh re-armed it must release the
+        // protection it cannot prove it owns, and the window re-applies it on close.
+        using (RefreshSheetCommand.OpenProtectionWindow(chart, releaseForeignProtection: true))
         {
             // The lifecycle disposes this scope inside its finally; `using` is the
             // analyzer-satisfying double dispose, which ExcelApplicationStateScope guards,

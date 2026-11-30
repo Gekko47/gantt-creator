@@ -72,15 +72,33 @@ internal static class RefreshSheetCommand
     /// The chart whose sheet the command edits, or <see langword="null"/> for the workbook's first
     /// chart. A duplicated chart must be named here, or the window releases another chart's sheet.
     /// </param>
+    /// <param name="releaseForeignProtection">
+    /// <see langword="true"/> to also release protection the add-in cannot prove it armed, and
+    /// re-apply it when the window closes.
+    /// </param>
     /// <returns>The scope that re-applies protection when the command finishes.</returns>
     /// <remarks>
+    /// <para>
     /// The row commands share the refresh's window instance, so a command that inserts a row and then
     /// triggers a render releases once and protects once, at the outermost boundary. Cell-only
     /// commands do not need this: the live measurement shows a protected sheet still accepts cell
     /// writes.
+    /// </para>
+    /// <para>
+    /// <b>Foreign protection.</b> Arming is a session fact that is forgotten when the active workbook
+    /// changes, while the sheet itself stays protected. A command that must write before any refresh
+    /// has re-armed that chart therefore opens this window with
+    /// <paramref name="releaseForeignProtection"/> — the same call the Fix command makes — and the
+    /// window puts the protection back when it closes. Without it, Copy Editable on a chart whose
+    /// protection predates the session is refused `TargetProtected` before it stages anything
+    /// (live 2026-11-30 23:04:00).
+    /// </para>
     /// </remarks>
-    internal static IDisposable OpenProtectionWindow(GanttChartRef? chart = null) =>
-        ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application).Open(chart: chart);
+    internal static IDisposable OpenProtectionWindow(
+        GanttChartRef? chart = null,
+        bool releaseForeignProtection = false) =>
+        ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application)
+            .Open(releaseForeignProtection: releaseForeignProtection, chart: chart);
 
     /// <summary>
     /// Resolves the chart the user is looking at, so a command targets it (R11.3e).
@@ -562,7 +580,7 @@ internal static class RefreshSheetCommand
                 // records its table and counts, not just the reason.
                 new ExcelConfigCatalogueReader(application, trace),
                 new ExcelWorksheetProtectionGuard(application),
-                new ExcelPanelGridMeasurement(application),
+                new ExcelPanelGridMeasurement(application, trace),
                 new ExcelDurationWriter(application),
                 new ExcelRowHeightNormaliser(application, trace: trace),
                 new ExcelOutlineGroupWriter(application, trace: trace),

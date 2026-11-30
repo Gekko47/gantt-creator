@@ -40,8 +40,9 @@ public class ExcelPanelGridMeasurementTests
         double topPaddingHeightPt = 18.0,
         double bottomPaddingHeightPt = 27.5,
         double anchorRowHeightPt = 0.25,
-        string columnName = ColumnName)
-        : ExcelPanelGridMeasurement(application)
+        string columnName = ColumnName,
+        Action<string>? trace = null)
+        : ExcelPanelGridMeasurement(application, trace)
     {
         internal override Excel.ListObject? FindGanttTable(Excel.Sheets sheets) => table;
 
@@ -282,7 +283,7 @@ public class ExcelPanelGridMeasurementTests
         Assert.Equal(58d, outcome.Grid!.OriginTopPt);
     }
 
-    private static PanelGridOutcome MeasureTable(FakeTable table)
+    private static PanelGridOutcome MeasureTable(FakeTable table, Action<string>? trace = null)
     {
         var measurement = new TestableMeasurement(
             ActiveApplication().Object,
@@ -291,9 +292,34 @@ public class ExcelPanelGridMeasurementTests
             table.BodyRowHeights,
             table.HeaderRowHeight,
             table.OriginTopPt,
-            table.OriginLeftPt);
+            table.OriginLeftPt,
+            trace: trace);
 
         return measurement.Measure([ColumnName]);
+    }
+
+    /// <summary>
+    /// A zero-width column is named, with its value, in the measurement's own record.
+    /// </summary>
+    /// <remarks>
+    /// The live `InvalidMeasurement` refusals of 2026-11-30 named the six-column set but never the
+    /// member that measured zero, so the owner's "cannot measure the width on column hide" report
+    /// had to be reasoned about instead of read. Excel reports a hidden column's width as 0, which
+    /// `PanelCellGrid` refuses, so this is the one record that turns that refusal into a diagnosis.
+    /// </remarks>
+    [Fact]
+    public void A_zero_width_column_is_named_in_the_refusal_record()
+    {
+        List<string> trace = [];
+
+        PanelGridOutcome outcome = MeasureTable(TableReporting(0d, 15d), trace.Add);
+
+        Assert.Equal(PanelGridRefusalReason.InvalidMeasurement, outcome.Refusal);
+        string record = Assert.Single(
+            trace,
+            line => line.Contains("zero-width", StringComparison.Ordinal));
+        Assert.Contains("column=" + ColumnName, record, StringComparison.Ordinal);
+        Assert.Contains("width=0", record, StringComparison.Ordinal);
     }
 
     /// <summary>

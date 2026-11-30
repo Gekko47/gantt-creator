@@ -37,7 +37,10 @@ internal static class DuplicateChartCommand
             CommandErrorDialog.Show,
             scheduleRefresh: null,
             catalogueWriter: new ExcelConfigCatalogueWriter(application),
-            openReleaseWindow: RefreshSheetCommand.OpenProtectionWindow,
+            // The source may be protected from before this session, so the window releases what it
+            // cannot prove it owns; the arming path re-applies it when the copy is rendered.
+            openReleaseWindow: chart =>
+                RefreshSheetCommand.OpenProtectionWindow(chart, releaseForeignProtection: true),
             announce: RibbonStateService.WriteStatusBar);
 
         RibbonStateService.Instance.RefreshAfterTableChange();

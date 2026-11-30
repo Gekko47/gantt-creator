@@ -45,10 +45,18 @@ namespace GanttCreator.Office;
 /// writes a cell, changes a column width, or alters application state, so
 /// <c>ProtectionGuardFirstTests</c> classifies it read-only.
 /// </para>
+/// <param name="trace">
+/// Optional diagnostic sink for a measurement the host will not supply, or
+/// <see langword="null"/> for no trace. A zero-width column is a real host reading (the user hid
+/// the column outside the add-in's own column model), and the refusal used to name neither the
+/// column nor its width.
+/// </param>
 /// </remarks>
-public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurementPort, ITableWalkSeams
+public class ExcelPanelGridMeasurement(object? application, Action<string>? trace = null)
+    : IPanelGridMeasurementPort, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
+    private readonly Action<string>? _trace = trace;
 
     /// <inheritdoc />
     public PanelGridOutcome Measure(
@@ -111,7 +119,19 @@ public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurem
             double? width = ReadColumnWidth(column);
             if (width is null)
             {
+                _trace?.Invoke("gantt.grid measure-refused column=" + name + " width=unreadable");
                 return PanelGridOutcome.Refused(PanelGridRefusalReason.InvalidMeasurement);
+            }
+
+            if (width.Value <= 0)
+            {
+                // A column hidden at the worksheet level measures 0 and PanelCellGrid refuses it.
+                // Naming it here is what the live InvalidMeasurement records could not do: the
+                // owner's "cannot measure the width on column hide" refusals named the six-column
+                // set but never the member (2026-11-30 23:05:39).
+                _trace?.Invoke(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"gantt.grid zero-width column={name} width={width.Value:0.###}"));
             }
 
             // The exported panel must read the same alignment the live worksheet cells
@@ -244,9 +264,17 @@ public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurem
             allowEmptyRows: true,
             leadingGutterPt: leadingGutter,
             plotOriginRightPt: plotOriginRight);
-        return created.Succeeded && created.Grid is not null
-            ? PanelGridOutcome.Ok(created.Grid)
-            : PanelGridOutcome.Refused(PanelGridRefusalReason.InvalidMeasurement);
+        if (created.Succeeded && created.Grid is not null)
+        {
+            return PanelGridOutcome.Ok(created.Grid);
+        }
+
+        // The assembled widths are the evidence PanelCellGrid refused on, so a refusal that
+        // reached Core names every column and its value rather than the set alone.
+        _trace?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"gantt.grid measure-refused columns={columns.Count} widths={string.Join(',', columns.Select(column => column.Name + "=" + column.WidthPt.ToString("0.###", CultureInfo.InvariantCulture)))}"));
+        return PanelGridOutcome.Refused(PanelGridRefusalReason.InvalidMeasurement);
     }
 
     /// <summary>
