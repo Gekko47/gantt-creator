@@ -237,7 +237,10 @@ references `=GanttCreator.TypeOptions`; shapes keep `Name` and `AlternativeText`
 | any | copy refused | create the sheet and write header, table, presentation and anchor through the existing create path |
 
 **Probe result, 2026-11-28** (`ChartSheetCopyProbeIntegrationTests`, reference host): a **protected**
-sheet copies and the copy arrives **unprotected**; the copied table is renamed to `tblGanttData8`; the
+sheet copies and the copy **arrives still protected** — corrected 2026-11-30: the 2026-11-28 entry
+recorded the source's state, and the live duplicate test measured `ProtectContents = true` on the copy,
+whose locked shapes refuse `Shape.Left` (`0x80070057`) until `ExcelChartSheetDuplicator` releases the
+copy; the copied table is renamed to `tblGanttData8`; the
 sheet-scoped plot anchor travels and retargets at the copy; a **VeryHidden** sheet copy is refused with
 `0x800A03EC`. The chosen branch is therefore row 1 — `Worksheet.Copy` followed by an assigned
 `tblGanttData_N` name — and no unprotect-around-the-copy step is required. The matrix is recorded in

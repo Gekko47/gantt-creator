@@ -34,8 +34,12 @@ public class ExcelGanttRowInserter(
     private readonly Action<string>? _trace = trace;
     private readonly IWorksheetProtectionGuard _protectionGuard =
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
-    private readonly ITypeOptionsMaterialiser _typeOptionsMaterialiser =
-        typeOptionsMaterialiser ?? new ExcelTypeOptionsMaterialiser(application);
+    /// <summary>
+    /// The Type-column validation port, or <see langword="null"/> to build one over the chart
+    /// being inserted into (ADR-0078 D4): Add Row on a duplicated chart must validate that
+    /// chart's Type column, not the first chart's.
+    /// </summary>
+    private readonly ITypeOptionsMaterialiser? _typeOptionsMaterialiser = typeOptionsMaterialiser;
 
     /// <summary>
     /// The outline adapter, consulted after a successful positional
@@ -331,7 +335,7 @@ public class ExcelGanttRowInserter(
         // parent/child mutator's Finish. A regroup refusal degrades to the
         // pre-D12 behaviour -- the insert stands and the next Refresh rebuilds
         // the outline -- rather than failing work that already landed.
-        RegroupOutline(table, columnMap, insertedBodyRow);
+        RegroupOutline(table, columnMap, insertedBodyRow, chart);
 
         // The materialiser is COM work too: it re-applies the Type column's list
         // validation when the name or the rule has gone stale, and the host refuses
@@ -343,10 +347,12 @@ public class ExcelGanttRowInserter(
         // reported two validation errors against it. A host refusal here is now the
         // typed `TypeOptionsUnavailable`, and it takes the rollback below -- which is
         // what this block always intended to do.
+        ITypeOptionsMaterialiser materialiser =
+            _typeOptionsMaterialiser ?? new ExcelTypeOptionsMaterialiser(_application, chart: chart);
         bool typeOptionsSucceeded;
         try
         {
-            typeOptionsSucceeded = _typeOptionsMaterialiser.EnsureCurrent().Succeeded;
+            typeOptionsSucceeded = materialiser.EnsureCurrent().Succeeded;
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {
@@ -393,7 +399,8 @@ public class ExcelGanttRowInserter(
                 GanttCatalogues.MetricDefault("PeriodBandHeightPt"),
                 GanttCatalogues.MetricDefault("YearBandHeightPt"),
                 GanttCatalogues.MetricDefault("ChartPaddingRowHeightPt"),
-                GanttCatalogues.MetricDefault("ChartAnchorRowHeightPt")).Succeeded;
+                GanttCatalogues.MetricDefault("ChartAnchorRowHeightPt"),
+                chart: chart).Succeeded;
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {
@@ -992,7 +999,15 @@ public class ExcelGanttRowInserter(
     /// The one-based body row the new row occupies, or <see langword="null"/> when the insert
     /// appended. Used only to report whether the new row is the one the plan refused.
     /// </param>
-    private void RegroupOutline(Excel.ListObject table, int[] columnMap, int? insertedBodyRow)
+    /// <param name="chart">
+    /// The chart that was inserted into, or <see langword="null"/> for the first chart (ADR-0078 D4),
+    /// so the regroup lands on the same chart's table.
+    /// </param>
+    private void RegroupOutline(
+        Excel.ListObject table,
+        int[] columnMap,
+        int? insertedBodyRow,
+        GanttChartRef? chart)
     {
         if (_outlineGroups is null)
         {
@@ -1016,7 +1031,7 @@ public class ExcelGanttRowInserter(
         // span. The level-based skip would decline to group it and the row would be left ungrouped
         // in the sheet with no error - measured live 2026-11-09 (groups=0 while the plan had 2 and
         // the new row was inside one).
-        OutlineGroupOutcome outcome = _outlineGroups.Apply(events, forceRegroup: true);
+        OutlineGroupOutcome outcome = _outlineGroups.Apply(events, forceRegroup: true, chart: chart);
 
         // The plan is ALSO logged, because the writer's counts cannot distinguish the two ways a
         // regroup does nothing: an empty plan (nothing was grouped) and a plan whose groups the

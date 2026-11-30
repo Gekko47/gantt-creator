@@ -8,9 +8,17 @@ namespace GanttCreator.Office;
 public class ExcelTypeOptionsMaterialiser(
     object? application,
     IConfigCatalogueReader? catalogueReader = null,
-    IWorksheetProtectionGuard? protectionGuard = null) : ITypeOptionsMaterialiser
+    IWorksheetProtectionGuard? protectionGuard = null,
+    GanttChartRef? chart = null) : ITypeOptionsMaterialiser
 {
     private readonly Excel.Application? _application = application as Excel.Application;
+
+    /// <summary>
+    /// The chart whose Type column is validated, or <see langword="null"/> for the workbook's
+    /// first chart (ADR-0078 D4). Add Row on a duplicated chart names it, so the validation lands
+    /// on that chart's table instead of the first one.
+    /// </summary>
+    private readonly GanttChartRef? _chart = chart;
     private readonly IConfigCatalogueReader _catalogueReader =
         catalogueReader ?? new ExcelConfigCatalogueReader(application);
     private readonly IWorksheetProtectionGuard _protectionGuard =
@@ -85,7 +93,9 @@ public class ExcelTypeOptionsMaterialiser(
 
         Excel.Sheets sheets = workbook.Sheets;
         Excel.Worksheet? config = FindSheet(sheets, GanttWorkbookContract.ConfigSheetName);
-        Excel.Worksheet? gantt = FindTableSheet(sheets, GanttTableSchema.TableName);
+        Excel.Worksheet? gantt = _chart is { } chart
+            ? FindSheet(sheets, chart.SheetName)
+            : FindTableSheet(sheets, GanttTableSchema.TableName);
         if (config is null || gantt is null)
         {
             return TypeOptionsMaterialiseOutcome.Refused(
@@ -104,7 +114,7 @@ public class ExcelTypeOptionsMaterialiser(
         }
 
         Excel.ListObject? types = FindTable(config, GanttCatalogues.TypesTableName);
-        Excel.ListObject? data = FindTable(gantt, GanttTableSchema.TableName);
+        Excel.ListObject? data = FindTable(gantt, _chart?.DataTableName ?? GanttTableSchema.TableName);
         if (types is null || data is null)
         {
             return TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.TableMissing);

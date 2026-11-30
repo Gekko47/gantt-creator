@@ -53,7 +53,8 @@ public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurem
     /// <inheritdoc />
     public PanelGridOutcome Measure(
         IReadOnlyList<string> includedColumns,
-        IReadOnlyList<double>? bodyRowHeightsPt = null)
+        IReadOnlyList<double>? bodyRowHeightsPt = null,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(includedColumns);
 
@@ -90,7 +91,9 @@ public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurem
             return PanelGridOutcome.Refused(PanelGridRefusalReason.TableMissing);
         }
 
-        Excel.ListObject? table = FindGanttTable(sheets);
+        Excel.ListObject? table = chart is null
+            ? FindGanttTable(sheets)
+            : FindGanttTableFor(sheets, chart);
         if (table is null)
         {
             return PanelGridOutcome.Refused(PanelGridRefusalReason.TableMissing);
@@ -659,6 +662,30 @@ public class ExcelPanelGridMeasurement(object? application) : IPanelGridMeasurem
     }
 
     // ---- Test seams (internal virtual, per the ExcelGanttTableReader pattern) ----
+
+    /// <summary>Finds the named chart's data table, bypassing the uncharted seam.</summary>
+    /// <param name="sheets">The workbook's sheet collection.</param>
+    /// <param name="chart">The chart to measure, or <see langword="null"/> for the first chart.</param>
+    /// <returns>The chart's table, or <see langword="null"/> when absent.</returns>
+    private Excel.ListObject? FindGanttTableFor(Excel.Sheets sheets, GanttChartRef? chart)
+    {
+        ArgumentNullException.ThrowIfNull(sheets);
+
+        if (!GanttChartTableWalk.TryLocate(
+                sheets,
+                chart,
+                this,
+                GanttChartContract.IsDataTableNameExact,
+                out Excel.Worksheet? worksheet,
+                out Excel.ListObject? table)
+            || table is null)
+        {
+            return null;
+        }
+
+        ComProxyRelease.Release(worksheet);
+        return table;
+    }
 
     /// <summary>
     /// Finds the <c>tblGanttData</c> table on the workbook. Test seam over the COM

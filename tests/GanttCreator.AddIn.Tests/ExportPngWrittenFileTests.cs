@@ -155,7 +155,8 @@ public sealed class ExportPngWrittenFileTests
     {
         public PanelGridOutcome Measure(
             IReadOnlyList<string> includedColumns,
-            IReadOnlyList<double>? rowHeights = null) =>
+            IReadOnlyList<double>? rowHeights = null,
+            GanttChartRef? chart = null) =>
             PanelGridOutcome.Ok(
                 PanelCellGrid.TryCreate(
                     [new PanelColumn("Type", 60.0)],

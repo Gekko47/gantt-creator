@@ -65,6 +65,24 @@ public class ChartSheetDuplicatorIntegrationTests(ITestOutputHelper output)
                 10);
             shape.Left = 12;
             Assert.Equal(12, shape.Left, 1);
+
+            // Plan §5 rule 4 / gap-register G7: the copy's sheet-scoped anchor must point at the
+            // COPY's own anchor cell, or a refresh of the copy would resolve the source's origin.
+            string? anchorRefersTo = null;
+            Excel.Names names = copy.Names;
+            for (int index = 1; index <= names.Count; index++)
+            {
+                Excel.Name candidate = names.Item(index);
+                if (GanttWorkbookContract.IsPlotAnchorName(candidate.Name))
+                {
+                    anchorRefersTo = candidate.RefersTo;
+                    break;
+                }
+            }
+
+            Assert.Equal(
+                GanttSheetLayout.BuildPlotAnchorRefersTo(copy.Name),
+                anchorRefersTo?.Trim());
         }
         finally
         {

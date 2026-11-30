@@ -1433,7 +1433,9 @@ internal class RibbonStateService
 #pragma warning disable CA1031
         try
         {
-            PanelGridOutcome outcome = port.Measure(MeasuredColumns(hidden));
+            // ADR-0078 D4: the boxes describe the active chart, so the measurement of its panel
+            // must be that chart's table, not the workbook's first one.
+            PanelGridOutcome outcome = port.Measure(MeasuredColumns(hidden), null, ActiveChart());
             if (!outcome.Succeeded || outcome.Grid is null)
             {
                 return default;
@@ -2851,7 +2853,7 @@ internal class RibbonStateService
         IReadOnlySet<string> previous = _hiddenColumns;
 
         ColumnVisibilityPortOutcome applied = _columnVisibilityPort is { } port
-            ? port.Apply(next)
+            ? port.Apply(next, ActiveChart())
             : ColumnVisibilityPortOutcome.Ok(next);
         if (!applied.Succeeded)
         {
@@ -2869,7 +2871,7 @@ internal class RibbonStateService
         if (write is not null && !write.Succeeded)
         {
             ColumnVisibilityPortOutcome restored = _columnVisibilityPort is { } restorePort
-                ? restorePort.Apply(previous)
+                ? restorePort.Apply(previous, ActiveChart())
                 : ColumnVisibilityPortOutcome.Ok(previous);
             PresentWarning(
                 restored.Succeeded
@@ -2936,7 +2938,7 @@ internal class RibbonStateService
     /// </summary>
     private void LoadColumnVisibilityFromWorksheet()
     {
-        if (_columnVisibilityPort?.ReadHidden() is not { Succeeded: true, Hidden: { } hidden })
+        if (_columnVisibilityPort?.ReadHidden(ActiveChart()) is not { Succeeded: true, Hidden: { } hidden })
         {
             return;
         }

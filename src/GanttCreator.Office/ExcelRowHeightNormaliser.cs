@@ -178,7 +178,8 @@ public class ExcelRowHeightNormaliser(
         double reservedRowHeightPt,
         double paddingRowHeightPt,
         double anchorRowHeightPt,
-        IReadOnlyList<string?>? typeTexts = null)
+        IReadOnlyList<string?>? typeTexts = null,
+        GanttChartRef? chart = null)
     {
         Excel.Application? application = _application;
         Excel.Workbook? workbook = application?.ActiveWorkbook;
@@ -187,7 +188,7 @@ public class ExcelRowHeightNormaliser(
             return RowHeightNormalisationOutcome.Refused(RowHeightNormalisationRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryFindTable(workbook.Sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
+        if (!TryFindTableFor(workbook.Sheets, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
             || worksheet is null
             || table is null)
         {
@@ -855,6 +856,21 @@ public class ExcelRowHeightNormaliser(
         out Excel.Worksheet? worksheet,
         out Excel.ListObject? table) =>
         TryLocateTable(sheets, out worksheet, out table);
+
+    /// <summary>Locates the chart's table, keeping the uncharted seam for tests.</summary>
+    /// <param name="sheets">The workbook's sheet collection.</param>
+    /// <param name="chart">The chart to normalise, or <see langword="null"/> for the first chart.</param>
+    /// <param name="worksheet">The owning worksheet, or <see langword="null"/>.</param>
+    /// <param name="table">The table, or <see langword="null"/>.</param>
+    /// <returns>Whether both were found.</returns>
+    private bool TryFindTableFor(
+        Excel.Sheets sheets,
+        GanttChartRef? chart,
+        out Excel.Worksheet? worksheet,
+        out Excel.ListObject? table) =>
+        chart is null
+            ? TryFindTable(sheets, out worksheet, out table)
+            : TryLocateTable(sheets, chart, out worksheet, out table);
 
     /// <summary>Gets a table's data-body range. Test seam over the COM parameterised property.</summary>
     /// <param name="table">The table.</param>

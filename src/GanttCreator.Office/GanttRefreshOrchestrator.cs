@@ -427,7 +427,7 @@ public sealed class GanttRefreshOrchestrator(
         // blocking error the user has no way to clear.
         if (_identityRepairer is { } identity)
         {
-            GanttRowIdentityRepairOutcome repaired = identity.Repair();
+            GanttRowIdentityRepairOutcome repaired = identity.Repair(chart);
             if (repaired.Refusal is not null)
             {
                 return Refuse(
@@ -580,7 +580,9 @@ public sealed class GanttRefreshOrchestrator(
         // `validation.Events`, which made the plan legitimately contain no group for it and the
         // reset pass clear the rows the insert had just grouped. Validation decides what may be
         // RENDERED; the outline is presentation of the `ParentId` column and follows the column.
-        OutlineGroupOutcome outline = _outlineWriter.Apply(HierarchyProjection.FromRows(rows.Rows));
+        OutlineGroupOutcome outline = _outlineWriter.Apply(
+            HierarchyProjection.FromRows(rows.Rows),
+            chart: chart);
         if (!outline.Succeeded)
         {
             return Refuse(GanttRefreshRefusal.OutlineRefused, "The row outline groups could not be updated.");
@@ -593,7 +595,7 @@ public sealed class GanttRefreshOrchestrator(
         DurationWritePlan plan = DurationCalculator.Plan(
             events,
             ReadCurrentDurations(rows.Rows));
-        DurationWriteOutcome duration = _durationWriter.Write(plan);
+        DurationWriteOutcome duration = _durationWriter.Write(plan, chart);
         if (!duration.Succeeded)
         {
             return Refuse(GanttRefreshRefusal.DurationWriteRefused, "The Duration column could not be written.");
@@ -616,7 +618,7 @@ public sealed class GanttRefreshOrchestrator(
         int styleCellsWritten = 0;
         if (_styleKeyWriter is { } styleWriter)
         {
-            StyleKeyWriteOutcome style = styleWriter.Write(stylePlan);
+            StyleKeyWriteOutcome style = styleWriter.Write(stylePlan, chart);
             if (!style.Succeeded)
             {
                 return RefuseAfterWrites(
@@ -676,7 +678,8 @@ public sealed class GanttRefreshOrchestrator(
                 // normaliser is handed that column rather than reading one cell per body
                 // row through COM to decide the same heights. Same data, same refresh,
                 // same decision.
-                ProjectTypeTexts(rows.Rows));
+                ProjectTypeTexts(rows.Rows),
+                chart);
             if (!heights.Succeeded)
             {
                 // The Duration column has already been written at this point, so the
@@ -709,7 +712,8 @@ public sealed class GanttRefreshOrchestrator(
         // Excluding it also moves the plot left by that column's width.
         PanelGridOutcome grid = _panelMeasurement.Measure(
             ExcelSceneBuildRequestFactory.MeasuredColumnsFor(config.Settings),
-            measuredBodyHeights);
+            measuredBodyHeights,
+            chart);
         if (!grid.Succeeded)
         {
             return RefuseAfterWrites(

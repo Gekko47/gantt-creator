@@ -81,7 +81,9 @@ public class ExcelOutlineGroupWriter(
     internal const string IndentColumnName = "Description";
 
     /// <inheritdoc />
-    public OutlineCollapseOutcome SetCollapsed(OutlineCollapseDirection direction)
+    public OutlineCollapseOutcome SetCollapsed(
+        OutlineCollapseDirection direction,
+        GanttChartRef? chart = null)
     {
         Excel.Application? application = _application;
         Excel.Workbook? workbook = application?.ActiveWorkbook;
@@ -90,7 +92,7 @@ public class ExcelOutlineGroupWriter(
             return OutlineCollapseOutcome.Refused(OutlineCollapseRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryFindTable(workbook.Sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
+        if (!TryFindTableFor(workbook.Sheets, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
             || worksheet is null
             || table is null)
         {
@@ -214,7 +216,10 @@ public class ExcelOutlineGroupWriter(
     }
 
     /// <inheritdoc />
-    public OutlineGroupOutcome Apply(IReadOnlyList<GanttEvent> events, bool forceRegroup = false)
+    public OutlineGroupOutcome Apply(
+        IReadOnlyList<GanttEvent> events,
+        bool forceRegroup = false,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(events);
 
@@ -225,7 +230,7 @@ public class ExcelOutlineGroupWriter(
             return OutlineGroupOutcome.Refused(OutlineGroupRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryFindTable(workbook.Sheets, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
+        if (!TryFindTableFor(workbook.Sheets, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
             || worksheet is null
             || table is null)
         {
@@ -570,6 +575,21 @@ public class ExcelOutlineGroupWriter(
         out Excel.Worksheet? worksheet,
         out Excel.ListObject? table) =>
         TryLocateTable(sheets, out worksheet, out table);
+
+    /// <summary>Locates the chart's table, keeping the uncharted seam for tests.</summary>
+    /// <param name="sheets">The workbook's sheet collection.</param>
+    /// <param name="chart">The chart to group, or <see langword="null"/> for the first chart.</param>
+    /// <param name="worksheet">The owning worksheet, or <see langword="null"/>.</param>
+    /// <param name="table">The table, or <see langword="null"/>.</param>
+    /// <returns>Whether both were found.</returns>
+    private bool TryFindTableFor(
+        Excel.Sheets sheets,
+        GanttChartRef? chart,
+        out Excel.Worksheet? worksheet,
+        out Excel.ListObject? table) =>
+        chart is null
+            ? TryFindTable(sheets, out worksheet, out table)
+            : TryLocateTable(sheets, chart, out worksheet, out table);
 
     /// <summary>Gets a table's data-body range. Test seam over the COM parameterised property.</summary>
     /// <param name="table">The table.</param>

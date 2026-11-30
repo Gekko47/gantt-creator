@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.Office;
 
 /// <summary>
@@ -54,6 +56,10 @@ public interface IRowHeightNormalisationPort
     /// already read them in its single bulk <c>Value2</c> call; or <see langword="null"/>
     /// to have the adapter read the column itself.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose rows are normalised, or <see langword="null"/> for the workbook's first
+    /// chart (ADR-0078 D4).
+    /// </param>
     /// <returns>How many rows were written, or the refusal reason.</returns>
     /// <remarks>
     /// <para>
@@ -82,5 +88,6 @@ public interface IRowHeightNormalisationPort
         double reservedRowHeightPt,
         double paddingRowHeightPt,
         double anchorRowHeightPt,
-        IReadOnlyList<string?>? typeTexts = null);
+        IReadOnlyList<string?>? typeTexts = null,
+        GanttChartRef? chart = null);
 }

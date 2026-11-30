@@ -52,10 +52,12 @@ public sealed class ColumnVisibilityRibbonTests : IDisposable
 
         public PanelGridOutcome Measure(
             IReadOnlyList<string> includedColumns,
-            IReadOnlyList<double>? bodyRowHeightsPt = null)
+            IReadOnlyList<double>? bodyRowHeightsPt = null,
+            GanttChartRef? chart = null)
         {
             LastColumns = [.. includedColumns];
             _ = bodyRowHeightsPt;
+            _ = chart;
             return PanelGridOutcome.Ok(grid);
         }
     }

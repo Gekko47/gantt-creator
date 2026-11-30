@@ -69,6 +69,10 @@ public interface IStyleKeyWritePort
 {
     /// <summary>Writes the planned <c>StyleKey</c> values.</summary>
     /// <param name="plan">The plan produced by <see cref="Core.StyleKeyWritePlanner.Plan(IReadOnlyList{Core.GanttEvent})"/>.</param>
+    /// <param name="chart">
+    /// The chart whose table is written, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
     /// <returns>How many cells were written, or the refusal reason.</returns>
-    StyleKeyWriteOutcome Write(Core.StyleKeyWritePlan plan);
+    StyleKeyWriteOutcome Write(Core.StyleKeyWritePlan plan, Core.GanttChartRef? chart = null);
 }

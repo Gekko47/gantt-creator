@@ -654,7 +654,8 @@ public sealed class ExportPngCommandTests
     {
         public PanelGridOutcome Measure(
             IReadOnlyList<string> includedColumns,
-            IReadOnlyList<double>? rowHeights = null) =>
+            IReadOnlyList<double>? rowHeights = null,
+            GanttChartRef? chart = null) =>
             PanelGridOutcome.Ok(Grid());
     }
 }

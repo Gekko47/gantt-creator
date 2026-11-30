@@ -96,7 +96,8 @@ public class GanttRowInserterTests
             double reservedRowHeightPt,
             double paddingRowHeightPt,
             double anchorRowHeightPt,
-            IReadOnlyList<string?>? typeTexts = null)
+            IReadOnlyList<string?>? typeTexts = null,
+            GanttChartRef? chart = null)
         {
             // The inserter does not supply Type texts -- it has an inserted row, not a
             // table read -- so the parameter is accepted and ignored here, exactly as the
@@ -132,14 +133,19 @@ public class GanttRowInserterTests
         /// </summary>
         public List<bool> Forced { get; } = [];
 
-        public OutlineGroupOutcome Apply(IReadOnlyList<GanttEvent> events, bool forceRegroup = false)
+        public OutlineGroupOutcome Apply(
+            IReadOnlyList<GanttEvent> events,
+            bool forceRegroup = false,
+            GanttChartRef? chart = null)
         {
             Applied.Add(events);
             Forced.Add(forceRegroup);
             return OutlineGroupOutcome.Ok(events.Count, 0);
         }
 
-        public OutlineCollapseOutcome SetCollapsed(OutlineCollapseDirection direction) =>
+        public OutlineCollapseOutcome SetCollapsed(
+            OutlineCollapseDirection direction,
+            GanttChartRef? chart = null) =>
             OutlineCollapseOutcome.Ok(0);
     }
 

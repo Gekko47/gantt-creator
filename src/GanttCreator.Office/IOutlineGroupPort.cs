@@ -81,16 +81,26 @@ public interface IOutlineGroupPort
     /// path leaves this <see langword="false"/>, which is what keeps a no-op Refresh from
     /// re-evaluating (and re-expanding) a user's collapsed groups.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose table is grouped, or <see langword="null"/> for the workbook's first chart
+    /// (ADR-0078 D4).
+    /// </param>
     /// <returns>How many groups were applied, or the refusal reason.</returns>
-    OutlineGroupOutcome Apply(IReadOnlyList<GanttEvent> events, bool forceRegroup = false);
+    OutlineGroupOutcome Apply(
+        IReadOnlyList<GanttEvent> events,
+        bool forceRegroup = false,
+        GanttChartRef? chart = null);
 
     /// <summary>
     /// Collapses or expands every group in the table, by hiding or showing the
     /// child rows the sheet's outline carries.
     /// </summary>
     /// <param name="direction">Whether the groups are being collapsed or expanded.</param>
+    /// <param name="chart">
+    /// The chart whose table is changed, or <see langword="null"/> for the workbook's first chart.
+    /// </param>
     /// <returns>How many rows were written, or the refusal reason.</returns>
-    OutlineCollapseOutcome SetCollapsed(OutlineCollapseDirection direction);
+    OutlineCollapseOutcome SetCollapsed(OutlineCollapseDirection direction, GanttChartRef? chart = null);
 }
 
 /// <summary>Why the outline could not be collapsed or expanded.</summary>

@@ -37,9 +37,11 @@ public sealed class RibbonStatePreferenceTests : IDisposable
     {
         public PanelGridOutcome Measure(
             IReadOnlyList<string> includedColumns,
-            IReadOnlyList<double>? bodyRowHeightsPt = null)
+            IReadOnlyList<double>? bodyRowHeightsPt = null,
+            GanttChartRef? chart = null)
         {
             ArgumentNullException.ThrowIfNull(includedColumns);
+            _ = chart;
 
             // The width display only needs the column widths, so the supplied body heights
             // are irrelevant here and the fixed grid is returned either way.

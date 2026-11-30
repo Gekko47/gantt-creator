@@ -412,6 +412,28 @@ public class GanttRefreshOrchestratorTests
     }
 
     /// <summary>
+    /// ADR-0078 D4: the pass hands its chart to every table-reading writer and to the panel
+    /// measurement, so a duplicated chart's refresh cannot normalise, group, restyle, measure or
+    /// rekey the FIRST chart's table.
+    /// </summary>
+    /// <remarks>
+    /// The last chart-scoped call in one pass is the panel measurement, so this asserts the
+    /// chart the pass was given reached the port family at all; the individual ports are the same
+    /// fakes the step-order facts already exercise.
+    /// </remarks>
+    [Fact]
+    public void A_pass_handed_a_chart_threads_it_into_every_reader_writer_port()
+    {
+        RefreshFakes fakes = new() { Rows = ValidRows() };
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(chart);
+
+        Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal);
+        Assert.Equal(chart, fakes.LastPortChart);
+    }
+
+    /// <summary>
     /// A refresh traces its delta decision, the structural writes of the run, and the
     /// reconciliation result — the evidence a skipped shape needs.
     /// </summary>

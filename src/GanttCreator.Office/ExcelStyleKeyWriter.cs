@@ -19,7 +19,7 @@ public class ExcelStyleKeyWriter(
         protectionGuard ?? new ExcelWorksheetProtectionGuard(application);
 
     /// <inheritdoc />
-    public StyleKeyWriteOutcome Write(StyleKeyWritePlan plan)
+    public StyleKeyWriteOutcome Write(StyleKeyWritePlan plan, GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
 
@@ -35,7 +35,7 @@ public class ExcelStyleKeyWriter(
             return StyleKeyWriteOutcome.Refused(StyleKeyWriteRefusalReason.NoActiveWorkbook);
         }
 
-        if (!TryFindTable(workbook.Sheets, out Worksheet? worksheet, out ListObject? table)
+        if (!TryFindTableFor(workbook.Sheets, chart, out Worksheet? worksheet, out ListObject? table)
             || worksheet is null
             || table is null)
         {
@@ -190,6 +190,21 @@ public class ExcelStyleKeyWriter(
         out Worksheet? worksheet,
         out ListObject? table) =>
         TryLocateTable(sheets, out worksheet, out table);
+
+    /// <summary>Locates the chart's table, keeping the uncharted seam for tests.</summary>
+    /// <param name="sheets">The workbook's sheet collection.</param>
+    /// <param name="chart">The chart to write, or <see langword="null"/> for the first chart.</param>
+    /// <param name="worksheet">The owning worksheet, or <see langword="null"/>.</param>
+    /// <param name="table">The table, or <see langword="null"/>.</param>
+    /// <returns>Whether both were found.</returns>
+    private bool TryFindTableFor(
+        Sheets sheets,
+        GanttChartRef? chart,
+        out Worksheet? worksheet,
+        out ListObject? table) =>
+        chart is null
+            ? TryFindTable(sheets, out worksheet, out table)
+            : TryLocateTable(sheets, chart, out worksheet, out table);
 
     /// <summary>Returns the list column at the one-based index. Test seam.</summary>
     /// <param name="columns">The table's list columns.</param>

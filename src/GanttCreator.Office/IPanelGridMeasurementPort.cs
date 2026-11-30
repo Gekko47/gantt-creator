@@ -1,3 +1,4 @@
+using GanttCreator.Core;
 using GanttCreator.Core.Scene;
 
 namespace GanttCreator.Office;
@@ -85,6 +86,10 @@ public interface IPanelGridMeasurementPort
     /// measured them itself; or <see langword="null"/> to have the adapter read every body
     /// row.
     /// </param>
+    /// <param name="chart">
+    /// The chart whose panel is measured, or <see langword="null"/> for the workbook's first
+    /// chart (ADR-0078 D4).
+    /// </param>
     /// <returns>
     /// The measured grid, or the refusal reason. On a refusal nothing was
     /// mutated.
@@ -100,5 +105,6 @@ public interface IPanelGridMeasurementPort
     /// </remarks>
     PanelGridOutcome Measure(
         IReadOnlyList<string> includedColumns,
-        IReadOnlyList<double>? bodyRowHeightsPt = null);
+        IReadOnlyList<double>? bodyRowHeightsPt = null,
+        GanttChartRef? chart = null);
 }

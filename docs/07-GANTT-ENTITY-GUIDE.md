@@ -111,6 +111,8 @@ The first release does not add raw X, Y, width, or height columns. Workbook styl
 
 Property columns may be shown or hidden through the Ribbon's **Show Properties** control, but they remain columns on the visible user worksheet. They are never moved to `_GanttCreatorConfig`.
 
+**One chart per table (ADR-0078).** A worksheet is a chart when it carries a contract-named data table (`tblGanttData`, `tblGanttData_2`, …) and a sheet-scoped `GanttCreator.ChartId`; the first chart may omit the name, and absence means the default chart. Every entity on that sheet resolves its geometry from that sheet's table and its own sheet-scoped `GanttCreator.PlotAnchor`, never from the workbook's first table — a duplicated chart renders from its copy's rows, anchor and settings. The Duplicate command is the only path that creates a second chart: it copies the sheet, assigns the next free `_N` table name and a fresh `ChartId`, and a copy's settings live as overrides in `tblGanttChartSettings` on the one `_GanttCreatorConfig`; no chart gets a second configuration sheet.
+
 ## Type catalogue and worksheet dropdown
 
 The `Type` column uses an Excel in-cell dropdown backed by the workbook name `GanttCreator.TypeOptions`, which refers to the materialised built-in catalogue on `_GanttCreatorConfig`. The code-owned `EntityTypeCatalog` remains authoritative. Initialisation and migration write it deterministically to `tblGanttTypes`; the domain parser, worksheet validation, Ribbon controls, entity guide, and tests use the same definitions. No renderer maintains its own type list.

@@ -192,10 +192,26 @@ public partial class ExcelSheetChangeAnalyzer(object? application, IGanttChartLo
         }
 
         Sheets sheets = workbook.Sheets;
-        if (!TryFindTable(sheets, out ListObject? table, out string? tableSheetName) || table is null
-            || !string.Equals(owner[(separator + 1)..], tableSheetName, StringComparison.OrdinalIgnoreCase))
+        string ownerSheet = owner[(separator + 1)..];
+        if (!TryFindTable(sheets, out ListObject? table, out string? tableSheetName) || table is null)
         {
             return false;
+        }
+
+        if (!string.Equals(ownerSheet, tableSheetName, StringComparison.OrdinalIgnoreCase))
+        {
+            // The change is on a DUPLICATED chart's sheet, so the first contract table is the wrong
+            // one and every answer below would describe another chart (ADR-0078 D4). Resolve the
+            // sheet's own chart and locate that chart's table; a chart that cannot be resolved
+            // leaves the change unhandled rather than mis-attributed.
+            GanttChartRef? chart = ResolveChartForSheet(ownerSheet);
+            if (chart is null
+                || !TryFindTable(sheets, chart, out table, out tableSheetName)
+                || table is null
+                || !string.Equals(ownerSheet, tableSheetName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
         }
 
         sheetName = tableSheetName;
@@ -270,15 +286,29 @@ public partial class ExcelSheetChangeAnalyzer(object? application, IGanttChartLo
     private bool TryFindTable(
         Sheets sheets,
         out ListObject? table,
+        out string? sheetName) =>
+        TryFindTable(sheets, chart: null, out table, out sheetName);
+
+    /// <summary>Locates the named chart's contract table, or the first one when unnamed.</summary>
+    /// <param name="sheets">The workbook's sheet collection.</param>
+    /// <param name="chart">The chart whose table is wanted, or <see langword="null"/>.</param>
+    /// <param name="table">The found table, or <see langword="null"/>.</param>
+    /// <param name="sheetName">The table's owning sheet name, or <see langword="null"/>.</param>
+    /// <returns>Whether the table was found.</returns>
+    private bool TryFindTable(
+        Sheets sheets,
+        GanttChartRef? chart,
+        out ListObject? table,
         out string? sheetName)
     {
         table = null;
         sheetName = null;
+#pragma warning disable CA1031
         try
         {
             if (!GanttChartTableWalk.TryLocate(
                     sheets,
-                    chart: null,
+                    chart,
                     this,
                     GanttChartContract.IsDataTableName,
                     out Worksheet? worksheet,
@@ -291,13 +321,29 @@ public partial class ExcelSheetChangeAnalyzer(object? application, IGanttChartLo
             sheetName = worksheet.Name;
             return true;
         }
-#pragma warning disable CA1031
         catch
         {
         }
 #pragma warning restore CA1031
 
         return false;
+    }
+
+    /// <summary>Resolves the chart that owns a sheet, or <see langword="null"/>.</summary>
+    /// <param name="sheetName">The live worksheet name from the changed address.</param>
+    /// <returns>The owning chart, or <see langword="null"/> when none can be resolved.</returns>
+    private GanttChartRef? ResolveChartForSheet(string sheetName)
+    {
+#pragma warning disable CA1031 // A locator failure leaves the change unhandled; it never throws.
+        try
+        {
+            return _chartLocator.FindChartForSheet(sheetName);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+#pragma warning restore CA1031
     }
 
     // ---- ITableWalkSeams ----

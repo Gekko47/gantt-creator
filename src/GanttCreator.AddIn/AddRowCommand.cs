@@ -15,11 +15,11 @@ internal static class AddRowCommand
     internal static void RunForExcel(GanttEntityType type)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        GanttChartRef? chart = RefreshSheetCommand.ResolveActiveChart(application);
 
         // ADR-0055: inserting a table row is refused on a protected sheet (measured), so the command
         // runs inside the release window for the chart it edits; the render this triggers nests.
-        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
-            RefreshSheetCommand.ResolveActiveChart(application));
+        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(chart);
 
         Run(
             new ExcelGanttRowInserter(
@@ -32,7 +32,8 @@ internal static class AddRowCommand
             GanttRowId.New,
             new ExcelInsertedRowSelector(application),
             CommandErrorDialog.Show,
-            type);
+            type,
+            chart);
     }
 
     /// <summary>Runs an injected add-row command.</summary>
@@ -41,22 +42,26 @@ internal static class AddRowCommand
     /// <param name="selector">Moves the selection onto the inserted row.</param>
     /// <param name="presenter">The user-safe refusal presenter.</param>
     /// <param name="type">The canonical catalogue type to insert.</param>
+    /// <param name="chart">
+    /// The chart the row is added to, or <see langword="null"/> for the workbook's first chart.
+    /// </param>
     internal static void Run(
         IGanttRowInserter inserter,
         Func<GanttRowId> nextId,
         IInsertedRowSelector selector,
         Action<string> presenter,
-        GanttEntityType type)
+        GanttEntityType type,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(inserter);
         ArgumentNullException.ThrowIfNull(nextId);
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentNullException.ThrowIfNull(presenter);
 
-        GanttRowInsertOutcome outcome = inserter.Insert(type, nextId);
+        GanttRowInsertOutcome outcome = inserter.Insert(type, nextId, chart);
         if (outcome.Succeeded)
         {
-            SelectInsertedRow(selector, outcome.BodyIndex!.Value);
+            SelectInsertedRow(selector, outcome.BodyIndex!.Value, chart);
 
             // The row is written either way, but a lost padding row is a visible
             // defect the user cannot diagnose from the sheet alone. ADR-0008 rules
@@ -116,13 +121,17 @@ internal static class AddRowCommand
     /// </summary>
     /// <param name="selector">The selection port.</param>
     /// <param name="bodyIndex">The inserted row's one-based body index.</param>
-    private static void SelectInsertedRow(IInsertedRowSelector selector, int bodyIndex)
+    /// <param name="chart">The chart the row was added to, or <see langword="null"/> for the first chart.</param>
+    private static void SelectInsertedRow(
+        IInsertedRowSelector selector,
+        int bodyIndex,
+        GanttChartRef? chart)
     {
         // CA1031: a host selection failure is outside command behaviour.
 #pragma warning disable CA1031
         try
         {
-            selector.SelectBodyRow(bodyIndex);
+            selector.SelectBodyRow(bodyIndex, chart);
         }
         catch
         {

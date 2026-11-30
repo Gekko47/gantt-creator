@@ -98,6 +98,18 @@ and the `.roo` mirror refreshed, but the entity-guide paragraph was not verified
 
 ## Fix log
 
+- **G7 + G8 + G9 — fixed (2026-11-30, thirteenth increment).** The live duplicate test asserts the
+  copy's sheet-scoped `PlotAnchor` refers to the copy's own anchor cell; ADR-0078 F1 and plan §6
+  record that a copy keeps the source's protection until the duplicator releases it; the entity
+  guide gains the "One chart per table" paragraph and the `.cline` views were regenerated.
+  Work item:
+  [`docs/work-items/R11.3-multi-chart-sheets.md`](../docs/work-items/R11.3-multi-chart-sheets.md).
+- **G4 — fixed (2026-11-30, twelfth increment).** The five write/measure ports take an optional
+  chart; the orchestrator, the row-insert path, Add Row, Collapse/Expand groups and the ribbon's
+  column-visibility and plot measurement pass it, and the change analyzer resolves a duplicated
+  sheet's chart before answering. Fact:
+  `A_pass_handed_a_chart_threads_it_into_every_reader_writer_port`. Work item:
+  [`docs/work-items/R11.3-multi-chart-sheets.md`](../docs/work-items/R11.3-multi-chart-sheets.md).
 - **G2 + G5 + G6 — fixed (2026-11-30, eleventh increment).** `OpenProtectionWindow` takes the
   chart being edited and every caller passes the one it resolved; the duplicate command opens
   the window for its source chart inside a `using` scope before the copy and states the copy in

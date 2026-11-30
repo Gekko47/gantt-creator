@@ -27,6 +27,16 @@ internal sealed class RefreshFakes
     /// <summary>The shared ordered call log every fake appends to.</summary>
     public List<string> Steps { get; } = [];
 
+    /// <summary>
+    /// The chart the last chart-scoped port call named (ADR-0078 D4).
+    /// </summary>
+    /// <remarks>
+    /// Recorded by every port that takes a chart, so one fact can prove the orchestrator
+    /// threads the chart it was asked to refresh into the table-reading-writer family rather
+    /// than leaving them on the first-match walk.
+    /// </remarks>
+    public GanttChartRef? LastPortChart { get; set; }
+
     /// <summary>The rows the table reader returns.</summary>
     public IReadOnlyList<GanttRowDto> Rows { get; set; } = [];
 
@@ -698,9 +708,11 @@ internal sealed class RefreshFakes
 
         public PanelGridOutcome Measure(
             IReadOnlyList<string> includedColumns,
-            IReadOnlyList<double>? bodyRowHeightsPt = null)
+            IReadOnlyList<double>? bodyRowHeightsPt = null,
+            GanttChartRef? chart = null)
         {
             owner.Steps.Add("Measure");
+            owner.LastPortChart = chart;
             LastMeasuredColumns = includedColumns;
             LastBodyHeightsPt = bodyRowHeightsPt;
             if (owner.MeasurementRefused)
@@ -774,9 +786,10 @@ internal sealed class RefreshFakes
 
     private sealed class FakeDurationWriter(RefreshFakes owner) : IDurationWritePort
     {
-        public DurationWriteOutcome Write(DurationWritePlan plan)
+        public DurationWriteOutcome Write(DurationWritePlan plan, GanttChartRef? chart = null)
         {
             owner.Steps.Add("Duration");
+            owner.LastPortChart = chart;
             return owner.DurationRefused
                 ? DurationWriteOutcome.Refused(DurationWriteRefusalReason.WriteFailed)
 
@@ -797,9 +810,11 @@ internal sealed class RefreshFakes
             double reservedRow,
             double paddingRow,
             double anchorRow,
-            IReadOnlyList<string?>? typeTexts = null)
+            IReadOnlyList<string?>? typeTexts = null,
+            GanttChartRef? chart = null)
         {
             owner.Steps.Add("RowHeights");
+            owner.LastPortChart = chart;
 
             // The texts are recorded, not discarded: passing the bulk-read column is the
             // whole point of this parameter, and only a fake that keeps it can prove the
@@ -883,9 +898,10 @@ internal sealed class RefreshFakes
     /// </remarks>
     private sealed class FakeStyleKeyWriter(RefreshFakes owner) : IStyleKeyWritePort
     {
-        public StyleKeyWriteOutcome Write(StyleKeyWritePlan plan)
+        public StyleKeyWriteOutcome Write(StyleKeyWritePlan plan, GanttChartRef? chart = null)
         {
             owner.Steps.Add("StyleKey");
+            owner.LastPortChart = chart;
             owner.StyleKeyPlanWriteCount = plan.WriteCount;
 
             return owner.StyleKeyWriteRefused
@@ -930,17 +946,24 @@ internal sealed class RefreshFakes
 
     private sealed class FakeOutlineWriter(RefreshFakes owner) : IOutlineGroupPort
     {
-        public OutlineGroupOutcome Apply(IReadOnlyList<GanttEvent> events, bool forceRegroup = false)
+        public OutlineGroupOutcome Apply(
+            IReadOnlyList<GanttEvent> events,
+            bool forceRegroup = false,
+            GanttChartRef? chart = null)
         {
             owner.Steps.Add("Outline");
+            owner.LastPortChart = chart;
             return owner.OutlineRefused
                 ? OutlineGroupOutcome.Refused(OutlineGroupRefusalReason.TargetProtected)
                 : OutlineGroupOutcome.Ok(owner.OutlineGroupsApplied, owner.OutlineRowsUngrouped);
         }
 
-        public OutlineCollapseOutcome SetCollapsed(OutlineCollapseDirection direction)
+        public OutlineCollapseOutcome SetCollapsed(
+            OutlineCollapseDirection direction,
+            GanttChartRef? chart = null)
         {
             owner.Steps.Add("Collapse");
+            owner.LastPortChart = chart;
             return owner.OutlineRefused
                 ? OutlineCollapseOutcome.Refused(OutlineCollapseRefusalReason.TargetProtected)
                 : OutlineCollapseOutcome.Ok(0);

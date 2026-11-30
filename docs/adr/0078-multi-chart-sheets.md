@@ -138,8 +138,11 @@ change is table-only.
 - **The configuration sheet stays single and is never part of a copy.** Two helper sheets remain
   unrepresentable, not merely discouraged.
 - **The four host behaviours are now measured, not assumed** (2026-11-28): a protected chart sheet
-  copies, the copy comes back unprotected, Excel renames the copied table with a bare digit, the
-  sheet-scoped plot anchor travels and retargets at the copy, and a VeryHidden sheet cannot be copied
+  copies and **the copy comes back still protected** — the R11.3a probe recorded the source's state,
+  not the copy's, and the live duplicate test of 2026-11-30 measured `ProtectContents = true` on the
+  copy, whose locked shapes then refuse `Shape.Left` with `0x80070057` until the duplicator releases
+  it; Excel renames the copied table with a bare digit, the sheet-scoped plot anchor travels and
+  retargets at the copy, and a VeryHidden sheet cannot be copied
   at all. See Evidence.
 
 ## Alternatives considered
@@ -168,7 +171,7 @@ one passing `Category=OfficeIntegration` run (`sourceProtected=true` in the reco
 
 | # | Fact | Recorded answer | Design affected |
 |---|---|---|---|
-| F1 | Copying a protected chart sheet: throws or succeeds, and the copy's protection state | **Copied**; the copy reports `ProtectContents = false` | D8: no release window is needed around the copy; the refresh's arming pass must protect the copy |
+| F1 | Copying a protected chart sheet: throws or succeeds, and the copy's protection state | **Copied**; the copy reports `ProtectContents = true` and refuses `Shape.Left` until released (re-measured 2026-11-30; the 2026-11-28 entry recorded the source, not the copy) | D8: the duplicator releases the copy before returning; the refresh's arming pass protects it again |
 | F2 | The copied table's name, and whether the copy is refused | **Renamed to `tblGanttData8`** — a bare digit, not the `_N` scheme; the copy itself is not refused | D3 confirmed: the command assigns the next `_N` name and never inherits Excel's |
 | F3 | Whether `GanttCreator.PlotAnchor` and `GanttCreator.ChartId` exist on the copy as sheet-scoped names | **Anchor travels**, `='Gantt Data (2)'!$T$3`, correctly retargeted at the copy; **no `ChartId`** (none was written) | D2: the command writes the new `ChartId`; the anchor may be re-asserted, never re-pointed |
 | F4 | A copied VeryHidden sheet's visibility | **Copy refused**, `0x800A03EC` | D6 and non-goal 2 confirmed and strengthened: a mirrored configuration sheet is not merely forbidden, it is impossible |

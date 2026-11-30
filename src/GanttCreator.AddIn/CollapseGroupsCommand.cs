@@ -37,18 +37,19 @@ internal static class CollapseGroupsCommand
     internal static void RunForExcel(OutlineCollapseDirection direction)
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        GanttChartRef? chart = RefreshSheetCommand.ResolveActiveChart(application);
 
         // ADR-0055: outline levels are a structural write, refused on a protected sheet, so the
         // command runs inside the release window for the chart it edits; the refresh it schedules
         // opens its own.
-        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(
-            RefreshSheetCommand.ResolveActiveChart(application));
+        using IDisposable window = RefreshSheetCommand.OpenProtectionWindow(chart);
 
         Run(
             new ExcelOutlineGroupWriter(application),
             direction,
             CommandErrorDialog.Show,
-            RibbonStateService.Instance.ScheduleAutomaticRefresh);
+            RibbonStateService.Instance.ScheduleAutomaticRefresh,
+            chart);
     }
 
     /// <summary>Runs an injected collapse-all command.</summary>
@@ -56,16 +57,20 @@ internal static class CollapseGroupsCommand
     /// <param name="direction">Whether the groups are being collapsed or expanded.</param>
     /// <param name="presenter">The user-safe refusal presenter.</param>
     /// <param name="onChanged">Runs once after a successful change that wrote rows.</param>
+    /// <param name="chart">
+    /// The chart whose groups change, or <see langword="null"/> for the workbook's first chart.
+    /// </param>
     internal static void Run(
         IOutlineGroupPort outline,
         OutlineCollapseDirection direction,
         Action<string> presenter,
-        Action? onChanged = null)
+        Action? onChanged = null,
+        GanttChartRef? chart = null)
     {
         ArgumentNullException.ThrowIfNull(outline);
         ArgumentNullException.ThrowIfNull(presenter);
 
-        OutlineCollapseOutcome outcome = outline.SetCollapsed(direction);
+        OutlineCollapseOutcome outcome = outline.SetCollapsed(direction, chart);
 
         // R2.2/R2.6: success is silent, including the no-op case where the
         // sheet carries no group.

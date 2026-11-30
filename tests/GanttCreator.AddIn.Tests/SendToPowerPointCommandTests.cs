@@ -600,8 +600,10 @@ public class SendToPowerPointCommandTests
         {
             public PanelGridOutcome Measure(
                 IReadOnlyList<string> columns,
-                IReadOnlyList<double>? rowHeights = null)
+                IReadOnlyList<double>? rowHeights = null,
+                GanttChartRef? chart = null)
             {
+                _ = chart;
                 harness.Order.Add("measure");
                 return harness.GridOutcome ?? PanelGridOutcome.Ok(Grid());
             }
