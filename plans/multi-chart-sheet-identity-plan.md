@@ -1591,3 +1591,29 @@ the sheet; the difference is that the window can no longer be handed a different
 - If C3's removal of the label disjunct turns an existing green fact red, that fact was pinning the retired rule.
   Report it as a plan conflict rather than widening the disjunct back.
 - If C1b's fixture migration exceeds roughly 15 files, split it by fixture family and say which slice is covered.
+
+### 16.12 C1c's shape, and why it is a design step rather than a deletion (2026-12-01)
+
+C1c is written as "delete the parameterless `IGanttTableReader` pair and let the compiler prove no first-chart
+branch survives". The deletion is right, but it cannot be done by deletion alone: `ChartScopedTableReader` exists
+precisely to offer a chart-bound reader to call shapes that do not name a chart — the ribbon's
+`SnapshotSources.TableReader` and the four label contexts. Once the interface loses the pair, that wrapper can no
+longer satisfy it, so the type the ribbon holds has to change with it.
+
+The shape that works, and the order to land it:
+
+1. **`GanttChartContract.DefaultChart`** — one factory for the default chart's ref (`GanttChartId.Default`, the
+   contract sheet label, `GanttTableSchema.TableName`). C0 pinned that ref in the locator; this makes it available
+   where a chart-bound reader must be built with no active sheet.
+2. **`RibbonStateService.ActiveTableReader()` becomes chart-bound by construction** —
+   `_tableReader is null ? null : new ChartScopedTableReader(_tableReader, ActiveChart() ?? GanttChartContract.DefaultChart)`.
+   The plain fallback disappears; every ribbon read names a chart — the active one, or the default one when the
+   session has no locator (tests, pre-activation).
+3. **`SnapshotSources.TableReader` becomes `ChartScopedTableReader?`**, and the four label contexts plus
+   `ReadSnapshotFacts` call its own `Read()` / `Read(rows)`. Those members stay on the wrapper only; they leave
+   `IGanttTableReader`.
+4. **Delete the pair** from `IGanttTableReader`, `ExcelGanttTableReader` and every fake.
+
+The ripple is the fakes: `RefreshFakes.FakeTableReader`, `ChartAwareReader`, `WorkbookRecoveryTests.DualReader`, and
+every `Mock<IGanttTableReader>` whose setup stubs `Read()` — roughly thirty sites, all mechanical once step 3 is in.
+That is why C1c is its own commit and was not compressed into the slices above.
