@@ -58,7 +58,7 @@ internal static class RibbonStateTestSupport
     {
         var service = Arm(adapter);
         var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
-        _ = reader.Setup(r => r.Read()).Returns(outcome);
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(outcome);
         service.SetTableReader(reader.Object);
         service.Refresh();
         return service;

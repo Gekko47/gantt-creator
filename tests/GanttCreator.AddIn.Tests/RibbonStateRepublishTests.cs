@@ -40,7 +40,7 @@ public sealed class RibbonStateRepublishTests : IDisposable
         GanttRowDto parent = Row(1, "Activity (Fixed Duration)");
         GanttRowDto child = Row(2, "Activity (Fixed Duration)", parent.Id);
         Mock<IGanttTableReader> reader = new();
-        _ = reader.SetupSequence(item => item.Read())
+        _ = reader.SetupSequence(item => item.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([parent]))
             .Returns(GanttTableReadOutcome.Ok([parent, child]));
 
@@ -79,7 +79,7 @@ public sealed class RibbonStateRepublishTests : IDisposable
 
         string type = "Activity (Fixed Duration)";
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(item => item.Read())
+        _ = reader.Setup(item => item.Read(It.IsAny<GanttChartRef?>()))
             .Returns(() => GanttTableReadOutcome.Ok([Row(1, type)]));
 
         RibbonStateService service = RibbonStateService.Instance;
@@ -163,7 +163,7 @@ public sealed class RibbonStateRepublishTests : IDisposable
         string? dateLabelPosition)
     {
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(item => item.Read()).Returns(
+        _ = reader.Setup(item => item.Read(It.IsAny<GanttChartRef?>())).Returns(
             GanttTableReadOutcome.Ok([RowWithLabels(type, labelPosition, dateLabelPosition)]));
 
         RibbonStateService service = RibbonStateService.Instance;

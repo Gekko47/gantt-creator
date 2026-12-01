@@ -376,16 +376,19 @@ internal class RibbonStateService
     }
 
     /// <summary>
-    /// The table reader scoped to the active chart, or the plain reader.
+    /// The table reader scoped to the chart the snapshot describes.
     /// </summary>
-    /// <returns>The reader a snapshot should use.</returns>
-    private IGanttTableReader? ActiveTableReader()
-    {
-        GanttChartRef? chart = ActiveChart();
-        return chart is not null && _tableReader is not null
-            ? new ChartScopedTableReader(_tableReader, chart)
-            : _tableReader;
-    }
+    /// <returns>The chart-bound reader, or null when no reader is wired at all.</returns>
+    /// <remarks>
+    /// <b>Chart-bound by construction (plan §16.12).</b> The active chart when the sheet names one,
+    /// otherwise the default chart — never the plain reader, whose first-match walk is the silent
+    /// wrong target ADR-0078 D4 refuses. A session with no locator (tests, pre-activation) reaches the
+    /// same table it always did, because the default chart's table IS the first contract table.
+    /// </remarks>
+    private ChartScopedTableReader? ActiveTableReader() =>
+        _tableReader is null
+            ? null
+            : new ChartScopedTableReader(_tableReader, ActiveChart() ?? GanttChartContract.DefaultChart);
 
     /// <summary>
     /// Resolves the chart a chart-targeted ribbon command may act on, refusing the

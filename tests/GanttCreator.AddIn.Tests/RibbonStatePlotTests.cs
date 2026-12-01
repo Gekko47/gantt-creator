@@ -194,7 +194,7 @@ public sealed class RibbonStatePlotTests : IDisposable
                 GanttStyleRegistry.Empty, new Dictionary<string, double>()));
         var tableReader = new Mock<IGanttTableReader>(MockBehavior.Strict);
         _ = tableReader
-            .Setup(r => r.Read())
+            .Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok(
             [
                 new GanttRowDto(
@@ -324,7 +324,7 @@ public sealed class RibbonStatePlotTests : IDisposable
                 GanttStyleRegistry.Empty, new Dictionary<string, double>()));
         var tableReader = new Mock<IGanttTableReader>(MockBehavior.Strict);
         _ = tableReader
-            .Setup(r => r.Read())
+            .Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok(
             [
                 new GanttRowDto(

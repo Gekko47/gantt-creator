@@ -160,7 +160,7 @@ public class AddRowRibbonTests
         var adapter = new Mock<IExcelApplicationAdapter>();
         _ = adapter.Setup(a => a.HasActiveWorkbook()).Returns(true);
         var tableReader = new Mock<IGanttTableReader>();
-        _ = tableReader.Setup(t => t.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         var service = new RibbonStateService();
         service.SetApplicationAdapter(adapter.Object);
         service.SetLogAvailabilitySource(() => false);

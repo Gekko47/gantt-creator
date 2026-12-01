@@ -71,7 +71,7 @@ public sealed class DateLabelRibbonTests : IDisposable
         service.SetRibbon(ribbon);
 
         var reader = new Mock<IGanttTableReader>();
-        reader.Setup(item => item.Read()).Returns(GanttTableReadOutcome.Ok([row]));
+        reader.Setup(item => item.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([row]));
         service.SetTableReader(reader.Object);
 
         var catalogues = new Mock<IConfigCatalogueReader>();

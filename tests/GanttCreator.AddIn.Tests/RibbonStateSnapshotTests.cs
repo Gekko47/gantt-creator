@@ -430,7 +430,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
 
         // The configuration must be present for the surface to be Ready; a
         // successful read without it is NeedsRepair (R5.17b).
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: true));
         service.SetTableReader(reader.Object);
 
@@ -451,7 +451,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         var ribbon = new Mock<IRibbonUI>();
         var service = Arm(new TestExcelApplicationAdapter { ActiveWorkbook = true }, ribbon: ribbon.Object);
         var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: true));
         service.SetTableReader(reader.Object);
         service.Refresh();
@@ -471,7 +471,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         var ribbon = new Mock<IRibbonUI>();
         var service = Arm(new TestExcelApplicationAdapter { ActiveWorkbook = true }, ribbon: ribbon.Object);
         var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok(
                 [],
                 configurationPresent: true,
@@ -489,7 +489,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         var ribbon = new Mock<IRibbonUI>();
         var service = Arm(new TestExcelApplicationAdapter { ActiveWorkbook = true }, ribbon: ribbon.Object);
         var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
         service.SetTableReader(reader.Object);
 
@@ -505,7 +505,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         var ribbon = new Mock<IRibbonUI>();
         var service = Arm(adapter, ribbon: ribbon.Object);
         var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok(
                 [],
                 configurationPresent: true,
@@ -517,7 +517,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.False(service.GetEnabled(RibbonControlIds.AddActivity));
 
         // Entering the Gantt sheet: the next read reports it as the active sheet.
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: true));
         adapter.RaiseSheetActivated();
 
@@ -551,6 +551,27 @@ public sealed class RibbonStateSnapshotTests : IDisposable
     }
 
     /// <summary>
+    /// Plan §16.12 C1c: with no locator wired — the pre-activation path, and the path every test
+    /// service starts on — the snapshot still reads through a chart-scoped reader naming the DEFAULT
+    /// chart's ref. The plain first-match walk is never used, because "no chart resolved" is not a
+    /// licence to read whichever chart happens to come first.
+    /// </summary>
+    [Fact]
+    public void A_snapshot_with_no_locator_reads_the_default_charts_table()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        RibbonStateService service = Arm(adapter);
+        var reader = new ChartAwareReader();
+        service.SetTableReader(reader);
+
+        service.Refresh();
+
+        Assert.True(reader.ChartReadCount > 0);
+        Assert.Equal(GanttChartContract.DefaultChart, reader.LastChart);
+        Assert.True(service.GetEnabled(RibbonControlIds.AddActivity));
+    }
+
+    /// <summary>
     /// Plan §16.10 C7b: the locator owns "is the active sheet a chart sheet". A wired locator that
     /// names no chart answers no even when the table read claims the sheet carries one, so the gate
     /// does not depend on a chart the user is not looking at.
@@ -561,7 +582,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
         RibbonStateService service = Arm(adapter);
         var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok(
                 [],
                 configurationPresent: true,

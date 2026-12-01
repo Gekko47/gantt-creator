@@ -1617,3 +1617,15 @@ The shape that works, and the order to land it:
 The ripple is the fakes: `RefreshFakes.FakeTableReader`, `ChartAwareReader`, `WorkbookRecoveryTests.DualReader`, and
 every `Mock<IGanttTableReader>` whose setup stubs `Read()` — roughly thirty sites, all mechanical once step 3 is in.
 That is why C1c is its own commit and was not compressed into the slices above.
+
+**Steps 1 and 2 landed 2026-12-01** (one commit, `GanttCreator.Core` + `RibbonStateService` + the test stubs). The
+measured ripple was 26 setups in eleven files. `ChartAwareReader` itself was already ready — it refuses an unscoped
+read — so the proof is a fact, `A_snapshot_with_no_locator_reads_the_default_charts_table`: the no-locator path must
+name `GanttChartContract.DefaultChart`, which it could not do before. `ActiveTableReader()` returns the concrete
+`ChartScopedTableReader?` because CA1859 demands it, which is also the type step 3 needs on `SnapshotSources`.
+
+One correction to the ripple list: `ValidateSheetCommandTests` is **not** part of it. That command's `RunForExcel`
+builds an unscoped `ExcelGanttTableReader` and its test injects a plain reader, so its `Read()` stays until C7c
+decides whether the check describes the sheet or the active chart. The scripted migration changed it, the AddIn
+suite caught the NRE in ten facts, and both edits were reverted — the same "a green-looking mechanical edit still
+needs its suite" lesson as the Pester flake.

@@ -401,7 +401,7 @@ public sealed class PlotDatePickerTests
         service.SetCatalogueReader(reader.Object);
 
         var table = new Mock<IGanttTableReader>();
-        _ = table.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Ok(
+        _ = table.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok(
         [
             PlotBoundsRow(1, "10/03/2026", "31/03/2026"),
         ]));

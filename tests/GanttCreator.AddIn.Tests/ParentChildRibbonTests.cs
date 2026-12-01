@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using ExcelDna.Integration.CustomUI;
+using GanttCreator.Core;
 using GanttCreator.Core.Logging;
 using GanttCreator.Office;
 using Moq;
@@ -146,7 +147,7 @@ public class ParentChildRibbonTests
         var adapter = new Mock<IExcelApplicationAdapter>();
         _ = adapter.Setup(a => a.HasActiveWorkbook()).Returns(true);
         var tableReader = new Mock<IGanttTableReader>();
-        _ = tableReader.Setup(t => t.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         var service = new RibbonStateService();
         service.SetApplicationAdapter(adapter.Object);
         service.SetLogAvailabilitySource(() => false);
@@ -160,7 +161,7 @@ public class ParentChildRibbonTests
         Assert.False(service.GetEnabled(RibbonControlIds.DemoteToChild));
 
         // Workbook present but the table missing: not initialised, so both grey.
-        _ = tableReader.Setup(t => t.Read())
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
         service.Refresh();
 
@@ -168,7 +169,7 @@ public class ParentChildRibbonTests
         Assert.False(service.GetEnabled(RibbonControlIds.DemoteToChild));
 
         // No workbook: both grey.
-        _ = tableReader.Setup(t => t.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         _ = adapter.Setup(a => a.HasActiveWorkbook()).Returns(false);
         service.Refresh();
 
@@ -324,7 +325,7 @@ public class ParentChildRibbonTests
         var adapter = new Mock<IExcelApplicationAdapter>();
         _ = adapter.Setup(a => a.HasActiveWorkbook()).Returns(true);
         var tableReader = new Mock<IGanttTableReader>();
-        _ = tableReader.Setup(t => t.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         var service = new RibbonStateService();
         service.SetApplicationAdapter(adapter.Object);
         service.SetLogAvailabilitySource(() => false);
@@ -338,7 +339,7 @@ public class ParentChildRibbonTests
         Assert.False(service.GetEnabled(RibbonControlIds.MoveDown));
 
         // Workbook present but the table missing: not initialised, so both grey.
-        _ = tableReader.Setup(t => t.Read())
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
         service.Refresh();
 
@@ -346,7 +347,7 @@ public class ParentChildRibbonTests
         Assert.False(service.GetEnabled(RibbonControlIds.MoveDown));
 
         // No workbook: both grey.
-        _ = tableReader.Setup(t => t.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         _ = adapter.Setup(a => a.HasActiveWorkbook()).Returns(false);
         service.Refresh();
 

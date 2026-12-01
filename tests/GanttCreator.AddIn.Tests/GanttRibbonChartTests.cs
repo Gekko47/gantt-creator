@@ -633,7 +633,7 @@ public sealed class GanttRibbonChartTests
             GanttStyleRegistry.Empty, new Dictionary<string, double>()));
         service.SetCatalogueReader(catalogue.Object);
         var table = new Mock<IGanttTableReader>();
-        _ = table.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Ok(
+        _ = table.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok(
         [
             PlotBoundsRow(1, "10/03/2026", "31/03/2026"),
         ]));
@@ -663,7 +663,7 @@ public sealed class GanttRibbonChartTests
         var adapter = new Mock<IExcelApplicationAdapter>();
         _ = adapter.Setup(a => a.HasActiveWorkbook()).Returns(true);
         var tableReader = new Mock<IGanttTableReader>();
-        _ = tableReader.Setup(t => t.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(t => t.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         var service = new RibbonStateService();
         service.SetApplicationAdapter(adapter.Object);
         service.SetTableReader(tableReader.Object);

@@ -49,6 +49,22 @@ public static class GanttChartContract
     public const char OrdinalSeparator = '_';
 
     /// <summary>
+    /// The default chart's reference: the workbook's first chart, whose id is
+    /// <see cref="GanttChartId.Default"/>.
+    /// </summary>
+    /// <remarks>
+    /// The first chart carries no <c>GanttCreator.ChartId</c> defined name, so it is identified by its
+    /// base table name and by being first; the locator pins that as this ref (R11.3 C0). It is named
+    /// here so a caller that must build a chart-bound reader or a release window with no active sheet
+    /// — the ribbon before a locator is wired, or a test with no host — uses the same chart rather
+    /// than inventing a second spelling of "the default".
+    /// </remarks>
+    public static GanttChartRef DefaultChart { get; } = new(
+        GanttChartId.Default,
+        GanttWorkbookContract.GanttSheetLabel,
+        GanttTableSchema.TableName);
+
+    /// <summary>
     /// The data-table name a chart at <paramref name="ordinal"/> carries.
     /// </summary>
     /// <param name="ordinal">The chart's position in the workbook, one-based; 1 is the base name.</param>

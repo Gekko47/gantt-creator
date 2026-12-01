@@ -353,7 +353,7 @@ public sealed class ColumnVisibilityRibbonTests : IDisposable
         var ribbon = new Mock<IRibbonUI>();
         RibbonStateService service = RibbonStateTestSupport.Arm(adapter, ribbon: ribbon.Object);
         var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: true));
         service.SetTableReader(reader.Object);
         service.SetColumnVisibilityPort(new FakeColumnVisibilityPort());
