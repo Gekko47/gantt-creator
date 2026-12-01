@@ -1511,7 +1511,7 @@ The split, so each part can be one green commit:
 
 | Part | Change | Gate |
 |---|---|---|
-| C5a | `ChartContext` in Core: a non-null `Chart`, and `Create(GanttChartRef?)` that throws on null with a positive Core fact. Nothing consumes it yet. | Core |
+| C5a | `ChartContext` in Core: a non-null `Chart`, and `Create(GanttChartRef?)` that throws on null with a positive Core fact. Nothing consumes it yet. **Landed 2026-12-01.** | Core |
 | C5b | `RefreshSheetCommand.Run(GanttChartRef, RefreshMode)`, `RunSilentForChart(GanttChartRef)`, and `CreateLiveOrchestrator(ChartContext)`; the scheduler delegate becomes `Action<GanttChartRef>` and its drop site records `reason=no-chart` before the call. | AddIn |
 | C5c | `IGanttRefreshOrchestrator.Refresh(ChartContext)`; the orchestrator forwards `context.Chart`; the ~100 call sites in one test file migrate to a shared default context. This is the slice C1c's compiler proof depends on (§16.5). | Office contract |
 
