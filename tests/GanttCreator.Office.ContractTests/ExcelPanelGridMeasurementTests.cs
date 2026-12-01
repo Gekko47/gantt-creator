@@ -21,8 +21,11 @@ namespace GanttCreator.Office.ContractTests;
 /// </remarks>
 public class ExcelPanelGridMeasurementTests
 {
-    /// <summary>The one column the fake table exposes.</summary>
+    /// <summary>The visible column the fake table exposes.</summary>
     private const string ColumnName = "Id";
+
+    /// <summary>The optional second column the fake table can expose.</summary>
+    private const string SecondColumnName = "Id2";
 
     /// <summary>
     /// The measurement adapter with the table and column lookups substituted. The
@@ -41,13 +44,18 @@ public class ExcelPanelGridMeasurementTests
         double bottomPaddingHeightPt = 27.5,
         double anchorRowHeightPt = 0.25,
         string columnName = ColumnName,
+        Excel.ListColumn? secondColumn = null,
+        string? secondColumnName = null,
         Action<string>? trace = null)
         : ExcelPanelGridMeasurement(application, trace)
     {
         internal override Excel.ListObject? FindGanttTable(Excel.Sheets sheets) => table;
 
         internal override Excel.ListColumn? FindColumn(Excel.ListObject candidate, string name) =>
-            string.Equals(name, columnName, StringComparison.Ordinal) ? column : null;
+            string.Equals(name, columnName, StringComparison.Ordinal) ? column
+            : secondColumn is not null
+                && string.Equals(name, secondColumnName, StringComparison.Ordinal) ? secondColumn
+            : null;
 
         // The row seams are substituted because Range.Rows.Item is a COM
         // parameterised property, which cannot appear in an expression tree
@@ -174,14 +182,16 @@ public class ExcelPanelGridMeasurementTests
         LayoutRowEmptiness.TryGetValue(rowIndex, out bool? seeded) ? seeded : PaddingRowEmpty;
     }
 
-    /// <summary>The table, its single column, and what each body row reports.</summary>
+    /// <summary>The table, its column(s), and what each body row reports.</summary>
     private sealed record FakeTable(
         Excel.ListObject Table,
         Excel.ListColumn Column,
         IReadOnlyList<object?> BodyRowHeights,
         object? HeaderRowHeight,
         double OriginTopPt,
-        double OriginLeftPt);
+        double OriginLeftPt,
+        Excel.ListColumn? SecondColumn = null,
+        string? SecondColumnName = null);
 
     /// <summary>
     /// Builds a table whose column range, header row, and each body row report the
@@ -201,7 +211,8 @@ public class ExcelPanelGridMeasurementTests
         IReadOnlyList<object?>? bodyRowHeights = null,
         object? headerRowHeight = null,
         double originTopPt = 0d,
-        double originLeftPt = 0d)
+        double originLeftPt = 0d,
+        object? secondColumnWidth = null)
     {
         var columnRange = new Mock<Excel.Range>();
         // The PIA types Width/RowHeight as non-nullable object even though the host
@@ -212,6 +223,19 @@ public class ExcelPanelGridMeasurementTests
 
         var column = new Mock<Excel.ListColumn>();
         _ = column.SetupGet(c => c.Range).Returns(columnRange.Object);
+
+        // A null second width means the table has only the one column. Any other value
+        // (including a boxed 0d) exposes a second column, which is what the zero-width
+        // fact needs: one visible column and one hidden one.
+        Excel.ListColumn? secondColumn = null;
+        if (secondColumnWidth is not null)
+        {
+            var secondRange = new Mock<Excel.Range>();
+            _ = secondRange.SetupGet(r => r.Width).Returns(secondColumnWidth);
+            var second = new Mock<Excel.ListColumn>();
+            _ = second.SetupGet(c => c.Range).Returns(secondRange.Object);
+            secondColumn = second.Object;
+        }
 
         var body = new Mock<Excel.Range>();
         // The body range's own aggregate is deliberately left as the default
@@ -227,7 +251,9 @@ public class ExcelPanelGridMeasurementTests
             bodyRowHeights ?? [rowHeight],
             headerRowHeight ?? rowHeight,
             originTopPt,
-            originLeftPt);
+            originLeftPt,
+            secondColumn,
+            secondColumnWidth is null ? null : SecondColumnName);
     }
 
     private static Mock<Excel.Application> ActiveApplication()
@@ -283,7 +309,10 @@ public class ExcelPanelGridMeasurementTests
         Assert.Equal(58d, outcome.Grid!.OriginTopPt);
     }
 
-    private static PanelGridOutcome MeasureTable(FakeTable table, Action<string>? trace = null)
+    private static PanelGridOutcome MeasureTable(
+        FakeTable table,
+        Action<string>? trace = null,
+        params string[] columnNames)
     {
         var measurement = new TestableMeasurement(
             ActiveApplication().Object,
@@ -293,33 +322,86 @@ public class ExcelPanelGridMeasurementTests
             table.HeaderRowHeight,
             table.OriginTopPt,
             table.OriginLeftPt,
+            secondColumn: table.SecondColumn,
+            secondColumnName: table.SecondColumnName,
             trace: trace);
 
-        return measurement.Measure([ColumnName]);
+        return measurement.Measure(columnNames.Length == 0 ? [ColumnName] : columnNames);
     }
 
     /// <summary>
-    /// A zero-width column is named, with its value, in the measurement's own record.
+    /// A zero-width column is a hidden column, so it is skipped and the pass succeeds.
     /// </summary>
     /// <remarks>
-    /// The live `InvalidMeasurement` refusals of 2026-11-30 named the six-column set but never the
-    /// member that measured zero, so the owner's "cannot measure the width on column hide" report
-    /// had to be reasoned about instead of read. Excel reports a hidden column's width as 0, which
-    /// `PanelCellGrid` refuses, so this is the one record that turns that refusal into a diagnosis.
+    /// The live `InvalidMeasurement` records of 2026-11-30 showed a hidden (zero-width) column
+    /// refusing a five-column set that rendered minutes later. Excel reports a hidden column's
+    /// width as 0, and a zero width is not in the plot: the owner's 2026-11-30 ruling makes that a
+    /// hidden column, not an unreadable one. The visible column still measures, the hidden one is
+    /// absent from the grid, and the trace names it — all three are asserted, because any one
+    /// alone would let an unconditional skip or a silent skip pass.
     /// </remarks>
     [Fact]
-    public void A_zero_width_column_is_named_in_the_refusal_record()
+    public void A_zero_width_column_is_skipped_and_the_measurement_succeeds()
     {
         List<string> trace = [];
 
-        PanelGridOutcome outcome = MeasureTable(TableReporting(0d, 15d), trace.Add);
+        PanelGridOutcome outcome = MeasureTable(
+            TableReporting(64d, 15d, secondColumnWidth: 0d),
+            trace.Add,
+            ColumnName,
+            SecondColumnName);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
+        Assert.Equal(ColumnName, Assert.Single(outcome.Grid!.Columns).Name);
+        Assert.Equal(64d, Assert.Single(outcome.Grid!.Columns).WidthPt);
+        Assert.Contains(
+            trace,
+            line => line.Contains("zero-width column=" + SecondColumnName, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// An unreadable column width still refuses, and the record names the column and the reason.
+    /// </summary>
+    /// <remarks>
+    /// The positive counterpart to the skip: only a measured ZERO is a hidden column. A null width
+    /// is the host declining to report one, which must not be mistaken for a hidden column.
+    /// </remarks>
+    [Fact]
+    public void An_unreadable_column_width_still_refuses_and_names_the_column()
+    {
+        List<string> trace = [];
+
+        PanelGridOutcome outcome = MeasureTable(TableReporting(null, 15d), trace.Add);
 
         Assert.Equal(PanelGridRefusalReason.InvalidMeasurement, outcome.Refusal);
         string record = Assert.Single(
             trace,
-            line => line.Contains("zero-width", StringComparison.Ordinal));
+            line => line.Contains("measure-refused", StringComparison.Ordinal));
         Assert.Contains("column=" + ColumnName, record, StringComparison.Ordinal);
-        Assert.Contains("width=0", record, StringComparison.Ordinal);
+        Assert.Contains("width=unreadable", record, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A negative column width still refuses, because it is unreadable rather than hidden.
+    /// </summary>
+    /// <remarks>
+    /// A negative width is not a state Excel produces for a hidden column; treating it as a
+    /// hidden one would silently drop a column the sheet still claims to show. The record names
+    /// the value so a bad host reading is diagnosable.
+    /// </remarks>
+    [Fact]
+    public void A_negative_column_width_still_refuses_and_names_the_value()
+    {
+        List<string> trace = [];
+
+        PanelGridOutcome outcome = MeasureTable(TableReporting(-5d, 15d), trace.Add);
+
+        Assert.Equal(PanelGridRefusalReason.InvalidMeasurement, outcome.Refusal);
+        string record = Assert.Single(
+            trace,
+            line => line.Contains("measure-refused", StringComparison.Ordinal));
+        Assert.Contains("column=" + ColumnName, record, StringComparison.Ordinal);
+        Assert.Contains("width=-5", record, StringComparison.Ordinal);
     }
 
     /// <summary>

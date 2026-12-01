@@ -47,9 +47,9 @@ namespace GanttCreator.Office;
 /// </para>
 /// <param name="trace">
 /// Optional diagnostic sink for a measurement the host will not supply, or
-/// <see langword="null"/> for no trace. A zero-width column is a real host reading (the user hid
-/// the column outside the add-in's own column model), and the refusal used to name neither the
-/// column nor its width.
+/// <see langword="null"/> for no trace. A zero-width column is a hidden column and is
+/// recorded as skipped; an unreadable (<see langword="null"/>) or negative width is
+/// recorded with the column it refused.
 /// </param>
 /// </remarks>
 public class ExcelPanelGridMeasurement(object? application, Action<string>? trace = null)
@@ -59,6 +59,13 @@ public class ExcelPanelGridMeasurement(object? application, Action<string>? trac
     private readonly Action<string>? _trace = trace;
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A zero-width column is a hidden column: it is not in the plot, so it is skipped and
+    /// cannot stop the render (ADR-0065's zero-columns-supported rule). A <see langword="null"/>
+    /// width is unreadable and a negative width is a width the host should never report; each
+    /// still refuses with <see cref="PanelGridRefusalReason.InvalidMeasurement"/> (owner ruling
+    /// 2026-11-30). Excluding a skipped column moves the plot left by that column's width.
+    /// </remarks>
     public PanelGridOutcome Measure(
         IReadOnlyList<string> includedColumns,
         IReadOnlyList<double>? bodyRowHeightsPt = null,
@@ -123,15 +130,26 @@ public class ExcelPanelGridMeasurement(object? application, Action<string>? trac
                 return PanelGridOutcome.Refused(PanelGridRefusalReason.InvalidMeasurement);
             }
 
-            if (width.Value <= 0)
+            // A zero-width column is HIDDEN, not unreadable (owner ruling 2026-11-30): Excel
+            // reports a hidden column's width as 0, and a zero width is not in the plot. Skipping
+            // it here is the smallest change that matches ADR-0065's zero-columns-supported rule:
+            // one hidden column can no longer stop the whole render, and the plot simply closes up
+            // past it. The visible-set authority upstream is untouched; this is the only place the
+            // host width is in hand.
+            if (width.Value == 0d)
             {
-                // A column hidden at the worksheet level measures 0 and PanelCellGrid refuses it.
-                // Naming it here is what the live InvalidMeasurement records could not do: the
-                // owner's "cannot measure the width on column hide" refusals named the six-column
-                // set but never the member (2026-11-30 23:05:39).
+                _trace?.Invoke("gantt.grid skipped zero-width column=" + name);
+                continue;
+            }
+
+            if (width.Value < 0d)
+            {
+                // A negative width is not a hidden column, it is an unreadable one: refuse it
+                // rather than silently dropping a column the sheet still claims to show.
                 _trace?.Invoke(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"gantt.grid zero-width column={name} width={width.Value:0.###}"));
+                    $"gantt.grid measure-refused column={name} width={width.Value:0.###}"));
+                return PanelGridOutcome.Refused(PanelGridRefusalReason.InvalidMeasurement);
             }
 
             // The exported panel must read the same alignment the live worksheet cells
@@ -251,11 +269,17 @@ public class ExcelPanelGridMeasurement(object? application, Action<string>? trac
         // blank or duplicated column name, a missing required column, and a negative
         // or non-finite origin are all refused there with their own typed reasons
         // rather than duplicated here.
+        //
+        // The required set is the columns that SURVIVED measurement, not the caller's
+        // `includedColumns`: a zero-width column was skipped above and is not in the plot,
+        // so requiring it here would make Core refuse the set with `MissingRequiredColumn`
+        // and stop the render this ruling exists to allow. `columns` is the same measured
+        // list the grid is built from, not another derivation of the visible set.
         PanelCellGridCreationOutcome created = PanelCellGrid.TryCreate(
             columns,
             rowHeights,
             headerHeight,
-            includedColumns,
+            [.. columns.Select(column => column.Name)],
             originTop,
             resolvedOriginLeft,
             topPaddingHeight,
