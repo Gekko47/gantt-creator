@@ -1166,6 +1166,10 @@ but the context.
 Each phase is one `refactor:` commit with **no behaviour change**, except where marked. Order is chosen so every
 phase is green alone and revert-safe alone.
 
+> **Status, 2026-12-01: read §16 before this section.** C6a, §13.1, §13.2, §13.3, §13.4, §13.5 and C2's call site
+> have landed and are recorded in §16.1. The order this section implies was superseded on 2026-12-01; §16.3 is the
+> order to follow.
+
 **C6a — one protection identity path (R8, R9, R10, R11; ships before C0).** One phase, because the four gaps are
 four faces of one decision: **a chart is identified by its `GanttChartId`; the table name is the schema identity;
 the sheet name is a hint.** Nothing may authorise, protect, unprotect or resolve by sheet name alone.
@@ -1209,8 +1213,12 @@ the walk as every other path does. `Protect`/`Unprotect` lose the `chart = null`
 phase stays additive.
 
 This is the one phase with a user-visible behaviour change and it repairs a defect that exists today, so it is not
-a refactor and is not deferred.
-behaviour change and it repairs a defect that exists today, so it is not a refactor and is not deferred.
+a refactor and is not deferred. **Landed 2026-11-30** in the `ProtectionTarget` shape described above.
+
+> **Superseded — do not implement.** The bullet list below is the first draft of C6a, kept only as history. It uses
+> `QueryTargetForChart` as a default interface member, which C6a.2 measured as unworkable: a `Moq` proxy answers
+> any interface member with `default`, so the guard would silently answer `NoActiveWorkbook`. The landed shape is
+> `ProtectionTarget` plus the single `QueryTarget` that every fake already stubs.
 - `src/GanttCreator.Office/ProtectionOwnershipSource.cs`: add `HashSet<GanttChartId>`; implement
   `IsOwnedFor(GanttChartRef)` against it; keep `IsOwnedFor(string?)` as the blank-name legacy route; document
   `Set(bool)` as legacy-only.
@@ -1245,7 +1253,11 @@ replace "null means first" with "a ref whose id is Default".
   `WorkbookRecoveryTests.DualReader` collapse to one implementation each. New fact: both overloads reach the
   **same** chart.
 
-**C2 — one config-read entry point (closes mechanism 3 and §13.1's root cause by construction).**
+**C2 — one config-read entry point (CLOSED 2026-11-30 — already satisfied at its call site; do not implement).**
+The proposed shape below is kept for history. `ChartScopedConfigReader` already replaces the record's `Settings`
+with `SettingsFor(chart.Id)` (`src/GanttCreator.Office/ChartScopedPorts.cs` lines 72-78), so the export path can no
+longer reach the global map, and `GanttRefreshOrchestrator` reads `config.SettingsFor(chart?.Id)` once (line 370).
+Renaming the member would edit about 8 fakes for no behavioural gain.
 - `src/GanttCreator.Office/IConfigCatalogueReader.cs`: `Read(GanttChartRef chart)`; rename the record member
   `Settings` to `EffectiveSettings` and make it **already** chart-resolved; make `ChartSettings` and `SettingsFor`
   `internal`, so no production caller can reach the global map. `ExcelConfigCatalogueReader` resolves once through
@@ -1344,3 +1356,129 @@ C2 is the only phase whose revert is not purely additive (it renames a record me
 
 Do not start C1 before §13.1-§13.5 are green. Otherwise the refactor is the same change made twice, and a large
 refactor on top of an unproven behaviour fix cannot be attributed when a gate fails.
+
+## 16. Revised order of work (2026-12-01) — supersedes §15.8
+
+§15.8 was written before §13.1, §13.2, §13.3, §13.4, §13.5 and C6a landed. Read literally it now schedules finished
+work, and it places C1 before the two phases C1 depends on. This section records what the tree actually contains,
+names two ordering defects, and gives the order to follow from here.
+
+### 16.1 Landed — do not redo
+
+| Phase | Evidence in this tree | State |
+|---|---|---|
+| C0 first-chart ref | commit `92a9c563`; an un-identified first chart resolves to `GanttChartId.Default` | landed |
+| C1a chart-aware table read | `IGanttTableReader` declares the chart overloads beside the parameterless pair, and `ChartScopedTableReader` binds both (`src/GanttCreator.Office/ChartScopedPorts.cs` lines 31-48) | landed |
+| C6a.1 ownership by id | `ProtectionOwnershipSource` holds `HashSet<GanttChartId>` and answers `IsOwnedFor(GanttChartRef)` (lines 97, 138-149) | landed |
+| C6a.2 one guard question | `ProtectionTarget` record and the `QueryTarget` switch (`src/GanttCreator.Office/IWorksheetProtectionGuard.cs` line 18; `ExcelWorksheetProtectionGuard.cs` lines 131, 146) | landed |
+| R9 style-mutator pre-flight | `ExcelStyleKeyMutator.SetStyleKey` asks no `Query()` first and asks `QueryTarget(new ProtectionTarget(worksheet, chart))` once (lines 65-66) | landed |
+| §13.1 one settings map per pass | `GanttRefreshOrchestrator` line 370 `config.SettingsFor(chart?.Id)`, line 378 `ProtectsGanttSheet(settings)`, line 1096 the map parameter | landed |
+| §13.2 chart-scoped export | `ExportPorts` lines 31-47 plus `ChartScopedTableReader`/`ChartScopedConfigReader`/`ChartScopedPanelMeasurement`; used by all three commands (`CopyEditableCommand` 266-269, `ExportPngCommand` 267-270, `SendToPowerPointCommand` 242-245) | landed |
+| §13.3 no null-chart pass | `RunSilentForExcel` is absent from `src`; `GanttRefreshScheduler` lines 605-607 drop a chart-less burst, line 615 checks `ChartStillExists` | landed |
+| §13.4 delineator preset | `AcceptsRowStyleKey` on `EntityTypeDefinition` (lines 55-57, 97), the mutator gate (line 132), the resolver gate (`GanttStyleResolution` line 227) | landed |
+| §13.5 orchestrator guard question | `GanttRefreshOrchestrator` lines 406-408 ask `QueryForChart(chart)` whenever a chart exists | landed |
+| C2 settings read | closed as already satisfied at its call site; see the closure note in §15.5 | closed, no work |
+
+Two consequences. First, no phase in §15.8 before C1 should be run again; redoing §13.1 alone would rewrite seven
+call sites that already read the merged map. Second, the sequence can start at C3.
+
+### 16.2 Two ordering defects in §15.8
+
+**O1 — the parameterless read is deleted before its last caller is chart-bound (P1, must-fix for the order).**
+
+§15.5's C1 removes `IGanttTableReader.Read()` and `Read(rows)` in one commit, and §15.8 orders C0-C3 before C5.
+Three production callers still need that pair after C3:
+
+- `CreateLiveOrchestrator` builds `new ExcelGanttTableReader(application)` with no chart
+  (`src/GanttCreator.AddIn/RefreshSheetCommand.cs` lines 577-584);
+- `ExcelConfigIntegrityChecker` constructs its own reader (line 18) and type-tests it around line 218;
+- `RibbonStateService.ActiveTableReader()` supplies the ribbon snapshot (line 382).
+
+Run in §15.8's order, the pair deletion either stops the build or carries C5's edit inside C1. That is the "same
+change made twice" which §15.8's own closing line forbids. The pair must be deleted last, when no caller can supply
+`null`.
+
+**O2 — C1b has no phase, and it is the largest slice inside C1 (P1, must-fix for the order).**
+
+The snapshot reads through `SnapshotSources`, which carries no chart: four `reader.Read()` calls inside
+`RibbonSnapshotFactory` and three sites in `RibbonStateService` (lines 2074, 2250, 3184). This was measured on
+2026-12-01: naming a chart on every snapshot read built with 0 warnings and then failed 53 AddIn facts
+(`AddRowRibbonTests.Add_row_controls_follow_the_cached_workbook_state` first), because the ribbon fixtures
+implement only the parameterless `Read()`. The whole slice was reverted and recorded in the work item as commit
+`e404d035`. C1b is therefore its own commit, and it must carry its fixture migration in the same diff.
+
+### 16.3 The order to follow
+
+| # | Slice | Why here | Done when |
+|---|---|---|---|
+| 0 | owed `verify.ps1` on the clean tree at `e404d035` | six commits have no branch-final proof; a deviation found in a landed commit changes what every later slice may assume | `verify.ps1` exits 0 with every suite count at or above the §16.6 baseline |
+| 1 | **C3** + R2 `ChartIdentityReader` | the highest harm left: it can still write a sheet-scoped name to a sheet no chart owns (§16.4) | checker no longer admits a bare `Gantt Data` label; the three suites migrate in the same commit |
+| 2 | **C5** | the choke point. One `Run(ChartContext, RefreshMode)` and one `CreateLiveOrchestrator(ChartContext)`; every later signature change needs a chart in reach | `ChartContext` reaches every collaborator in `GanttRefreshDependencies`; scheduler tests unchanged |
+| 3 | **C1b** with its fixtures | the largest remaining piece of C1 and the last caller of the parameterless read in the ribbon | snapshot names its chart; AddIn suite green in the same diff |
+| 4 | **C7** | only observable once a read can name a chart; turns a silent first-chart fallback into a named refusal | `gantt.ribbon chart=none refused=<reason>` asserted; stated behaviour change in the commit body |
+| 5 | **C6** | removes the `= null` defaults on `Protect`, `Unprotect`, `Open`, `KeyFor`; safe now that every command resolves a chart | default-chart facts pass `GanttChartId.Default`; no nullable chart on the port |
+| 6 | **C4 remainder** | `SetStyleKey(GanttChartRef chart, …)` and the type gate; the behavioural half already landed | `ExcelStyleKeyMutatorTests` + `GanttStyleResolverTests` unchanged plus the four §13.4 facts |
+| 7 | **C1c** | the compiler proof that no `else` first-chart branch survives (§16.5) | `IGanttTableReader` declares no zero-argument member; the four type tests are gone |
+
+C5 before C1b is deliberate. C1b changes what the snapshot reads; C5 changes who can build a reader. Landing C5
+first means C1b edits one call site per read, not one call site plus its composition.
+
+### 16.4 Why C3 ships first
+
+C3 is the only item left that can still produce a wrong **write** on a live sheet. `ExcelConfigIntegrityChecker`
+line 106 reads `_chart is not null || IsGanttSheetLabel(gantt.Name) || SheetCarriesChartIdentity(gantt)`. Because
+it is an `||`, a data table on a sheet named exactly `Gantt Data` with **no** `GanttCreator.ChartId` is admitted as a
+chart. The anchor check and the ownership scan then run for a sheet no chart owns, and an anchor repair can write a
+sheet-scoped defined name to it.
+
+Concrete input: two data tables, one on a sheet renamed `Gantt Data` carrying no chart identity. Today that sheet is
+treated as the named chart. After C3 it yields `DataTableOnUnexpectedSheet`, which is the honest answer.
+
+C5 is structural and produces no wrong output today; it is second because it is the precondition for C6, C4 and
+C1c, not because it is more urgent.
+
+### 16.5 Why C1c is last, precisely
+
+The pair can only be deleted when no caller can pass `null`. After steps 1-6 those callers are gone:
+
+- `RibbonStateService` (step 3) supplies a chart with every read;
+- `ExcelConfigIntegrityChecker` (step 1) requires one;
+- `GanttRefreshOrchestrator` and `CreateLiveOrchestrator` (step 2) hold one in the context.
+
+C1c is then a mechanical deletion with a green suite at both ends, and it is the check that no new first-chart
+branch has appeared.
+
+### 16.6 Baseline counts for §16 (recorded 2026-12-01)
+
+The counts in §13 and §15.7 predate the §12/§13 work. Use these, taken from `verify-quick.ps1` PASS in 351.2 s at
+`8c9c19c3`:
+
+| Suite | Count |
+|---|---|
+| Core | 2,471 |
+| Office contract | 1,905 |
+| AddIn | 1,043 |
+| Architecture | 156 |
+| Raster | 129 |
+| non-live Office | 39 |
+| scripts | 356 / 356 |
+
+Release build 0 warnings. `verify-office.ps1` remains **Not run**, with the live steps owed: Copy Editable and Send
+to PowerPoint on a chart whose protection predates the session; one column toggle that logs
+`gantt.grid skipped zero-width` and `deferred reason=empty-measurement` with `ok=True` and no `ChartTitle` refusal.
+
+### 16.7 Definition of done, per slice
+
+1. Targeted tests, then `pwsh -NoProfile -File scripts/verify-quick.ps1` on the staged tree.
+2. One commit, Conventional Commit prefix, one concern. No schema change in any of steps 1-7.
+3. `verify.ps1` on the clean tree after the commit.
+4. One increment in `docs/work-items/R11.3-multi-chart-sheets.md` and one bullet in `docs/STATUS.md`.
+5. Any gate not run is reported as `Not run` with the reason.
+
+### 16.8 Stop conditions for this order
+
+- If C5 needs a new `IWorksheetProtectionGuard` member, stop and record it. §12.2 and C6a.2 both measured that a
+  `Moq` fake answers a new member with `default`, and this plan lost facts to it twice.
+- If C3's removal of the label disjunct turns an existing green fact red, that fact was pinning the retired rule.
+  Report it as a plan conflict rather than widening the disjunct back.
+- If C1b's fixture migration exceeds roughly 15 files, split it by fixture family and say which slice is covered.
