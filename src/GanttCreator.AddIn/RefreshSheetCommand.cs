@@ -324,12 +324,13 @@ internal static class RefreshSheetCommand
     internal static void RunForExcel()
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
-        if (!TryResolveCommandChart(application, CommandErrorDialog.Show, out GanttChartRef? chart))
+        if (!TryResolveCommandChart(application, CommandErrorDialog.Show, out GanttChartRef? chart)
+            || chart is null)
         {
             return;
         }
 
-        Run(chart, RefreshMode.Manual);
+        Run(ChartContext.Create(chart), RefreshMode.Manual);
     }
 
     /// <summary>
@@ -340,12 +341,24 @@ internal static class RefreshSheetCommand
     /// first-match pass. The scheduler passes the chart it resolved when the cell changed, so a
     /// pass that runs after the user switches sheets still renders the edited chart.
     /// </param>
-    internal static void RunSilentForChart(GanttChartRef? chart) => Run(chart, RefreshMode.Automatic);
+    internal static void RunSilentForChart(GanttChartRef? chart)
+    {
+        if (chart is null)
+        {
+            // Plan §13.3: the scheduler drops a burst that captured no chart rather than rendering
+            // the workbook's first one. The parameter stays nullable because the scheduler's own
+            // delegate is Action<GanttChartRef?>, so the refusal is recorded here instead of a null
+            // chart being turned into a context.
+            CommandBoundary.Instance.WriteTechnicalRecord(
+                "gantt.refresh refused=no-chart source=automatic");
+            return;
+        }
+
+        Run(ChartContext.Create(chart), RefreshMode.Automatic);
+    }
 
     /// <summary>The one refresh flow both entry points run.</summary>
-    /// <param name="chart">
-    /// The chart the pass renders, or <see langword="null"/> for the historical first-match.
-    /// </param>
+    /// <param name="context">The chart the pass renders, carried as a value (plan §15.4).</param>
     /// <param name="mode">Which entry point asked, and therefore which policy applies.</param>
     /// <remarks>
     /// <para>
@@ -373,8 +386,10 @@ internal static class RefreshSheetCommand
     /// the pass, so they cannot disagree about which sheet is being rebuilt.
     /// </para>
     /// </remarks>
-    internal static void Run(GanttChartRef? chart, RefreshMode mode)
+    internal static void Run(ChartContext context, RefreshMode mode)
     {
+        ArgumentNullException.ThrowIfNull(context, nameof(context));
+
         long commandStarted = Stopwatch.GetTimestamp();
 
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
@@ -384,14 +399,14 @@ internal static class RefreshSheetCommand
         long refreshCompleted = Stopwatch.GetTimestamp();
         try
         {
-            using IDisposable window = ProtectionWindowFor(application, chart)
+            using IDisposable window = ProtectionWindowFor(application, context.Chart)
                 .Open(repairCells: policy.RepairCells);
             GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
                 application,
                 policy.UseDeltaCache,
                 policy.RepairColumnClassification,
-                chart);
-            outcome = orchestrator.Refresh(chart);
+                context);
+            outcome = orchestrator.Refresh(context.Chart);
             refreshCompleted = Stopwatch.GetTimestamp();
         }
         finally
@@ -570,15 +585,15 @@ internal static class RefreshSheetCommand
     /// Whether this pass re-asserts the managed columns' hidden/locked state. False for a scheduled
     /// pass, which leaves that repair to the explicit Refresh (owner ruling 2026-11-20).
     /// </param>
-    /// <param name="chart">
-    /// The chart the pass renders, or <see langword="null"/> for the historical first-match. It is
-    /// handed to the shape writer so the reconciliation targets that chart's sheet.
+    /// <param name="context">
+    /// The chart the pass renders, carried as a value. It is handed to the shape writer so the
+    /// reconciliation targets that chart's sheet.
     /// </param>
     private static GanttRefreshOrchestrator CreateLiveOrchestrator(
         object? application,
         bool useDeltaCache,
         bool repairColumnClassification,
-        GanttChartRef? chart = null)
+        ChartContext context)
     {
         // One sink for the refresh's delta/geometry decisions and the row-structure
         // writes in the same run. It goes to the rolling log, which degrades internally
@@ -588,7 +603,7 @@ internal static class RefreshSheetCommand
         // Constructed once and shared: the arming policy locks the owned shapes through the same
         // writer the reconciliation uses (ADR-0055), so both must see the same guard and the same
         // trace sink.
-        ExcelShapeWriter shapeWriter = CreateLiveShapeWriter(application, trace, chart);
+        ExcelShapeWriter shapeWriter = CreateLiveShapeWriter(application, trace, context.Chart);
 
         return new GanttRefreshOrchestrator(
             new GanttRefreshDependencies(
