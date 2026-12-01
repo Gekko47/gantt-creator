@@ -85,11 +85,13 @@ public interface IStyleKeyMutator
     /// <summary>
     /// Sets the <c>StyleKey</c> cell of the row under the active cell.
     /// </summary>
+    /// <param name="chart">The chart whose table is written (ADR-0078 D4). Required.</param>
     /// <param name="styleKey">The exact style key to write.</param>
-    /// <param name="chart">
-    /// The chart whose table is written, or <see langword="null"/> for the workbook's first chart
-    /// (ADR-0078 D4).
-    /// </param>
     /// <returns>The typed mutation outcome.</returns>
-    StyleKeyMutationOutcome SetStyleKey(string styleKey, GanttChartRef? chart = null);
+    /// <remarks>
+    /// The chart is required rather than optional. A nullable chart made "I forgot the chart" and
+    /// "the workbook's first chart" the same value, so a wrong-target write compiled and looked
+    /// correct (plan §15.3, §14.4).
+    /// </remarks>
+    StyleKeyMutationOutcome SetStyleKey(GanttChartRef chart, string styleKey);
 }

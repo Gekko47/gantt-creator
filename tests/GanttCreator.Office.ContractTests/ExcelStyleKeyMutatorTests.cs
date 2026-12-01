@@ -22,6 +22,9 @@ public class ExcelStyleKeyMutatorTests
     private const string RowOneId = "G-0000000000000000000000000000000a";
     private const string RowTwoId = "G-0000000000000000000000000000000b";
 
+    private static readonly GanttChartRef ChartRef =
+        new(GanttChartId.Default, GanttWorkbookContract.GanttSheetLabel, GanttTableSchema.TableName);
+
     private sealed class Graph
     {
         private readonly Dictionary<int, Mock<Excel.ListRow>> _listRows = new();
@@ -311,7 +314,7 @@ public class ExcelStyleKeyMutatorTests
         Graph graph = SeededGraph(matrix, activeRow: 2);
 
         StyleKeyMutationOutcome outcome = graph.Build(Protected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.TargetProtected, outcome.Refusal);
@@ -326,7 +329,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Application.SetupGet(a => a.ActiveWorkbook).Returns((Excel.Workbook)null!);
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.NoActiveWorkbook, outcome.Refusal);
@@ -341,7 +344,7 @@ public class ExcelStyleKeyMutatorTests
         graph.TablePresent = false;
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.TableMissing, outcome.Refusal);
@@ -355,7 +358,7 @@ public class ExcelStyleKeyMutatorTests
         Graph graph = SeededGraph(matrix, activeRow: 9);
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.SelectionOutsideTable, outcome.Refusal);
@@ -369,7 +372,7 @@ public class ExcelStyleKeyMutatorTests
         Graph graph = SeededGraph(matrix, activeRow: 2);
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.SelectionUnknown, outcome.Refusal);
@@ -383,7 +386,7 @@ public class ExcelStyleKeyMutatorTests
         Graph graph = SeededGraph(matrix, activeRow: 2);
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.TypeUnknown, outcome.Refusal);
@@ -401,7 +404,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.TypeNotCustomStyled, outcome.Refusal);
@@ -421,7 +424,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.TypeNotCustomStyled, outcome.Refusal);
@@ -438,7 +441,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal);
     }
@@ -453,7 +456,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("   ");
+            .SetStyleKey(ChartRef, "   ");
 
         Assert.True(outcome.Succeeded);
         Assert.Equal(1, outcome.CellsWritten);
@@ -473,7 +476,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("Missing");
+            .SetStyleKey(ChartRef, "Missing");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.StyleUnknown, outcome.Refusal);
@@ -488,7 +491,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = ConfigReadOutcome.Refused(ConfigReadRefusalReason.ConfigSheetMissing);
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.TableInvalid, outcome.Refusal);
@@ -503,7 +506,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.True(outcome.Succeeded);
         Assert.Equal(1, outcome.CellsWritten);
@@ -523,7 +526,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.True(outcome.Succeeded);
         (int RowIndex, int ColumnIndex, object? Payload) write = Assert.Single(graph.WrittenCells);
@@ -539,7 +542,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("  MyStyle  ");
+            .SetStyleKey(ChartRef, "  MyStyle  ");
 
         Assert.True(outcome.Succeeded);
         (int RowIndex, int ColumnIndex, object? Payload) write = Assert.Single(graph.WrittenCells);
@@ -556,7 +559,7 @@ public class ExcelStyleKeyMutatorTests
         graph.Catalogue = RegistryWith("MyStyle");
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.True(outcome.Succeeded);
         (int RowIndex, int ColumnIndex, object? Payload) write = Assert.Single(graph.WrittenCells);
@@ -572,7 +575,7 @@ public class ExcelStyleKeyMutatorTests
         graph.ThrowOnWrite = true;
 
         StyleKeyMutationOutcome outcome = graph.Build(NotProtected())
-            .SetStyleKey("MyStyle");
+            .SetStyleKey(ChartRef, "MyStyle");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(StyleKeyMutationRefusalReason.WriteFailed, outcome.Refusal);

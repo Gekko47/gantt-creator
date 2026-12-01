@@ -367,6 +367,9 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.Equal("None", GanttRibbon.GetCustomStyleItemID(control, 0, service));
     }
 
+    private static readonly GanttChartRef Chart =
+        new(GanttChartId.Default, GanttWorkbookContract.GanttSheetLabel, GanttTableSchema.TableName);
+
     [Fact]
     public void The_command_refuses_a_non_single_row_selection_before_the_mutator_runs()
     {
@@ -378,9 +381,9 @@ public sealed class CustomStyleRibbonTests : IDisposable
             .Returns(new SelectionFacts(true, false, null, true, 0));
         var presented = new List<string>();
 
-        SetStyleKeyCommand.Run(mutator.Object, selection.Object, presented.Add, "MyStyle");
+        SetStyleKeyCommand.Run(mutator.Object, selection.Object, presented.Add, "MyStyle", Chart);
 
-        mutator.Verify(item => item.SetStyleKey(It.IsAny<string>()), Times.Never);
+        mutator.Verify(item => item.SetStyleKey(It.IsAny<GanttChartRef>(), It.IsAny<string>()), Times.Never);
         Assert.Single(presented);
         Assert.Contains("data row", presented[0], StringComparison.Ordinal);
     }
@@ -391,29 +394,29 @@ public sealed class CustomStyleRibbonTests : IDisposable
     {
         GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
         var mutator = new Mock<IStyleKeyMutator>();
-        mutator.Setup(item => item.SetStyleKey("MyStyle", It.IsAny<GanttChartRef?>()))
+        mutator.Setup(item => item.SetStyleKey(It.IsAny<GanttChartRef>(), "MyStyle"))
             .Returns(StyleKeyMutationOutcome.Ok(1, 1));
         var selection = new Mock<ISelectionIdentifier>();
         selection.Setup(item => item.Identify()).Returns(SingleRow());
 
         SetStyleKeyCommand.Run(mutator.Object, selection.Object, _ => { }, "MyStyle", chart);
 
-        mutator.Verify(item => item.SetStyleKey("MyStyle", chart), Times.Once);
+        mutator.Verify(item => item.SetStyleKey(chart, "MyStyle"), Times.Once);
     }
 
     [Fact]
     public void The_command_silence_on_success()
     {
         var mutator = new Mock<IStyleKeyMutator>();
-        mutator.Setup(item => item.SetStyleKey("MyStyle"))
+        mutator.Setup(item => item.SetStyleKey(Chart, "MyStyle"))
             .Returns(StyleKeyMutationOutcome.Ok(1, 1));
         var selection = new Mock<ISelectionIdentifier>();
         selection.Setup(item => item.Identify()).Returns(SingleRow());
         var presented = new List<string>();
 
-        SetStyleKeyCommand.Run(mutator.Object, selection.Object, presented.Add, "MyStyle");
+        SetStyleKeyCommand.Run(mutator.Object, selection.Object, presented.Add, "MyStyle", Chart);
 
-        mutator.Verify(item => item.SetStyleKey("MyStyle"), Times.Once);
+        mutator.Verify(item => item.SetStyleKey(Chart, "MyStyle"), Times.Once);
         Assert.Empty(presented);
     }
 
@@ -421,14 +424,14 @@ public sealed class CustomStyleRibbonTests : IDisposable
     public void The_command_presents_the_translated_refusal()
     {
         var mutator = new Mock<IStyleKeyMutator>();
-        mutator.Setup(item => item.SetStyleKey(It.IsAny<string>()))
+        mutator.Setup(item => item.SetStyleKey(It.IsAny<GanttChartRef>(), It.IsAny<string>()))
             .Returns(StyleKeyMutationOutcome.Refused(
                 StyleKeyMutationRefusalReason.TypeNotCustomStyled, 2));
         var selection = new Mock<ISelectionIdentifier>();
         selection.Setup(item => item.Identify()).Returns(SingleRow());
         var presented = new List<string>();
 
-        SetStyleKeyCommand.Run(mutator.Object, selection.Object, presented.Add, "MyStyle");
+        SetStyleKeyCommand.Run(mutator.Object, selection.Object, presented.Add, "MyStyle", Chart);
 
         var message = Assert.Single(presented);
         Assert.StartsWith("Row 2 ", message, StringComparison.Ordinal);
@@ -439,7 +442,7 @@ public sealed class CustomStyleRibbonTests : IDisposable
     public void A_throwing_presenter_does_not_escape_the_command()
     {
         var mutator = new Mock<IStyleKeyMutator>();
-        mutator.Setup(item => item.SetStyleKey(It.IsAny<string>()))
+        mutator.Setup(item => item.SetStyleKey(It.IsAny<GanttChartRef>(), It.IsAny<string>()))
             .Returns(StyleKeyMutationOutcome.Refused(StyleKeyMutationRefusalReason.WriteFailed, 1));
         var selection = new Mock<ISelectionIdentifier>();
         selection.Setup(item => item.Identify()).Returns(SingleRow());
@@ -448,7 +451,7 @@ public sealed class CustomStyleRibbonTests : IDisposable
             mutator.Object,
             selection.Object,
             _ => throw new InvalidOperationException("dialog refused"),
-            "MyStyle"));
+            "MyStyle", Chart));
 
         Assert.Null(exception);
     }

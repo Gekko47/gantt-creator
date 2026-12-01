@@ -18,7 +18,8 @@ internal static class SetStyleKeyCommand
     {
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
         if (!RefreshSheetCommand.TryResolveCommandChart(
-                application, CommandErrorDialog.Show, out GanttChartRef? chart))
+                application, CommandErrorDialog.Show, out GanttChartRef? resolvedChart)
+            || resolvedChart is null)
         {
             return;
         }
@@ -28,7 +29,7 @@ internal static class SetStyleKeyCommand
             new ExcelSelectionIdentifier(application),
             CommandErrorDialog.Show,
             styleKey,
-            chart);
+            resolvedChart);
     }
 
     /// <summary>Runs an injected style-key command.</summary>
@@ -37,14 +38,15 @@ internal static class SetStyleKeyCommand
     /// <param name="presenter">The user-safe refusal presenter.</param>
     /// <param name="styleKey">The exact style key to assign to the selected row.</param>
     /// <param name="chart">
-    /// The active chart the write targets, or <see langword="null"/> for the first-match table.
+    /// The active chart the write targets. Required: an unresolved chart refuses before this call
+    /// (ADR-0078 D4), so the write can never fall back to the first-match table.
     /// </param>
     internal static void Run(
         IStyleKeyMutator mutator,
         ISelectionIdentifier selection,
         Action<string> presenter,
         string styleKey,
-        GanttChartRef? chart = null)
+        GanttChartRef chart)
     {
         ArgumentNullException.ThrowIfNull(mutator);
         ArgumentNullException.ThrowIfNull(selection);
@@ -61,7 +63,7 @@ internal static class SetStyleKeyCommand
             return;
         }
 
-        StyleKeyMutationOutcome outcome = mutator.SetStyleKey(styleKey, chart);
+        StyleKeyMutationOutcome outcome = mutator.SetStyleKey(chart, styleKey);
 
         // R2.2/R2.6: success is silent; the post-command ribbon refresh
         // handles any enabled-state consequences (R1.5 D3).

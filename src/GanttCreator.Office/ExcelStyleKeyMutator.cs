@@ -42,8 +42,9 @@ public class ExcelStyleKeyMutator(
         catalogueReader ?? new ExcelConfigCatalogueReader(application);
 
     /// <inheritdoc />
-    public StyleKeyMutationOutcome SetStyleKey(string styleKey, GanttChartRef? chart = null)
+    public StyleKeyMutationOutcome SetStyleKey(GanttChartRef chart, string styleKey)
     {
+        ArgumentNullException.ThrowIfNull(chart);
         // ADR-0008 D4 asks for the guard before the first MUTATION. The target is not known until the
         // chart's table is located, and asking the ACTIVE SHEET here refused a chart the user was not
         // standing on (plan §15 R9): the primary chart's ownership lives on its chart id, which the active
