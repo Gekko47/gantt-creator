@@ -550,9 +550,55 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.True(service.GetEnabled(RibbonControlIds.AddActivity));
     }
 
-    /// <summary>A reader that records the chart every read names, and refuses an unscoped read.</summary>
-    private sealed class ChartAwareReader : IGanttTableReader
+    /// <summary>
+    /// ADR-0078 D7 and plan §15.5 C1b: every label-position context reads the ACTIVE chart's
+    /// table, not the workbook's first chart.
+    /// </summary>
+    /// <remarks>
+    /// The reader refuses an unscoped read, so a context that bypassed the chart-scoped wrapper
+    /// would throw, be swallowed by its own sticky capture, and leave the read count short of the
+    /// three contexts that read one row. The count is therefore the assertion: it drops if any of
+    /// them falls back to the plain read.
+    /// </remarks>
+    [Fact]
+    public void The_label_position_contexts_read_the_active_charts_table()
     {
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+        var reader = new ChartAwareReader([Row(1, "As-Planned Activity")]);
+        using var log = new CapturingLog();
+        var boundary = new CommandBoundary(presenter: _ => { });
+        boundary.SetLog(log);
+        SnapshotSources sources = new(
+            ApplicationAdapter: null,
+            LogAvailableSource: null,
+            SelectionIdentifier: new SingleBodyRowSelection(bodyIndex: 1),
+            TableReader: new ChartScopedTableReader(reader, chart),
+            CatalogueReader: null,
+            LastTableRows: [],
+            CommandBoundary: boundary);
+
+        _ = RibbonSnapshotFactory.Capture(
+            sources,
+            RibbonState.Initial,
+            new SnapshotProbeFacts(SheetInitialised: true));
+
+        // Description label, date label, and date-label placement each read the selected row
+        // once. The custom-style context is the fourth reader and needs a catalogue this fact
+        // leaves unwired, so it does not reach its read; that read is chart-scoped by the same
+        // wrapper the other three use.
+        Assert.Equal(3, reader.ChartReadCount);
+        Assert.Equal(chart, reader.LastChart);
+        Assert.DoesNotContain(
+            log.Records,
+            record => record.Contains("gantt.ribbon snapshot kept-previous", StringComparison.Ordinal));
+    }
+
+    /// <summary>A reader that records the chart every read names, and refuses an unscoped read.</summary>
+    /// <param name="rows">The rows a chart-scoped read returns; none when omitted.</param>
+    private sealed class ChartAwareReader(IReadOnlyList<GanttRowDto>? rows = null) : IGanttTableReader
+    {
+        private readonly IReadOnlyList<GanttRowDto> _rows = rows ?? [];
+
         /// <summary>How many chart-scoped reads were requested.</summary>
         public int ChartReadCount { get; private set; }
 
@@ -581,7 +627,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         {
             ChartReadCount++;
             LastChart = chart;
-            return GanttTableReadOutcome.Ok([], configurationPresent: true);
+            return GanttTableReadOutcome.Ok(_rows, configurationPresent: true);
         }
     }
 
@@ -600,5 +646,34 @@ public sealed class RibbonStateSnapshotTests : IDisposable
 
         /// <inheritdoc />
         public GanttChartRef? FindChartForSheet(string sheetName) => chart;
+    }
+
+    /// <summary>A selection identifier that reports one body row at the supplied index.</summary>
+    /// <param name="bodyIndex">The one-based body index the selection names.</param>
+    private sealed class SingleBodyRowSelection(int bodyIndex) : ISelectionIdentifier
+    {
+        /// <inheritdoc />
+        public SelectionFacts Identify() => new(
+            HasSelection: true,
+            IsSingleBodyRow: true,
+            BodyIndex: bodyIndex,
+            IsHeaderRow: false,
+            SelectedRowCount: 1);
+
+        /// <inheritdoc />
+        public IDisposable SubscribeSelectionChanged(Action handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            return new NoopSubscription();
+        }
+
+        /// <summary>A subscription that detaches nothing.</summary>
+        private sealed class NoopSubscription : IDisposable
+        {
+            /// <inheritdoc />
+            public void Dispose()
+            {
+            }
+        }
     }
 }
