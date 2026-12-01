@@ -1378,6 +1378,7 @@ names two ordering defects, and gives the order to follow from here.
 | §13.4 delineator preset | `AcceptsRowStyleKey` on `EntityTypeDefinition` (lines 55-57, 97), the mutator gate (line 132), the resolver gate (`GanttStyleResolution` line 227) | landed |
 | §13.5 orchestrator guard question | `GanttRefreshOrchestrator` lines 406-408 ask `QueryForChart(chart)` whenever a chart exists | landed |
 | C2 settings read | closed as already satisfied at its call site; see the closure note in §15.5 | closed, no work |
+| C1b label contexts | `CaptureSnapshot` supplies `TableReader: ActiveTableReader()`, a `ChartScopedTableReader`, so all four label contexts already read the resolved chart; an edit adding `SnapshotSources.Chart` was behaviourally identical and was reverted | closed, no production work; a label-context fact on chart 2 is still wanted |
 
 Two consequences. First, no phase in §15.8 before C1 should be run again; redoing §13.1 alone would rewrite seven
 call sites that already read the merged map. Second, the sequence can start at C3.
