@@ -745,6 +745,31 @@ public sealed class GanttRefreshOrchestrator(
                 duration.CellsWritten);
         }
 
+        // A measurement that returns NO columns while the pass asked for some is the Columns
+        // control caught mid-write: it hides the flags one column at a time, so a pass can see a
+        // sheet whose visible columns are momentarily all zero-width and are skipped by the
+        // measurement (owner ruling 2026-11-30: a zero-width column is hidden and must not stop
+        // the plot). Nothing below can be computed from an empty panel without inventing
+        // geometry — the live title spans the measured width, so a zero-width text box is refused
+        // `InvalidGeometry` at validate and one refused primitive fails the whole render (live
+        // 2026-12-01 00:07:04, ChartTitle b=3.75,3.75,0,17.75 → refusal=OperationRefused).
+        // The setting is the user's intent and the measurement here is an unfinished write, so
+        // this pass defers: it writes no shape, leaves the chart exactly as the last pass drew
+        // it, and succeeds. The next pass, with the write finished, renders normally.
+        // The all-hidden state is NOT this case: there the setting excludes every column, so the
+        // measured set is empty BY INTENT and the chart renders without a panel (ADR-0065 D4).
+        if (measuredColumns.Count > 0 && grid.Grid is { Columns.Count: 0 })
+        {
+            _trace?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.refresh deferred reason=empty-measurement requested={measuredColumns.Count}"));
+            return GanttRefreshOutcome.Ok(
+                validation.Issues,
+                shapesWritten: 0,
+                durationCellsWritten: duration.CellsWritten,
+                styleKeyCellsWritten: 0);
+        }
+
         long measurementCompleted = Stopwatch.GetTimestamp();
 
         // The style registry comes from the configuration read, not from

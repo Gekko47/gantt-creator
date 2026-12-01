@@ -795,6 +795,12 @@ public class GanttRefreshOrchestratorTests
     /// The live title is DISABLED when no table column is visible (ADR-0065 D4, owner
     /// amendment 2026-11-17): the table-width textbox would otherwise overlap the chart.
     /// </summary>
+    /// <remarks>
+    /// The all-hidden state is expressed through the Columns SETTING, because the Columns control
+    /// is the only path that hides a column. A zero-column MEASUREMENT alone is a different state:
+    /// it is the control caught mid-write, and the pass defers instead (see
+    /// `A_zero_column_measurement_defers_the_pass_while_the_setting_names_a_visible_column`).
+    /// </remarks>
     [Fact]
     public void The_live_title_is_omitted_when_no_column_is_visible()
     {
@@ -806,6 +812,7 @@ public class GanttRefreshOrchestratorTests
             {
                 ["ChartTitle"] = "Gantt Chart",
                 ["ShowTitle"] = "TRUE",
+                [GanttColumnVisibility.SettingKey] = "Type,Activity ID,Description,Start,Finish,Duration",
             },
         };
 
@@ -844,6 +851,15 @@ public class GanttRefreshOrchestratorTests
         Assert.True(orchestrator.Refresh().Succeeded);
         Assert.True(fakes.Shapes.Survives("ChartTitle"));
 
+        // Hiding every column is the setting's decision (the Columns control is the only path),
+        // so the all-hidden phase names all six rather than only swapping the measurement.
+        Dictionary<string, string> allHidden = new(StringComparer.Ordinal)
+        {
+            ["ChartTitle"] = "Gantt Chart",
+            ["ShowTitle"] = "TRUE",
+            [GanttColumnVisibility.SettingKey] = "Type,Activity ID,Description,Start,Finish,Duration",
+        };
+        fakes.Settings = allHidden;
         fakes.MeasuredGrid = ZeroColumnGridWithAReservedRow();
         Assert.True(orchestrator.Refresh().Succeeded);
         Assert.False(
@@ -851,6 +867,11 @@ public class GanttRefreshOrchestratorTests
             "The title survived after every column was hidden.");
         Assert.Contains("Delete:ChartTitle", fakes.Shapes.Calls);
 
+        fakes.Settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ChartTitle"] = "Gantt Chart",
+            ["ShowTitle"] = "TRUE",
+        };
         fakes.MeasuredGrid = GridWithAReservedRow();
         Assert.True(orchestrator.Refresh().Succeeded);
         Assert.True(
@@ -896,6 +917,15 @@ public class GanttRefreshOrchestratorTests
         Assert.Contains("reason=none", shown, StringComparison.Ordinal);
         Assert.Contains("columns=1", shown, StringComparison.Ordinal);
 
+        // The all-hidden state is the setting's own decision: every offered column is named
+        // hidden, so the measured set is empty BY INTENT, no deferral applies, and the title is
+        // omitted as `no-columns`.
+        fakes.Settings = new Dictionary<string, string>
+        {
+            ["ChartTitle"] = "Gantt Chart",
+            ["ShowTitle"] = "TRUE",
+            [GanttColumnVisibility.SettingKey] = "Type,Activity ID,Description,Start,Finish,Duration",
+        };
         fakes.MeasuredGrid = ZeroColumnGridWithAReservedRow();
         trace.Clear();
         Assert.True(orchestrator.Refresh().Succeeded);
@@ -908,21 +938,21 @@ public class GanttRefreshOrchestratorTests
     }
 
     /// <summary>
-    /// A measurement reporting no visible columns does not disable the title while the
-    /// Columns setting still names visible ones.
+    /// A measurement reporting no visible columns while the Columns setting still names
+    /// visible ones DEFERS the pass: no shape is written, nothing fails, and the title is
+    /// neither moved nor deleted.
     /// </summary>
     /// <remarks>
-    /// The Columns control writes the hidden flags one column at a time, so an automatic
-    /// pass can measure zero visible columns on a sheet that is about to show six. The
-    /// owner's 01:12 trace shows exactly that - `columns=0` on one pass and `columns=6` on
-    /// the next - and every such pass deleted and re-created the owned textbox, which reads
-    /// as a flicker. The setting is the user's intent; the measurement is an unfinished
-    /// write, so it may not decide this. The assertion that the trace still reports
-    /// `columns=0` is deliberate: the line records what was measured, and `reason=none` is
-    /// what the pass decided despite it.
+    /// The Columns control writes the hidden flags one column at a time, so a pass can measure
+    /// nothing on a sheet that is about to show five columns. The setting is the user's intent and
+    /// the measurement here is an unfinished write, so it may not decide the render. Before this,
+    /// the pass still built the live title from the measured width: with no columns that width is
+    /// zero, the writer refused the text box `InvalidGeometry` at validate, and one refused
+    /// primitive turned a 94-of-95 pass into `OperationRefused` (live 2026-12-01 00:07:04,
+    /// `ChartTitle b=3.75,3.75,0,17.75`). The pass now defers and keeps the previous render.
     /// </remarks>
     [Fact]
-    public void A_zero_column_measurement_does_not_disable_the_title_while_the_setting_names_a_visible_column()
+    public void A_zero_column_measurement_defers_the_pass_while_the_setting_names_a_visible_column()
     {
         RefreshFakes fakes = new()
         {
@@ -940,11 +970,16 @@ public class GanttRefreshOrchestratorTests
         Assert.True(
             fakes.BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add).Refresh().Succeeded);
 
-        string line = Assert.Single(
+        string deferred = Assert.Single(
+            trace,
+            entry => entry.Contains("deferred reason=empty-measurement", StringComparison.Ordinal));
+        Assert.Contains("requested=5", deferred, StringComparison.Ordinal);
+        Assert.DoesNotContain(
             trace,
             entry => entry.StartsWith("gantt.title ", StringComparison.Ordinal));
-        Assert.Contains("reason=none", line, StringComparison.Ordinal);
-        Assert.Contains("columns=0", line, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            fakes.Shapes.Calls,
+            call => call is "Create" or "Update" or "UpdateContent" or "Delete");
     }
 
     /// <summary>
