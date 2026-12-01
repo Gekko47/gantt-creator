@@ -36,7 +36,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestrator();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         // Partial render: the valid row plots, the invalid row is skipped with a
         // fill. The refresh succeeds; the issues are carried on the outcome for the
@@ -59,7 +59,7 @@ public class GanttRefreshOrchestratorTests
         ChangeTracker tracker = new();
         tracker.Record(1, 4, null, "As-Planned Activity");
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithChanges(tracker).Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithChanges(tracker).Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.False(tracker.HasChanges);
@@ -113,7 +113,7 @@ public class GanttRefreshOrchestratorTests
     {
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal);
         IReadOnlyList<HighlightTarget> reported = Assert.Single(fakes.HighlightReconciliations);
@@ -149,7 +149,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestrator();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal);
 
@@ -186,7 +186,7 @@ public class GanttRefreshOrchestratorTests
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
         fakes.WarningHighlightsRefused = true;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttRefreshRefusal.ValidationNotesRefused, outcome.Refusal);
@@ -219,7 +219,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestratorWithWarningHighlighter(null);
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Empty(fakes.HighlightReconciliations);
@@ -269,7 +269,7 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new();
 
-        _ = fakes.BuildOrchestratorDecliningColumnRepair().Refresh();
+        _ = fakes.BuildOrchestratorDecliningColumnRepair().Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(fakes.ColumnRepairRequested);
         Assert.Contains("Columns", fakes.Steps);
@@ -281,7 +281,7 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new();
 
-        _ = fakes.BuildOrchestrator().Refresh();
+        _ = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(fakes.ColumnRepairRequested);
     }
@@ -315,7 +315,7 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new() { Rows = ValidRows() };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal(["As-Planned Activity"], fakes.LastTypeTexts);
@@ -340,7 +340,7 @@ public class GanttRefreshOrchestratorTests
             RowHeightBodyHeights = [18d],
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal([18d], fakes.LastMeasuredBodyHeightsPt);
@@ -352,19 +352,19 @@ public class GanttRefreshOrchestratorTests
         RefreshFakes fakes = new() { Rows = ValidRows() };
         ShapeDeltaCache cache = new();
 
-        GanttRefreshOutcome first = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh();
+        GanttRefreshOutcome first = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext);
         Assert.True(first.Succeeded, "first refresh refused: " + first.Refusal);
         Assert.NotNull(cache.Snapshot);
         int shapeWritesAfterFirst = fakes.Shapes.ShapeCalls.Count;
         int zOrderCallsAfterFirst = fakes.Shapes.ZOrderLists.Count;
 
-        GanttRefreshOutcome scheduled = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh();
+        GanttRefreshOutcome scheduled = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(scheduled.Succeeded, "scheduled refresh refused: " + scheduled.Refusal);
         Assert.Equal(shapeWritesAfterFirst, fakes.Shapes.ShapeCalls.Count);
         Assert.Equal(zOrderCallsAfterFirst, fakes.Shapes.ZOrderLists.Count);
 
-        GanttRefreshOutcome explicitRefresh = fakes.BuildOrchestratorWithDeltaCache(cache, useDeltaCache: false).Refresh();
+        GanttRefreshOutcome explicitRefresh = fakes.BuildOrchestratorWithDeltaCache(cache, useDeltaCache: false).Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(explicitRefresh.Succeeded, "explicit refresh refused: " + explicitRefresh.Refusal);
         Assert.True(fakes.Shapes.ShapeCalls.Count > shapeWritesAfterFirst);
@@ -381,7 +381,7 @@ public class GanttRefreshOrchestratorTests
     /// sheet. Two claims are load-bearing: the reader is asked for the captured chart rather than
     /// the first match, and the delta cache commits under that chart instead of the default bucket,
     /// so a second chart cannot see the first chart's signatures and skip its writes. The
-    /// parameterless half proves the two buckets stay separate in the other direction.
+    /// default-chart half proves the two buckets stay separate in the other direction.
     /// </remarks>
     [Fact]
     public void A_pass_handed_a_chart_reads_that_chart_and_keys_its_delta_cache_by_it()
@@ -390,7 +390,7 @@ public class GanttRefreshOrchestratorTests
         ShapeDeltaCache cache = new();
         GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
 
-        GanttRefreshOutcome chartPass = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(chart);
+        GanttRefreshOutcome chartPass = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(ChartContext.Create(chart));
 
         Assert.True(chartPass.Succeeded, "refusal=" + chartPass.Refusal + " msg=" + chartPass.Message);
         Assert.Equal(chart, fakes.LastChartRequested);
@@ -400,14 +400,16 @@ public class GanttRefreshOrchestratorTests
         // The default bucket stayed empty, so nothing keyed this chart's payloads globally.
         Assert.Null(cache.SnapshotFor(chart: null));
 
-        GanttRefreshOutcome defaultPass = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh();
+        GanttRefreshOutcome defaultPass = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(defaultPass.Succeeded, "refusal=" + defaultPass.Refusal + " msg=" + defaultPass.Message);
 
-        // The parameterless pass keeps using the historical first-match read and commits the
-        // default bucket. (The conservative whole-cache invalidate before its own mutation also
-        // drops the other chart's snapshot, which is why this test does not assert it survives.)
-        Assert.Equal(1, fakes.ChartReadCount);
+        // The default chart is a real chart (ADR-0078 D1), so its pass reads it BY NAME — one more
+        // chart-scoped read — and commits the default bucket. (The conservative whole-cache
+        // invalidate before its own mutation also drops the other chart's snapshot, which is why
+        // this test does not assert it survives.)
+        Assert.Equal(2, fakes.ChartReadCount);
+        Assert.Equal(RefreshFakes.DefaultContext.Chart, fakes.LastChartRequested);
         Assert.NotNull(cache.SnapshotFor(chart: null));
     }
 
@@ -427,7 +429,7 @@ public class GanttRefreshOrchestratorTests
         RefreshFakes fakes = new() { Rows = ValidRows() };
         GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(chart);
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(ChartContext.Create(chart));
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal);
         Assert.Equal(chart, fakes.LastPortChart);
@@ -460,14 +462,14 @@ public class GanttRefreshOrchestratorTests
         ShapeDeltaCache cache = new();
         List<string> trace = [];
 
-        GanttRefreshOutcome first = fakes.BuildOrchestratorWithDeltaCache(cache, trace: trace.Add).Refresh();
+        GanttRefreshOutcome first = fakes.BuildOrchestratorWithDeltaCache(cache, trace: trace.Add).Refresh(RefreshFakes.DefaultContext);
         Assert.True(first.Succeeded, "first refresh refused: " + first.Refusal);
         Assert.Contains(
             trace,
             line => line.Contains("gantt.refresh delta=True", StringComparison.Ordinal));
 
         trace.Clear();
-        GanttRefreshOutcome scheduled = fakes.BuildOrchestratorWithDeltaCache(cache, trace: trace.Add).Refresh();
+        GanttRefreshOutcome scheduled = fakes.BuildOrchestratorWithDeltaCache(cache, trace: trace.Add).Refresh(RefreshFakes.DefaultContext);
         Assert.True(scheduled.Succeeded, "scheduled refresh refused: " + scheduled.Refusal);
         Assert.Contains(
             trace,
@@ -477,7 +479,7 @@ public class GanttRefreshOrchestratorTests
         trace.Clear();
         GanttRefreshOutcome explicitRefresh = fakes
             .BuildOrchestratorWithDeltaCache(cache, useDeltaCache: false, trace: trace.Add)
-            .Refresh();
+            .Refresh(RefreshFakes.DefaultContext);
         Assert.True(explicitRefresh.Succeeded, "explicit refresh refused: " + explicitRefresh.Refusal);
         Assert.Contains(
             trace,
@@ -510,7 +512,7 @@ public class GanttRefreshOrchestratorTests
 
         GanttRefreshOutcome outcome = fakes
             .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
-            .Refresh();
+            .Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refresh refused: " + outcome.Refusal);
         string phases = Assert.Single(
@@ -545,7 +547,7 @@ public class GanttRefreshOrchestratorTests
         // geometry-only updates says geom=0 rather than omitting the field, so a reader of
         // the log never has to guess which build produced the line.
         List<string> trace = [];
-        Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache, trace: trace.Add).Refresh().Succeeded);
+        Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache, trace: trace.Add).Refresh(RefreshFakes.DefaultContext).Succeeded);
         Assert.Contains(
             trace,
             line => line.Contains("gantt.refresh result ok=True", StringComparison.Ordinal)
@@ -554,7 +556,7 @@ public class GanttRefreshOrchestratorTests
 
         fakes.RowHeightsWritten = 2;
         fakes.OutlineGroupsApplied = 1;
-        GanttRefreshOutcome second = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh();
+        GanttRefreshOutcome second = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(second.Succeeded, "refused: " + second.Refusal + " " + second.Message);
         Assert.Equal(writesAfterFirst, fakes.Shapes.ShapeCalls.Count);
@@ -577,14 +579,14 @@ public class GanttRefreshOrchestratorTests
         RefreshFakes fakes = new() { Rows = ValidRows() };
         ShapeDeltaCache cache = new();
 
-        Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache).Refresh().Succeeded);
+        Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext).Succeeded);
         int writesAfterFirst = fakes.Shapes.ShapeCalls.Count;
         string drifted = fakes.Shapes.Requests.Keys.First();
         _ = fakes.Shapes.DriftedGeometry.Add(drifted);
 
         GanttRefreshOutcome second = fakes
             .BuildOrchestratorWithDeltaCache(cache, useDeltaCache: false)
-            .Refresh();
+            .Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(second.Succeeded, "refused: " + second.Refusal + " " + second.Message);
         Assert.Contains(
@@ -616,13 +618,13 @@ public class GanttRefreshOrchestratorTests
         RefreshFakes fakes = new() { Rows = ValidRows() };
         ShapeDeltaCache cache = new();
 
-        Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache).Refresh().Succeeded);
+        Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext).Succeeded);
         int writesAfterFirst = fakes.Shapes.ShapeCalls.Count;
         int checksAfterFirst = fakes.Shapes.GeometryMatchChecks;
         string moved = fakes.Shapes.Requests.Keys.First();
         _ = fakes.Shapes.DriftedGeometry.Add(moved);
 
-        GanttRefreshOutcome second = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh();
+        GanttRefreshOutcome second = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(second.Succeeded, "refused: " + second.Refusal + " " + second.Message);
         Assert.Equal(writesAfterFirst, fakes.Shapes.ShapeCalls.Count);
@@ -636,7 +638,7 @@ public class GanttRefreshOrchestratorTests
         fakes.Shapes.Refusals["Create#1"] = ShapeWriteRefusal.HostRejected;
         ShapeDeltaCache cache = new();
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Null(cache.Snapshot);
@@ -665,7 +667,7 @@ public class GanttRefreshOrchestratorTests
     {
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(GanttCatalogues.MetricDefault("GanttRowHeightPt"), fakes.LastManagedHeightPt);
@@ -709,7 +711,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestrator();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(27, fakes.LastManagedHeightPt);
@@ -732,7 +734,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestrator();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(27, fakes.LastManagedHeightPt);
@@ -775,7 +777,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestrator();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.True(
@@ -816,7 +818,7 @@ public class GanttRefreshOrchestratorTests
             },
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.False(
@@ -848,7 +850,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestrator();
 
-        Assert.True(orchestrator.Refresh().Succeeded);
+        Assert.True(orchestrator.Refresh(RefreshFakes.DefaultContext).Succeeded);
         Assert.True(fakes.Shapes.Survives("ChartTitle"));
 
         // Hiding every column is the setting's decision (the Columns control is the only path),
@@ -861,7 +863,7 @@ public class GanttRefreshOrchestratorTests
         };
         fakes.Settings = allHidden;
         fakes.MeasuredGrid = ZeroColumnGridWithAReservedRow();
-        Assert.True(orchestrator.Refresh().Succeeded);
+        Assert.True(orchestrator.Refresh(RefreshFakes.DefaultContext).Succeeded);
         Assert.False(
             fakes.Shapes.Survives("ChartTitle"),
             "The title survived after every column was hidden.");
@@ -873,7 +875,7 @@ public class GanttRefreshOrchestratorTests
             ["ShowTitle"] = "TRUE",
         };
         fakes.MeasuredGrid = GridWithAReservedRow();
-        Assert.True(orchestrator.Refresh().Succeeded);
+        Assert.True(orchestrator.Refresh(RefreshFakes.DefaultContext).Succeeded);
         Assert.True(
             fakes.Shapes.Survives("ChartTitle"),
             "The title did not return after a column was shown.");
@@ -909,7 +911,7 @@ public class GanttRefreshOrchestratorTests
             new ShapeDeltaCache(),
             trace: trace.Add);
 
-        Assert.True(orchestrator.Refresh().Succeeded);
+        Assert.True(orchestrator.Refresh(RefreshFakes.DefaultContext).Succeeded);
         string shown = Assert.Single(
             trace,
             line => line.StartsWith("gantt.title ", StringComparison.Ordinal));
@@ -928,7 +930,7 @@ public class GanttRefreshOrchestratorTests
         };
         fakes.MeasuredGrid = ZeroColumnGridWithAReservedRow();
         trace.Clear();
-        Assert.True(orchestrator.Refresh().Succeeded);
+        Assert.True(orchestrator.Refresh(RefreshFakes.DefaultContext).Succeeded);
         string absent = Assert.Single(
             trace,
             line => line.StartsWith("gantt.title ", StringComparison.Ordinal));
@@ -968,7 +970,7 @@ public class GanttRefreshOrchestratorTests
         List<string> trace = [];
 
         Assert.True(
-            fakes.BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add).Refresh().Succeeded);
+            fakes.BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add).Refresh(RefreshFakes.DefaultContext).Succeeded);
 
         string deferred = Assert.Single(
             trace,
@@ -1037,7 +1039,7 @@ public class GanttRefreshOrchestratorTests
     {
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(GanttCatalogues.MetricDefault("PeriodBandHeightPt"), fakes.LastHeaderHeightPt);
@@ -1089,7 +1091,7 @@ public class GanttRefreshOrchestratorTests
     {
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(ExcelSceneBuildRequestFactory.MeasuredColumns, fakes.LastMeasuredColumns);
@@ -1124,7 +1126,7 @@ public class GanttRefreshOrchestratorTests
         };
         GanttChartRef chart = new(id, "Gantt Data (2)", "tblGanttData_2");
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(chart);
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(ChartContext.Create(chart));
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.DoesNotContain(hidden, fakes.LastMeasuredColumns);
@@ -1178,7 +1180,7 @@ public class GanttRefreshOrchestratorTests
         // Refuse at a step that runs AFTER the Duration write.
         fakes.FactoryRefused = true;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttRefreshRefusal.SceneRequestRefused, outcome.Refusal);
@@ -1200,7 +1202,7 @@ public class GanttRefreshOrchestratorTests
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
         fakes.TableReadRefused = true;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(0, outcome.DurationCellsWritten);
@@ -1225,7 +1227,7 @@ public class GanttRefreshOrchestratorTests
         fakes.DurationCellsWritten = 2;
         fakes.FactoryRefused = true;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.True(outcome.LeftPartiallyApplied);
@@ -1241,7 +1243,7 @@ public class GanttRefreshOrchestratorTests
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
         fakes.DurationCellsWritten = 5;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(5, outcome.DurationCellsWritten);
@@ -1265,7 +1267,7 @@ public class GanttRefreshOrchestratorTests
         // sequence this test pins; the no-op case has its own test.
         fakes.IdentityRepairedCount = 1;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "SCAFFOLD refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal(
@@ -1339,7 +1341,7 @@ public class GanttRefreshOrchestratorTests
             default: throw new ArgumentOutOfRangeException(nameof(failure), failure, "unknown injected failure");
         }
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(expected, outcome.Refusal);
@@ -1370,7 +1372,7 @@ public class GanttRefreshOrchestratorTests
 
         GanttRefreshOutcome outcome = fakes
             .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
-            .Refresh();
+            .Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(GanttRefreshRefusal.MeasurementRefused, outcome.Refusal);
 
@@ -1415,7 +1417,7 @@ public class GanttRefreshOrchestratorTests
         _ = fakes.Shapes.Owned("chart:background");
         GanttRefreshOrchestrator orchestrator = fakes.BuildOrchestrator();
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttRefreshRefusal.BlockingValidationErrors, outcome.Refusal);
@@ -1442,7 +1444,7 @@ public class GanttRefreshOrchestratorTests
         // FIRST create is therefore refusing before any write has landed.
         fakes.Shapes.Refusals["Create#1"] = ShapeWriteRefusal.HostRejected;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttRefreshRefusal.ReconciliationRefused, outcome.Refusal);
@@ -1469,7 +1471,7 @@ public class GanttRefreshOrchestratorTests
         // operation is guaranteed to exist.
         fakes.Shapes.Refusals["Create#2"] = ShapeWriteRefusal.HostRejected;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttRefreshRefusal.PartialReconciliation, outcome.Refusal);
@@ -1495,7 +1497,7 @@ public class GanttRefreshOrchestratorTests
             default: throw new ArgumentOutOfRangeException(nameof(failure), failure, "Unknown failure point.");
         }
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(expected, outcome.Refusal);
         Assert.False(string.IsNullOrWhiteSpace(outcome.Message));
@@ -1519,7 +1521,7 @@ public class GanttRefreshOrchestratorTests
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
         fakes.Protection = ProtectionGuardOutcome.SheetProtected;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Contains("Guard", fakes.Steps);
@@ -1535,7 +1537,7 @@ public class GanttRefreshOrchestratorTests
         (RefreshFakes fakes, GanttRefreshOrchestrator orchestrator) = Ready();
         fakes.Protection = ProtectionGuardOutcome.NoActiveWorkbook;
 
-        GanttRefreshOutcome outcome = orchestrator.Refresh();
+        GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(GanttRefreshRefusal.NoActiveWorkbook, outcome.Refusal);
     }
@@ -1573,7 +1575,7 @@ public class GanttRefreshOrchestratorTests
         using RecordingScope scope = new();
         GanttRefreshOrchestrator withScope = fakes.BuildOrchestrator(scope);
 
-        GanttRefreshOutcome outcome = withScope.Refresh();
+        GanttRefreshOutcome outcome = withScope.Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Message);
 
@@ -1628,7 +1630,7 @@ public class GanttRefreshOrchestratorTests
             default: throw new ArgumentOutOfRangeException(nameof(failure), failure, "Unknown failure point.");
         }
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator(scope).Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator(scope).Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(expected, outcome.Refusal);
         Assert.Equal("Dispose", scope.Calls[^1]);
@@ -1657,7 +1659,7 @@ public class GanttRefreshOrchestratorTests
         // repairer writes to the worksheet.
         fakes.RowsAfterRepair = ValidRows();
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(
             outcome.Succeeded,
@@ -1694,7 +1696,7 @@ public class GanttRefreshOrchestratorTests
             TableReadRefusedAfterRepair = true,
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttRefreshRefusal.TableMissing, outcome.Refusal);
@@ -1769,7 +1771,7 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new() { Rows = ValidRows(), TypeCellsWritten = 1 };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(1, fakes.NormaliseCount);
@@ -1805,7 +1807,7 @@ public class GanttRefreshOrchestratorTests
             RereadRefusalReason = GanttTableReadRefusalReason.NoActiveWorkbook,
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh(RefreshFakes.DefaultContext);
 
         // The normaliser must have RUN for this refusal to be the re-read's. Without
         // this, a first read that refused for the same reason would satisfy the
@@ -1830,7 +1832,7 @@ public class GanttRefreshOrchestratorTests
             RereadRefusalReason = GanttTableReadRefusalReason.TableMissing,
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(1, fakes.NormaliseCount);
         Assert.Equal(GanttRefreshRefusal.TableMissing, outcome.Refusal);
@@ -1851,7 +1853,7 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new() { Rows = ValidRows() };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(1, fakes.TableReadCount);
@@ -1866,7 +1868,7 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new() { Rows = ValidRows(), TypeCellsWritten = 1 };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithTypeChangeNormaliser().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(2, fakes.TableReadCount);
@@ -1912,7 +1914,7 @@ public class GanttRefreshOrchestratorTests
             StyleKeyCellsWritten = 1,
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithStyleKeyWriter().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithStyleKeyWriter().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(1, fakes.StyleKeyPlanWriteCount);
@@ -1939,7 +1941,7 @@ public class GanttRefreshOrchestratorTests
             FirstReadRefusal = GanttTableReadRefusalReason.DateSystemUnsupported,
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(GanttRefreshRefusal.TableMissing, outcome.Refusal);
         Assert.Contains("1904", outcome.Message!, StringComparison.Ordinal);
@@ -1972,7 +1974,7 @@ public class GanttRefreshOrchestratorTests
             ],
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithStyleKeyWriter().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithStyleKeyWriter().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refused: " + outcome.Refusal + " " + outcome.Message);
         Assert.Equal(0, fakes.StyleKeyPlanWriteCount);
@@ -1998,7 +2000,7 @@ public class GanttRefreshOrchestratorTests
             DurationCellsWritten = 3,
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithStyleKeyWriter().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithStyleKeyWriter().Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(GanttRefreshRefusal.StyleKeyWriteRefused, outcome.Refusal);
         Assert.Equal(3, outcome.DurationCellsWritten);
@@ -2032,7 +2034,7 @@ public class GanttRefreshOrchestratorTests
             ],
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
         Assert.Equal(GanttRefreshRefusal.SceneBuildRefused, outcome.Refusal);
         Assert.Empty(fakes.Shapes.Calls);
@@ -2052,7 +2054,7 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new() { Rows = ValidRows() };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal(1, fakes.Shapes.LockOwnedShapesCallCount);
@@ -2074,7 +2076,7 @@ public class GanttRefreshOrchestratorTests
         RefreshFakes fakes = new() { Rows = ValidRows() };
         GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(chart);
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(ChartContext.Create(chart));
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal(["Read"], fakes.SheetProtection.Calls);
@@ -2096,8 +2098,8 @@ public class GanttRefreshOrchestratorTests
     {
         RefreshFakes fakes = new() { Rows = ValidRows() };
 
-        Assert.True(fakes.BuildOrchestratorWithProtection().Refresh().Succeeded);
-        Assert.True(fakes.BuildOrchestratorWithProtection().Refresh().Succeeded);
+        Assert.True(fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext).Succeeded);
+        Assert.True(fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext).Succeeded);
 
         Assert.Equal(0, fakes.SheetProtection.ProtectCount);
         Assert.Equal(["Read"], fakes.SheetProtection.Calls);
@@ -2114,7 +2116,7 @@ public class GanttRefreshOrchestratorTests
         RefreshFakes fakes = new() { Rows = ValidRows() };
         fakes.SheetProtection.State = new WorksheetProtectionState(ContentsProtected: true, ShapesProtected: true);
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal(["Read", "Unprotect"], fakes.SheetProtection.Calls);
@@ -2137,7 +2139,7 @@ public class GanttRefreshOrchestratorTests
             Settings = new Dictionary<string, string> { ["ProtectGanttSheet"] = "FALSE" },
         };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Empty(fakes.SheetProtection.Calls);
@@ -2160,7 +2162,7 @@ public class GanttRefreshOrchestratorTests
         fakes.Shapes.Refusals["LockOwnedShapes"] = ShapeWriteRefusal.TargetProtected;
         List<string> traces = [];
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection(traces.Add).Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection(traces.Add).Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Contains(
@@ -2180,10 +2182,10 @@ public class GanttRefreshOrchestratorTests
     public void Turning_the_setting_off_after_arming_releases_the_protection()
     {
         RefreshFakes fakes = new() { Rows = ValidRows() };
-        Assert.True(fakes.BuildOrchestratorWithProtection().Refresh().Succeeded);
+        Assert.True(fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext).Succeeded);
         fakes.Settings = new Dictionary<string, string> { ["ProtectGanttSheet"] = "FALSE" };
 
-        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh();
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal(1, fakes.SheetProtection.UnprotectCount);

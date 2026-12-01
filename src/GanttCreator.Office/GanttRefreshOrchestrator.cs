@@ -56,9 +56,9 @@ public sealed class GanttRefreshOrchestrator(
     /// </summary>
     /// <remarks>
     /// The automatic path captures the owning chart when the cell change happens and passes it to
-    /// <see cref="Refresh(GanttChartRef?)"/>. When the reader cannot honour it the pass falls back to the
-    /// historical first-match read rather than refusing: a reader that cannot be told which chart
-    /// to read must not make the automatic pass unavailable.
+    /// <see cref="Refresh(ChartContext)"/>. When the reader cannot honour it the pass falls back to
+    /// the historical first-match read rather than refusing: a reader that cannot be told which
+    /// chart to read must not make the automatic pass unavailable.
     /// </remarks>
     private readonly IConfigCatalogueReader _configReader = dependencies.ConfigReader;
     private readonly IWorksheetProtectionGuard _protectionGuard = dependencies.ProtectionGuard;
@@ -261,19 +261,18 @@ public sealed class GanttRefreshOrchestrator(
     /// that the orchestrator owns the translation step rather than a caller.</summary>
     private readonly SceneShapeRenderer _renderer = new(ChartOriginDelta.Identity);
 
-    /// <inheritdoc />
-    public GanttRefreshOutcome Refresh() => Refresh(chart: null);
-
     /// <summary>
-    /// Runs the pass for one captured chart.
+    /// Runs the pass for the chart the context names.
     /// </summary>
-    /// <param name="chart">
-    /// The chart the pass must act on, captured when the change happened, or <see langword="null"/>
-    /// for the historical first-match pass.
+    /// <param name="context">
+    /// The chart the pass must act on, carried as a value. Non-null by construction: see
+    /// <see cref="ChartContext"/>.
     /// </param>
     /// <returns>The typed outcome.</returns>
-    public GanttRefreshOutcome Refresh(GanttChartRef? chart)
+    public GanttRefreshOutcome Refresh(ChartContext context)
     {
+        ArgumentNullException.ThrowIfNull(context, nameof(context));
+
         // D8: the application settings and the selection are captured and
         // restored on EVERY path, success or failure, by the ADR-0020 scope. A
         // refresh turns off screen updating and events for speed and then adds
@@ -299,7 +298,7 @@ public sealed class GanttRefreshOrchestrator(
         scope.SetStatusBarText("Rendering the Gantt chart…");
         scope.CaptureSelection();
 
-        return RunRefresh(chart);
+        return RunRefresh(context.Chart);
     }
 
     /// <summary>

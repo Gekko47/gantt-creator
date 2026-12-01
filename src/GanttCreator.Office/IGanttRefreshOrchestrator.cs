@@ -272,23 +272,19 @@ public sealed record GanttRefreshOutcome(
 /// </remarks>
 public interface IGanttRefreshOrchestrator
 {
-    /// <summary>Refreshes the Gantt chart from the current worksheet state.</summary>
+    /// <summary>
+    /// Refreshes the chart the context names from the current worksheet state.
+    /// </summary>
+    /// <param name="context">
+    /// The chart the pass targets, carried as a value (plan §15.4). It cannot be null and it cannot
+    /// stand for "the workbook's first chart": the default chart is a real
+    /// <see cref="GanttChartRef"/> whose id is <see cref="GanttChartId.Default"/>, so a caller that
+    /// has not resolved a chart has not decided what the pass acts on.
+    /// </param>
     /// <returns>
     /// The typed outcome. On any refusal before the reconciliation the previous chart
     /// is untouched; see <see cref="GanttRefreshOutcome.LeftPartiallyApplied"/> for
     /// the one refusal that does not have that property.
     /// </returns>
-    GanttRefreshOutcome Refresh();
-
-    /// <summary>
-    /// Refreshes one named chart, or the workbook's first readable chart when
-    /// <paramref name="chart"/> is <see langword="null"/>.
-    /// </summary>
-    /// <param name="chart">
-    /// The chart the pass targets: the one the user is looking at (R11.3e) or the one a change
-    /// was captured against. <see langword="null"/> is the historical first-match pass and every
-    /// single-chart workbook.
-    /// </param>
-    /// <returns>The typed outcome, with the same guarantee as <see cref="Refresh()"/>.</returns>
-    GanttRefreshOutcome Refresh(GanttChartRef? chart);
+    GanttRefreshOutcome Refresh(ChartContext context);
 }

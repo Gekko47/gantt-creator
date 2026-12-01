@@ -89,7 +89,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
     /// Runs the pass for the chart captured when the change happened, or
     /// <see langword="null"/> when this composition has no chart-aware refresh.
     /// </summary>
-    private readonly Action<GanttChartRef?>? _chartRefresh;
+    private readonly Action<GanttChartRef>? _chartRefresh;
 
     /// <summary>The chart the pending burst's last accepted change landed in.</summary>
     private GanttChartRef? _pendingChart;
@@ -194,7 +194,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         Func<int, Action, System.Threading.Timer>? timerFactory = null,
         Action? stateRefresh = null,
         Action? typeHeal = null,
-        Action<GanttChartRef?>? chartRefresh = null)
+        Action<GanttChartRef>? chartRefresh = null)
     {
         _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
         _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));

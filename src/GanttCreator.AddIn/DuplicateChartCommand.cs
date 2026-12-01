@@ -75,7 +75,7 @@ internal static class DuplicateChartCommand
         IChartSheetDuplicator duplicator,
         IGanttChartLocator locator,
         Action<string> presenter,
-        Action<GanttChartRef?>? scheduleRefresh = null,
+        Action<GanttChartRef>? scheduleRefresh = null,
         IConfigCatalogueWriter? catalogueWriter = null,
         Func<GanttChartRef?, IDisposable>? openReleaseWindow = null,
         Action<string>? announce = null)
@@ -123,7 +123,13 @@ internal static class DuplicateChartCommand
                 $"Copied the chart to '{created.SheetName}'. The copy keeps the rows and has its own settings.");
         }
 
-        (scheduleRefresh ?? RefreshSheetCommand.RunSilentForChart)(outcome.Chart);
+        // A successful duplicate always names its copy, and the render it schedules must name it
+        // too: the automatic path has no null arm left to fall back through (plan §16.9 C5c).
+        if (outcome.Chart is { } createdChart)
+        {
+            (scheduleRefresh ?? RefreshSheetCommand.RunSilentForChart)(createdChart);
+        }
+
         return outcome;
     }
 

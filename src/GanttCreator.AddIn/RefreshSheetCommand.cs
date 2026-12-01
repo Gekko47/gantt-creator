@@ -341,19 +341,13 @@ internal static class RefreshSheetCommand
     /// first-match pass. The scheduler passes the chart it resolved when the cell changed, so a
     /// pass that runs after the user switches sheets still renders the edited chart.
     /// </param>
-    internal static void RunSilentForChart(GanttChartRef? chart)
+    internal static void RunSilentForChart(GanttChartRef chart)
     {
-        if (chart is null)
-        {
-            // Plan §13.3: the scheduler drops a burst that captured no chart rather than rendering
-            // the workbook's first one. The parameter stays nullable because the scheduler's own
-            // delegate is Action<GanttChartRef?>, so the refusal is recorded here instead of a null
-            // chart being turned into a context.
-            CommandBoundary.Instance.WriteTechnicalRecord(
-                "gantt.refresh refused=no-chart source=automatic");
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(chart);
 
+        // Plan §13.3: the scheduler drops a burst that captured no chart before it reaches here,
+        // so the automatic path names a chart by construction rather than treating null as
+        // "the workbook's first chart".
         Run(ChartContext.Create(chart), RefreshMode.Automatic);
     }
 
@@ -406,7 +400,7 @@ internal static class RefreshSheetCommand
                 policy.UseDeltaCache,
                 policy.RepairColumnClassification,
                 context);
-            outcome = orchestrator.Refresh(context.Chart);
+            outcome = orchestrator.Refresh(context);
             refreshCompleted = Stopwatch.GetTimestamp();
         }
         finally
@@ -516,21 +510,20 @@ internal static class RefreshSheetCommand
     /// <summary>Runs an injected refresh, for tests and for the R4.9 wiring.</summary>
     /// <param name="orchestrator">The refresh service to invoke.</param>
     /// <param name="presenter">The user-facing presenter for a non-success outcome.</param>
-    /// <param name="chart">
-    /// The chart the pass targets, or <see langword="null"/> for the historical first-match pass.
-    /// </param>
+    /// <param name="context">The chart the pass targets, carried as a value.</param>
     internal static void Run(
         IGanttRefreshOrchestrator orchestrator,
         Action<string> presenter,
-        GanttChartRef? chart = null)
+        ChartContext context)
     {
         ArgumentNullException.ThrowIfNull(orchestrator);
         ArgumentNullException.ThrowIfNull(presenter);
+        ArgumentNullException.ThrowIfNull(context);
 
         // Exactly one call. A retry loop here would re-run the whole pipeline against
         // a chart the first attempt already partly wrote, which is how a transient
         // COM refusal becomes a corrupted sheet. The user refreshes again instead.
-        GanttRefreshOutcome outcome = orchestrator.Refresh(chart);
+        GanttRefreshOutcome outcome = orchestrator.Refresh(context);
         if (outcome.Succeeded)
         {
             return;

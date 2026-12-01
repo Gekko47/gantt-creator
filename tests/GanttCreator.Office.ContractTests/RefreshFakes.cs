@@ -24,6 +24,16 @@ namespace GanttCreator.Office.ContractTests;
 /// </remarks>
 internal sealed class RefreshFakes
 {
+    /// <summary>
+    /// The default chart's context, for a pass that names no particular chart. The default chart is
+    /// a real chart (ADR-0078 D1), so this is what the old parameterless call meant.
+    /// </summary>
+    internal static ChartContext DefaultContext { get; } = ChartContext.Create(
+        new GanttChartRef(
+            GanttChartId.Default,
+            GanttWorkbookContract.GanttSheetLabel,
+            GanttTableSchema.TableName));
+
     /// <summary>The shared ordered call log every fake appends to.</summary>
     public List<string> Steps { get; } = [];
 

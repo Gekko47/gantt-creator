@@ -1513,7 +1513,7 @@ The split, so each part can be one green commit:
 |---|---|---|
 | C5a | `ChartContext` in Core: a non-null `Chart`, and `Create(GanttChartRef?)` that throws on null with a positive Core fact. Nothing consumes it yet. **Landed 2026-12-01.** | Core |
 | C5b | `RefreshSheetCommand.Run(ChartContext, RefreshMode)` and `CreateLiveOrchestrator(ChartContext)`, with `ChartContext.Create` at both entry points and a recorded refusal for the scheduler's nullable chart. **Landed 2026-12-01**, minus the delegate retype: the scheduler still passes `Action<GanttChartRef?>`, so `RunSilentForChart` keeps its nullable parameter and records `gantt.refresh refused=no-chart source=automatic`. | AddIn |
-| C5c | `IGanttRefreshOrchestrator.Refresh(ChartContext)`; the orchestrator forwards `context.Chart`; the ~100 call sites in one test file migrate to a shared default context. This is the slice C1c's compiler proof depends on (§16.5). | Office contract |
+| C5c | `IGanttRefreshOrchestrator.Refresh(ChartContext)`; the orchestrator forwards `context.Chart`; the ~100 call sites in one test file migrate to a shared default context. This is the slice C1c's compiler proof depends on (§16.5). **Landed 2026-12-01:** the two interface members collapsed into one, the scheduler delegate became `Action<GanttChartRef>`, and `RefreshFakes.DefaultContext` replaced the parameterless call. | Office contract |
 
 C5b and C5c belong together in one session: landing C5b alone leaves the null arm reachable from the scheduler's
 `Action<GanttChartRef?>`, which is the same defect with one fewer caller. C5a is independent and can be first.

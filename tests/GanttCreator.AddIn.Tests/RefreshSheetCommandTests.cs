@@ -22,6 +22,16 @@ namespace GanttCreator.AddIn.Tests;
 [Collection("diagnostics-service")]
 public class RefreshSheetCommandTests
 {
+    /// <summary>
+    /// The default chart's context, for the passes that name no particular chart. The default chart
+    /// is a real chart (ADR-0078 D1), so this replaces what the old parameterless call meant.
+    /// </summary>
+    private static ChartContext DefaultContext { get; } = ChartContext.Create(
+        new GanttChartRef(
+            GanttChartId.Default,
+            GanttWorkbookContract.GanttSheetLabel,
+            GanttTableSchema.TableName));
+
     private static GanttRefreshOutcome Success() =>
         GanttRefreshOutcome.Ok([], shapesWritten: 3, durationCellsWritten: 2, styleKeyCellsWritten: 0);
 
@@ -40,11 +50,11 @@ public class RefreshSheetCommandTests
     public void Run_invokes_the_orchestrator_exactly_once()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<ChartContext>())).Returns(Success());
 
-        RefreshSheetCommand.Run(orchestrator.Object, _ => { });
+        RefreshSheetCommand.Run(orchestrator.Object, _ => { }, DefaultContext);
 
-        orchestrator.Verify(o => o.Refresh(It.IsAny<GanttChartRef?>()), Times.Once);
+        orchestrator.Verify(o => o.Refresh(It.IsAny<ChartContext>()), Times.Once);
     }
 
     /// <summary>
@@ -55,13 +65,15 @@ public class RefreshSheetCommandTests
     public void Run_forwards_the_chart_it_was_given()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<ChartContext>())).Returns(Success());
         GanttChartRef chart = new(GanttChartId.New(), "Gantt 2", "tblGanttData_2");
 
-        RefreshSheetCommand.Run(orchestrator.Object, _ => { }, chart);
+        RefreshSheetCommand.Run(orchestrator.Object, _ => { }, ChartContext.Create(chart));
 
-        orchestrator.Verify(o => o.Refresh(chart), Times.Once);
-        orchestrator.Verify(o => o.Refresh(null), Times.Never);
+        // Exactly once, and only for that chart: the seam has no null arm left to reach the
+        // historical first-match pass through (plan §16.9 C5c).
+        orchestrator.Verify(o => o.Refresh(It.Is<ChartContext>(candidate => candidate.Chart == chart)), Times.Once);
+        orchestrator.Verify(o => o.Refresh(It.IsAny<ChartContext>()), Times.Once);
     }
 
     /// <summary>
@@ -97,10 +109,10 @@ public class RefreshSheetCommandTests
     public void Run_presents_nothing_when_the_refresh_succeeded()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<ChartContext>())).Returns(Success());
         var presented = new List<string>();
 
-        RefreshSheetCommand.Run(orchestrator.Object, presented.Add);
+        RefreshSheetCommand.Run(orchestrator.Object, presented.Add, DefaultContext);
 
         Assert.Empty(presented);
     }
@@ -111,11 +123,11 @@ public class RefreshSheetCommandTests
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
         _ = orchestrator
-            .Setup(o => o.Refresh(It.IsAny<GanttChartRef?>()))
+            .Setup(o => o.Refresh(It.IsAny<ChartContext>()))
             .Returns(Refused(GanttRefreshRefusal.BlockingValidationErrors));
         var presented = new List<string>();
 
-        RefreshSheetCommand.Run(orchestrator.Object, presented.Add);
+        RefreshSheetCommand.Run(orchestrator.Object, presented.Add, DefaultContext);
 
         Assert.Equal("the chart could not be refreshed", Assert.Single(presented));
     }
@@ -133,10 +145,13 @@ public class RefreshSheetCommandTests
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
         _ = orchestrator
-            .Setup(o => o.Refresh(It.IsAny<GanttChartRef?>()))
+            .Setup(o => o.Refresh(It.IsAny<ChartContext>()))
             .Returns(Refused(GanttRefreshRefusal.TargetProtected));
 
-        RefreshSheetCommand.Run(orchestrator.Object, _ => throw new InvalidOperationException("no UI"));
+        RefreshSheetCommand.Run(
+            orchestrator.Object,
+            _ => throw new InvalidOperationException("no UI"),
+            DefaultContext);
     }
 
     /// <summary>
@@ -154,11 +169,11 @@ public class RefreshSheetCommandTests
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
         _ = orchestrator
-            .Setup(o => o.Refresh(It.IsAny<GanttChartRef?>()))
+            .Setup(o => o.Refresh(It.IsAny<ChartContext>()))
             .Returns(Refused(GanttRefreshRefusal.PartialReconciliation));
         var presented = new List<string>();
 
-        RefreshSheetCommand.Run(orchestrator.Object, presented.Add);
+        RefreshSheetCommand.Run(orchestrator.Object, presented.Add, DefaultContext);
 
         Assert.Single(presented);
     }
@@ -168,10 +183,15 @@ public class RefreshSheetCommandTests
     public void Run_refuses_null_arguments()
     {
         var orchestrator = new Mock<IGanttRefreshOrchestrator>();
-        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<GanttChartRef?>())).Returns(Success());
+        _ = orchestrator.Setup(o => o.Refresh(It.IsAny<ChartContext>())).Returns(Success());
 
-        Assert.Throws<ArgumentNullException>(() => RefreshSheetCommand.Run(null!, _ => { }));
-        Assert.Throws<ArgumentNullException>(() => RefreshSheetCommand.Run(orchestrator.Object, null!));
+        Assert.Throws<ArgumentNullException>(() => RefreshSheetCommand.Run(null!, _ => { }, DefaultContext));
+        Assert.Throws<ArgumentNullException>(() => RefreshSheetCommand.Run(orchestrator.Object, null!, DefaultContext));
+
+        // The context is the chart the pass acts on, so a null context is a caller that has not
+        // decided — the same refusal the ChartContext factory makes (plan §16.9 C5c).
+        Assert.Throws<ArgumentNullException>(
+            () => RefreshSheetCommand.Run(orchestrator.Object, _ => { }, context: null!));
     }
 
     /// <summary>
