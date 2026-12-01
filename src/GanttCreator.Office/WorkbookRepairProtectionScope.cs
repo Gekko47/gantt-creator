@@ -71,14 +71,18 @@ public sealed class WorkbookRepairProtectionScope : IDisposable
         WorksheetProtectionWindow gantt = new(
             new ExcelWorksheetProtectionPort(application, trace, preferences),
             arming,
+            chart,
             trace);
-        windows.Add(gantt.Open(repairCells: true, releaseForeignProtection: true, chart: chart));
+        windows.Add(gantt.Open(repairCells: true, releaseForeignProtection: true));
 
         if (FindConfigWorksheet(application) is { } config)
         {
+            // The configuration sheet belongs to no chart, so this window is chart-less by intent:
+            // its port names the sheet and its arming bucket is the default chart's.
             WorksheetProtectionWindow configuration = new(
                 new ExcelWorksheetProtectionPort(application, trace, preferences, config),
                 arming,
+                chart: null,
                 trace);
             windows.Add(configuration.Open(repairCells: true, releaseForeignProtection: true));
         }

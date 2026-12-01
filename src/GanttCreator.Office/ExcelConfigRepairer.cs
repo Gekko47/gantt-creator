@@ -95,7 +95,7 @@ public class ExcelConfigRepairer(
     /// auto-property and thereby lose the lazy construction.
     /// </remarks>
     private WorksheetProtectionWindow ReleaseWindow() =>
-        _releaseWindow ??= new WorksheetProtectionWindow(_protectionPort, new ProtectionArmingState());
+        _releaseWindow ??= new WorksheetProtectionWindow(_protectionPort, new ProtectionArmingState(), _chart);
 
     /// <inheritdoc />
     public ConfigRepairOutcome Repair(ConfigIntegrityPlan plan, bool confirmRequiredChanges)
@@ -140,7 +140,7 @@ public class ExcelConfigRepairer(
         // is what keeps a protection the window cannot release (a password we do not have) a
         // refusal, and it happens before any write. Both the window and the read name the chart.
         using IDisposable? release = protection == ProtectionGuardOutcome.SheetProtected
-            ? ReleaseWindow().Open(repairCells: true, releaseForeignProtection: true, chart: _chart)
+            ? ReleaseWindow().Open(repairCells: true, releaseForeignProtection: true)
             : null;
         if (release is not null)
         {

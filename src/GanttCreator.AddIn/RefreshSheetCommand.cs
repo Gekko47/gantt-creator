@@ -42,28 +42,45 @@ internal static class RefreshSheetCommand
     private static readonly ProtectionOwnershipSource _protectionOwnership = ProtectionOwnershipSource.Shared;
 
     /// <summary>
-    /// The process's one release window, so nesting is by depth across commands: Add activity opens
-    /// it, the refresh it triggers opens it again, and only the outermost scope re-protects.
+    /// One release window per chart, so nesting is by depth across commands: Add activity opens it,
+    /// the refresh it triggers opens it again, and only the outermost scope re-protects.
     /// </summary>
-    private static WorksheetProtectionWindow? _protectionWindow;
-
-    /// <summary>Resolves the release window for this Excel session (ADR-0055).</summary>
-    /// <param name="application">The Excel application object.</param>
-    /// <returns>The shared window.</returns>
     /// <remarks>
-    /// One instance per process because the depth is the mechanism: a per-call window would let the
+    /// Keyed by chart because a window now holds its chart from construction (plan §16.11 stage 2): a
+    /// single shared window would have to be retargeted on every <c>Open</c>, which is how a nested
+    /// command could release one chart's sheet and re-protect another's. Touched only from the Excel
+    /// main thread.
+    /// </remarks>
+    private static readonly Dictionary<GanttChartId, WorksheetProtectionWindow> _protectionWindows = [];
+
+    /// <summary>Resolves the release window for this chart (ADR-0055).</summary>
+    /// <param name="application">The Excel application object.</param>
+    /// <param name="chart">The chart the window covers, or null for the workbook's first chart.</param>
+    /// <returns>The window for that chart.</returns>
+    /// <remarks>
+    /// One instance per chart because the depth is the mechanism: a per-call window would let the
     /// refresh re-protect the sheet while the command that triggered it still has to write. The
     /// application object is a stable Excel-owned root for the session, so the port built from the
     /// first one stays valid.
     /// </remarks>
-    private static WorksheetProtectionWindow ProtectionWindowFor(object? application) =>
-        _protectionWindow ??= new WorksheetProtectionWindow(
+    private static WorksheetProtectionWindow ProtectionWindowFor(object? application, GanttChartRef? chart)
+    {
+        GanttChartId key = ProtectionArmingState.ArmingKeyFor(chart);
+        if (!_protectionWindows.TryGetValue(key, out WorksheetProtectionWindow? window))
+        {
             // The same sink the window uses, so a live log carries the outline-symbol state a
             // protect found and left next to the window's own open/close line. Both refresh paths
-            // share this one window, so the surrounding lines are what separate them.
-            new ExcelWorksheetProtectionPort(application, CommandBoundary.Instance.WriteTechnicalRecord),
-            _protectionArming,
-            CommandBoundary.Instance.WriteTechnicalRecord);
+            // share this window, so the surrounding lines are what separate them.
+            window = new WorksheetProtectionWindow(
+                new ExcelWorksheetProtectionPort(application, CommandBoundary.Instance.WriteTechnicalRecord),
+                _protectionArming,
+                chart,
+                CommandBoundary.Instance.WriteTechnicalRecord);
+            _protectionWindows[key] = window;
+        }
+
+        return window;
+    }
 
     /// <summary>
     /// Opens the ADR-0055 release window for a command that changes the sheet's structure or shapes.
@@ -97,8 +114,8 @@ internal static class RefreshSheetCommand
     internal static IDisposable OpenProtectionWindow(
         GanttChartRef? chart = null,
         bool releaseForeignProtection = false) =>
-        ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application)
-            .Open(releaseForeignProtection: releaseForeignProtection, chart: chart);
+        ProtectionWindowFor(ExcelDna.Integration.ExcelDnaUtil.Application, chart)
+            .Open(releaseForeignProtection: releaseForeignProtection);
 
     /// <summary>
     /// Resolves the chart the user is looking at, so a command targets it (R11.3e).
@@ -185,7 +202,7 @@ internal static class RefreshSheetCommand
     /// </remarks>
     internal static void ResetSessionState()
     {
-        _protectionWindow = null;
+        _protectionWindows.Clear();
         _shapeDeltaCache.Invalidate();
         _protectionArming.InvalidateAll();
         _protectionOwnership.InvalidateAll();
@@ -367,8 +384,8 @@ internal static class RefreshSheetCommand
         long refreshCompleted = Stopwatch.GetTimestamp();
         try
         {
-            using IDisposable window = ProtectionWindowFor(application)
-                .Open(repairCells: policy.RepairCells, chart: chart);
+            using IDisposable window = ProtectionWindowFor(application, chart)
+                .Open(repairCells: policy.RepairCells);
             GanttRefreshOrchestrator orchestrator = CreateLiveOrchestrator(
                 application,
                 policy.UseDeltaCache,

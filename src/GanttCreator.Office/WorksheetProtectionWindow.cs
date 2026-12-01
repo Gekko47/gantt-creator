@@ -30,21 +30,27 @@ namespace GanttCreator.Office;
 /// sheet unprotected when the outer one finishes.
 /// </para>
 /// </remarks>
+/// <param name="port">The port that reads, releases and re-applies the sheet's protection.</param>
+/// <param name="state">The session's arming memory for this chart.</param>
+/// <param name="chart">
+/// The chart whose sheet this window covers, or <see langword="null"/> for the workbook's first chart
+/// or for a window over the configuration sheet, which belongs to no chart. Both the arming fact and
+/// the port call are per chart (ADR-0078 D7), so the chart is fixed here rather than supplied per
+/// <see cref="Open"/>: a window that could be retargeted mid-nesting would release one chart's sheet
+/// and re-protect another's.
+/// </param>
+/// <param name="trace">Optional technical-record sink for the window's own records.</param>
 public sealed class WorksheetProtectionWindow(
     IWorksheetProtectionPort port,
     ProtectionArmingState state,
+    GanttChartRef? chart = null,
     Action<string>? trace = null)
 {
     private readonly IWorksheetProtectionPort _port = port ?? throw new ArgumentNullException(nameof(port));
     private readonly ProtectionArmingState _state = state ?? throw new ArgumentNullException(nameof(state));
     private readonly Action<string>? _trace = trace;
+    private readonly GanttChartRef? _chart = chart;
     private int _depth;
-
-    /// <summary>
-    /// The chart whose sheet this window released, recorded at depth 0 so a nested window cannot
-    /// retarget the outermost one.
-    /// </summary>
-    private GanttChartRef? _chart;
 
     /// <summary>
     /// Whether the outermost scope unlocks the table's cells when it re-applies protection.
@@ -90,10 +96,6 @@ public sealed class WorksheetProtectionWindow(
     /// <see langword="true"/> to also release protection the add-in has not armed, and re-apply it on
     /// close. Used only by the explicit Fix command (ADR-0011 amendment 2026-11-21).
     /// </param>
-    /// <param name="chart">
-    /// The chart whose sheet the window covers, or <see langword="null"/> for the workbook's first
-    /// chart. Both the arming fact and the port call are per chart (ADR-0078 D7).
-    /// </param>
     /// <returns>The scope that closes the window.</returns>
     /// <remarks>
     /// <para>
@@ -118,15 +120,13 @@ public sealed class WorksheetProtectionWindow(
     /// </remarks>
     public IDisposable Open(
         bool repairCells = true,
-        bool releaseForeignProtection = false,
-        GanttChartRef? chart = null)
+        bool releaseForeignProtection = false)
     {
         if (_depth == 0)
         {
             _repairCellsOnClose = repairCells;
             _releaseForeignProtection = releaseForeignProtection;
             _releasedForeignProtection = false;
-            _chart = chart;
         }
 
         bool armed = _state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(_chart));

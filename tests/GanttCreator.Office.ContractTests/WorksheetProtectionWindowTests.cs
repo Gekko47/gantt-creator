@@ -117,7 +117,7 @@ public class WorksheetProtectionWindowTests
         ProtectionArmingState state = new();
         state.MarkArmed();
         List<string> traces = [];
-        WorksheetProtectionWindow window = new(port, state, traces.Add);
+        WorksheetProtectionWindow window = new(port, state, chart: null, trace: traces.Add);
 
         using (window.Open())
         {
@@ -204,7 +204,11 @@ public class WorksheetProtectionWindowTests
             UnprotectRefusal = ProtectionWriteRefusal.HostRejected,
         };
         List<string> traces = [];
-        WorksheetProtectionWindow window = new(port, new ProtectionArmingState(), traces.Add);
+        WorksheetProtectionWindow window = new(
+            port,
+            new ProtectionArmingState(),
+            chart: null,
+            trace: traces.Add);
 
         using (window.Open(repairCells: true, releaseForeignProtection: true))
         {
@@ -229,16 +233,17 @@ public class WorksheetProtectionWindowTests
         GanttChartRef chartA = new(GanttChartId.New(), "Gantt A", "tblGanttData_2");
         GanttChartRef chartB = new(GanttChartId.New(), "Gantt B", "tblGanttData_3");
         state.MarkArmedFor(chartA.Id);
-        WorksheetProtectionWindow window = new(port, state);
+        WorksheetProtectionWindow windowB = new(port, state, chartB);
 
-        using (window.Open(chart: chartB))
+        using (windowB.Open())
         {
         }
 
         // B is not armed and no foreign release was asked for, so the window is inert.
         Assert.Empty(port.Calls);
 
-        using (window.Open(chart: chartA))
+        WorksheetProtectionWindow windowA = new(port, state, chartA);
+        using (windowA.Open())
         {
             Assert.Equal(["Unprotect"], port.Calls);
             Assert.Equal(chartA, port.LastChartRequested);

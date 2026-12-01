@@ -93,7 +93,7 @@ public class ProtectionArmingIntegrationTests(ITestOutputHelper output)
             Excel.Range probeCell = (Excel.Range)scope.Track(sheet.Cells[4, 2]);
 
             // The refresh's write phase, inside the window.
-            var window = new WorksheetProtectionWindow(port, arming, _output.WriteLine);
+            var window = new WorksheetProtectionWindow(port, arming, chart: null, trace: _output.WriteLine);
             using (window.Open())
             {
                 Assert.True(writer.Create(BarRequest("probe:live")).Succeeded);
@@ -207,7 +207,7 @@ public class ProtectionArmingIntegrationTests(ITestOutputHelper output)
                 new ExcelWorksheetProtectionGuard(fixture.Excel, ownership));
             var port = new ExcelWorksheetProtectionPort(fixture.Excel);
             var protection = new WorksheetProtectionArming(port, writer, arming, _output.WriteLine);
-            var window = new WorksheetProtectionWindow(port, arming, _output.WriteLine);
+            var window = new WorksheetProtectionWindow(port, arming, chart: null, trace: _output.WriteLine);
             var inserter = new ExcelGanttRowInserter(
                 fixture.Excel,
                 new ExcelWorksheetProtectionGuard(fixture.Excel, ownership));

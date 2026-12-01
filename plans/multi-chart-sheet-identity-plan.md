@@ -1568,7 +1568,7 @@ release mechanism, so it was put to the owner rather than taken.
 | Stage | Change | State |
 |---|---|---|
 | 1 | `ProtectionArmingState` members take `GanttChartId`; `ArmingKeyFor(GanttChartRef?)` is the one place the null-to-default rule lives, and every caller names its bucket through it | landed 2026-12-01 |
-| 2 | `WorksheetProtectionWindow` takes its chart at construction and `Open` loses the chart argument; `RefreshSheetCommand`'s single cached window becomes one per chart, so nesting stays per chart | next |
+| 2 | `WorksheetProtectionWindow` takes its chart at construction and `Open` loses the chart argument; `RefreshSheetCommand`'s single cached window becomes one per chart, so nesting stays per chart | landed 2026-12-01 |
 
 Stage 2 keeps `Protect`/`Unprotect`'s `GanttChartRef? chart` parameter, because the port — not the window — resolves
 the sheet; the difference is that the window can no longer be handed a different chart per `Open`.
