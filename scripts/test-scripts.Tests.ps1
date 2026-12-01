@@ -183,7 +183,9 @@ Describe 'other' {
 '@
         }
         $r.Output | Should -Match 'Mode: parallel'
-        $r.Exit   | Should -Be 0
+        # A bare "Expected 0, but got 1" tells the next investigator nothing: the gate's own
+        # report names the file and, since 2026-12-01, the worker's exception type and frame.
+        $r.Exit | Should -Be 0 -Because $(if ($r.Output) { $r.Output } else { 'the gate produced no output' })
         $r.Output | Should -Match 'test-scripts: Total=5, Passed=5, Failed=0'
         $r.Output | Should -Not -Match 'did not produce a result'
         $r.Output | Should -Not -Match 'unhandled error'
@@ -195,7 +197,7 @@ Describe 'other' {
             'b-fail.Tests.ps1' = "Describe 'fail' { It 'fails' { 1 | Should -Be 2 } }"
         }
         $r.Output | Should -Match 'Mode: parallel'
-        $r.Exit   | Should -Not -Be 0
+        $r.Exit | Should -Not -Be 0 -Because $(if ($r.Output) { $r.Output } else { 'the gate produced no output' })
         $r.Output | Should -Match 'b-fail\.Tests\.ps1'
         $r.Output | Should -Match 'test-scripts: 1 test\(s\) failed'
         $r.Output | Should -Not -Match 'unhandled error'
@@ -273,6 +275,14 @@ Describe 'test-scripts.ps1 parallel path hardening (CI 45193295738 / 45376223093
         # never visible.
         $script:gateText | Should -Match 'ScriptStackTrace'
         $script:gateText | Should -Match 'FullyQualifiedErrorId'
+    }
+
+    It 'records the worker exception type and innermost frame, not only the message' {
+        # The 2026-11-30 "Collection was modified; enumeration operation may not execute" report
+        # named the file and the message but not the thrower, so it could not be attributed to
+        # Pester's engine or to this runner. The next occurrence has to be decidable.
+        $script:gateText | Should -Match '\$deepest\.GetType\(\)\.FullName'
+        $script:gateText | Should -Match '\[at \$frame\]'
     }
 
     It 'pre-creates the Pester registry key before any worker starts (fresh-runner race)' {

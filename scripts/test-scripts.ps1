@@ -27,7 +27,10 @@
     failed test fails the gate. A runspace that throws, or returns no result, is
     a failed file, never a pass; a run that returns fewer results than it
     discovered files is also a failure, so a dropped worker cannot shrink the
-    suite silently.
+    suite silently. A worker's failure carries the exception type, the innermost
+    exception and the throwing script frame, because the 2026-11-30
+    "Collection was modified" report was one bare message and could not be
+    attributed to Pester's engine or to this runner.
 
     Exit 0 on all tests pass; exit 1 on any failure.
 #>
@@ -239,7 +242,16 @@ try {
     }
 }
 catch {
-    [pscustomobject]@{ Name = $name; Total = 0; Passed = 0; Failed = 0; Failures = @(); Error = $_.Exception.Message }
+    # Record enough to decide the next occurrence: the exception type, the message, the innermost
+    # exception if there is one, and the throwing script frame. A message alone made the 2026-11-30
+    # "Collection was modified; enumeration operation may not execute" report undecidable: it could
+    # have been Pester's engine or this runner, and nothing in the report said which.
+    $deepest = $_.Exception
+    while ($null -ne $deepest.InnerException) { $deepest = $deepest.InnerException }
+    $frame = ($_.ScriptStackTrace -split "`n" | Select-Object -First 1)
+    $detail = "$($deepest.GetType().FullName): $($deepest.Message)"
+    if ($frame) { $detail = "$detail [at $frame]" }
+    [pscustomobject]@{ Name = $name; Total = 0; Passed = 0; Failed = 0; Failures = @(); Error = $detail }
 }
 '@
 
@@ -335,7 +347,18 @@ else {
                     else { [pscustomobject]@{ Name = '<unknown>'; Total = 0; Passed = 0; Failed = 0; Failures = @(); Error = 'the worker returned no result' } }
                 }
                 catch {
-                    [pscustomobject]@{ Name = '<unknown>'; Total = 0; Passed = 0; Failed = 0; Failures = @(); Error = ('the worker failed to report: ' + $_.Exception.Message) }
+                    # Same evidence rule as the worker's own catch: a lost worker must name its
+                    # exception type, not only its message, or the next occurrence is undecidable.
+                    $deepest = $_.Exception
+                    while ($null -ne $deepest.InnerException) { $deepest = $deepest.InnerException }
+                    [pscustomobject]@{
+                        Name = '<unknown>'
+                        Total = 0
+                        Passed = 0
+                        Failed = 0
+                        Failures = @()
+                        Error = "the worker failed to report: $($deepest.GetType().FullName): $($deepest.Message)"
+                    }
                 }
             })
         $results = @($collected | Sort-Object Name)
