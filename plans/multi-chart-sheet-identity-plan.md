@@ -1534,10 +1534,31 @@ returns null exactly in that case.
 |---|---|---|
 | C7a — writes and measurements | `MeasurePlot` records `gantt.ribbon measure refused=NoActiveChart chart=none`; `ApplyHiddenColumns` records `gantt.ribbon columns refused=no-active-chart chart=none`, writes nothing, and compensates on the same chart | landed 2026-12-01 |
 | C7b — the snapshot read | `ProbeActiveSheetIsGanttSheet` answers the gate from the locator, which owns it; the table read stays as the sheet-initialised probe | landed 2026-12-01 |
-| C7c — reads that seed a model | `LoadColumnVisibilityFromWorksheet`, the theme and title dialog pre-fills | open; each needs its own rule, because a refused read here leaves a model unseeded rather than wrong |
+| C7c — the column seed | `LoadColumnVisibilityFromWorksheet` | landed 2026-12-01: the seed is refused with `gantt.ribbon columns seed refused=no-active-chart chart=none`, and the last known set stands |
+| C7c — the dialog pre-fills | theme and chart-title dialogs | not the same shape at all — they read a catalogue port with no chart argument; see §16.13 |
 
 The rule the split encodes: **a write with no chart is a wrong target; a read with no chart is often the only way to
 answer a question about the sheet.** Only the first is safe to refuse outright.
+
+### 16.13 C7c's second half is a settings-scope gap, not a chart argument (2026-12-01)
+
+The column-seed read is now refused when a wired locator names no chart, which is the shape §16.10 predicted: a model
+that would otherwise be seeded from the workbook's first chart stays unseeded instead, and the dropdown keeps the
+last known set.
+
+The theme and chart-title dialog pre-fills are **not** that shape and cannot be fixed by naming a chart.
+`ShowThemeSettingsDialog` and `ShowChartTitleDialog` call `_catalogueReader.Read()`, and `IConfigCatalogueReader` has
+no chart argument at all — chart scoping there is the construction-time `ChartScopedConfigReader` wrapper the export
+path builds. So:
+
+- the theme dialog is correct as it stands: theme settings are workbook-wide, and it writes them workbook-wide;
+- the chart-title dialog pre-fills from the globals, so on a duplicated chart it offers chart 1's title. That is a
+  per-chart presentation-setting divergence of the §12.3/§13.1 family; fixing it means the ribbon holds a
+  chart-scoped catalogue reader, which is a settings-scope change with its own schema and write-path questions, not
+  a C7c "name the chart" edit. It is reported here rather than silently patched.
+
+Neither dialog is broken in the sense C7 was about: neither writes to a chart it did not name, because neither names a
+chart at all.
 
 `TryGetChartTarget` in [`RibbonStateService.cs`](../../src/GanttCreator.AddIn/RibbonStateService.cs:389) is the
 shared guard. It returns false only when a locator is wired and names no chart, so a service with no locator — every

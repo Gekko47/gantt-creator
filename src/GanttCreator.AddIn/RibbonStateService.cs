@@ -3029,9 +3029,24 @@ internal class RibbonStateService
     /// known set alone: a tick is decoration, and losing it is better than reporting a
     /// hide that never happened.
     /// </summary>
+    /// <remarks>
+    /// <b>Refused when a wired locator names no chart (plan §16.10 C7c).</b> Seeding from the
+    /// workbook's FIRST chart would tick boxes for a sheet the user is not looking at (ADR-0078 D4).
+    /// A refused seed leaves the last known set standing, exactly as a host refusal does, because
+    /// this read seeds a model rather than answering a write. A session with no locator keeps the
+    /// plain read: that path has no chart to name and is the pre-activation and test path.
+    /// </remarks>
     private void LoadColumnVisibilityFromWorksheet()
     {
-        if (_columnVisibilityPort?.ReadHidden(ActiveChart()) is not { Succeeded: true, Hidden: { } hidden })
+        if (!TryGetChartTarget(out GanttChartRef? chart))
+        {
+            // No interpolation: this record carries no values, so no culture can reach it.
+            _commandBoundary?.WriteTechnicalRecord(
+                "gantt.ribbon columns seed refused=no-active-chart chart=none");
+            return;
+        }
+
+        if (_columnVisibilityPort?.ReadHidden(chart) is not { Succeeded: true, Hidden: { } hidden })
         {
             return;
         }

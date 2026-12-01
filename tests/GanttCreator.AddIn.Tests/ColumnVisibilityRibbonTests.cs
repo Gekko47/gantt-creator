@@ -31,7 +31,14 @@ public sealed class ColumnVisibilityRibbonTests : IDisposable
 
         internal bool RefuseApply { get; init; }
 
-        public ColumnVisibilityPortOutcome ReadHidden(GanttChartRef? chart = null) => _read;
+        /// <summary>How many times the seeding read was asked for the sheet's hidden set.</summary>
+        internal int ReadHiddenCalls { get; private set; }
+
+        public ColumnVisibilityPortOutcome ReadHidden(GanttChartRef? chart = null)
+        {
+            ReadHiddenCalls++;
+            return _read;
+        }
 
         public ColumnVisibilityPortOutcome Apply(IReadOnlySet<string> hidden, GanttChartRef? chart = null)
         {
@@ -118,6 +125,33 @@ public sealed class ColumnVisibilityRibbonTests : IDisposable
             log.Records,
             record => record.Contains(
                 "gantt.ribbon columns refused=no-active-chart chart=none",
+                StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Plan §16.10 C7c: the seed read is refused too, not just the write. With a locator wired and no
+    /// chart on the active sheet, the dropdown must not be populated from the workbook's FIRST chart —
+    /// it records the refusal and leaves the last known set standing.
+    /// </summary>
+    [Fact]
+    public void A_column_seed_with_no_active_chart_is_refused_rather_than_reading_the_first_chart()
+    {
+        var port = new FakeColumnVisibilityPort();
+        RibbonStateService service = RibbonStateService.Instance;
+        using var log = new CapturingLog();
+        CommandBoundary boundary = new(presenter: _ => { });
+        boundary.SetLog(log);
+        service.SetCommandBoundary(boundary);
+        service.SetChartLocator(new NoActiveChartLocator());
+
+        // Setting the port is what seeds the model, so the refusal has to happen here.
+        service.SetColumnVisibilityPort(port);
+
+        Assert.Equal(0, port.ReadHiddenCalls);
+        Assert.Contains(
+            log.Records,
+            record => record.Contains(
+                "gantt.ribbon columns seed refused=no-active-chart chart=none",
                 StringComparison.Ordinal));
     }
 
