@@ -280,19 +280,15 @@ public class ValidateSheetCommandTests
     }
 
     /// <summary>
-    /// Plan §16.12 C1c: the pass spends its one read on the default chart's table, named explicitly,
-    /// because the port no longer offers a chart-less read. That is the same table the deleted
-    /// first-match walk found — the workbook's first chart.
+    /// Plan §16.12 C1c: the chart-less overload — the pre-activation and test seam — spends its one
+    /// read on the default chart's table, named explicitly, because the port no longer offers a
+    /// chart-less read. That is the same table the deleted first-match walk found.
     /// </summary>
     [Fact]
-    public void The_pass_reads_the_default_chart_by_name()
+    public void The_chartless_overload_reads_the_default_chart_by_name()
     {
         GanttChartRef? requested = null;
-        var reader = new Mock<IGanttTableReader>();
-        _ = reader
-            .Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
-            .Callback<GanttChartRef?>(chart => requested = chart)
-            .Returns(GanttTableReadOutcome.Ok([ValidRow(1, '7')]));
+        Mock<IGanttTableReader> reader = RecordingReader(chart => requested = chart);
 
         ValidateSheetCommand.Run(
             reader.Object,
@@ -300,6 +296,40 @@ public class ValidateSheetCommandTests
             _ => { });
 
         Assert.Equal(GanttChartContract.DefaultChart, requested);
+    }
+
+    /// <summary>
+    /// ADR-0078 D7 and the owner ruling of 2026-12-01: a pass handed a chart reads THAT chart, so
+    /// Validate describes the sheet in front of the user rather than the workbook's first chart.
+    /// </summary>
+    [Fact]
+    public void The_pass_reads_the_chart_it_was_given()
+    {
+        GanttChartRef? requested = null;
+        Mock<IGanttTableReader> reader = RecordingReader(chart => requested = chart);
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        ValidateSheetCommand.Run(
+            reader.Object,
+            chart,
+            catalogueReader: null,
+            ReporterWith(GanttValidationReportOutcome.Ok(0)).Object,
+            _ => { });
+
+        Assert.Equal(chart, requested);
+    }
+
+    /// <summary>A table-read mock whose read records the chart the pass named.</summary>
+    /// <param name="record">Receives the chart each read named.</param>
+    /// <returns>The mock, stubbed to succeed with one valid row.</returns>
+    private static Mock<IGanttTableReader> RecordingReader(Action<GanttChartRef?> record)
+    {
+        var reader = new Mock<IGanttTableReader>();
+        _ = reader
+            .Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
+            .Callback<GanttChartRef?>(record)
+            .Returns(GanttTableReadOutcome.Ok([ValidRow(1, '7')]));
+        return reader;
     }
 
     [Fact]

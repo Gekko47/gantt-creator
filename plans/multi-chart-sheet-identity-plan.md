@@ -1535,30 +1535,35 @@ returns null exactly in that case.
 | C7a — writes and measurements | `MeasurePlot` records `gantt.ribbon measure refused=NoActiveChart chart=none`; `ApplyHiddenColumns` records `gantt.ribbon columns refused=no-active-chart chart=none`, writes nothing, and compensates on the same chart | landed 2026-12-01 |
 | C7b — the snapshot read | `ProbeActiveSheetIsGanttSheet` answers the gate from the locator, which owns it; the table read stays as the sheet-initialised probe | landed 2026-12-01 |
 | C7c — the column seed | `LoadColumnVisibilityFromWorksheet` | landed 2026-12-01: the seed is refused with `gantt.ribbon columns seed refused=no-active-chart chart=none`, and the last known set stands |
-| C7c — the dialog pre-fills | theme and chart-title dialogs | not the same shape at all — they read a catalogue port with no chart argument; see §16.13 |
+| C7c — the dialog pre-fills | theme and chart-title dialogs | closed 2026-12-01, no change: the title dialog already projects the active chart and the theme dialog is workbook-wide by design — see §16.13 |
 
 The rule the split encodes: **a write with no chart is a wrong target; a read with no chart is often the only way to
 answer a question about the sheet.** Only the first is safe to refuse outright.
 
-### 16.13 C7c's second half is a settings-scope gap, not a chart argument (2026-12-01)
+### 16.13 C7c's second half was a misreading; Validate was the real question (2026-12-01)
 
 The column-seed read is now refused when a wired locator names no chart, which is the shape §16.10 predicted: a model
 that would otherwise be seeded from the workbook's first chart stays unseeded instead, and the dropdown keeps the
 last known set.
 
-The theme and chart-title dialog pre-fills are **not** that shape and cannot be fixed by naming a chart.
-`ShowThemeSettingsDialog` and `ShowChartTitleDialog` call `_catalogueReader.Read()`, and `IConfigCatalogueReader` has
-no chart argument at all — chart scoping there is the construction-time `ChartScopedConfigReader` wrapper the export
-path builds. So:
+The theme and chart-title dialog pre-fills were first recorded here as a settings-scope gap. **That was wrong**, and
+reading the two methods shows why:
 
-- the theme dialog is correct as it stands: theme settings are workbook-wide, and it writes them workbook-wide;
-- the chart-title dialog pre-fills from the globals, so on a duplicated chart it offers chart 1's title. That is a
-  per-chart presentation-setting divergence of the §12.3/§13.1 family; fixing it means the ribbon holds a
-  chart-scoped catalogue reader, which is a settings-scope change with its own schema and write-path questions, not
-  a C7c "name the chart" edit. It is reported here rather than silently patched.
+- `ShowChartTitleDialog` resolves `ActiveChart()` and projects `outcome.SettingsFor(activeChart.Id)` before it
+  pre-fills, then writes through `WriteSettingsForActiveChart` — ADR-0078 D7 exactly. The catalogue read is
+  chart-less only because `IConfigCatalogueReader.Read()` returns every chart's rows in one map; the chart is named
+  in the projection, not in the read.
+- `ShowThemeSettingsDialog` reads the globals because theme settings ARE workbook-wide, and `WriteTheme` writes them
+  workbook-wide.
 
-Neither dialog is broken in the sense C7 was about: neither writes to a chart it did not name, because neither names a
-chart at all.
+So no settings-scope work remains and the §16.10 table needs no third C7c row. The lesson is the one this plan keeps
+relearning: a call that does not name a chart is not automatically a wrong target — read the method before writing a
+finding about it.
+
+What C7c did leave open is **Validate**, and the owner ruled on 2026-12-01: Validate describes the chart in front of
+the user. `ValidateSheetCommand.RunForExcel` asks the locator which chart the active sheet carries and names it on
+the read; the chart-less overloads stay as the pre-activation and test seam and name the default chart; a
+programmatic invocation on a sheet that carries no chart gets one message instead of validating chart 1.
 
 `TryGetChartTarget` in [`RibbonStateService.cs`](../../src/GanttCreator.AddIn/RibbonStateService.cs:389) is the
 shared guard. It returns false only when a locator is wired and names no chart, so a service with no locator — every

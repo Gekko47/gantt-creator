@@ -25,6 +25,13 @@ namespace GanttCreator.AddIn;
 /// dialog; both are injectable through the internal overload for contract
 /// tests.
 /// </para>
+/// <para>
+/// <b>Validate describes the chart in front of the user (ADR-0078 D7, owner ruling 2026-12-01).</b>
+/// The production entry point asks the chart locator which chart the active sheet carries and names it
+/// on the read; the chart-less overloads stay as the pre-activation and test seam and name the default
+/// chart. Before this ruling the command read the workbook's first table, so a duplicated chart was
+/// validated against chart 1's rows.
+/// </para>
 /// </remarks>
 internal static class ValidateSheetCommand
 {
@@ -34,14 +41,30 @@ internal static class ValidateSheetCommand
     /// refusals shown in the error dialog. Runs on the Excel main STA thread (the
     /// Ribbon <c>onAction</c> thread).
     /// </summary>
+    /// <remarks>
+    /// The chart comes from the locator, which owns "which chart is on this sheet". A null here means
+    /// the active sheet carries no chart — the ribbon disables the control in that state, so this is a
+    /// programmatic invocation and gets the one message every other refusal gets.
+    /// </remarks>
     internal static void RunForExcel()
-        => Run(
-            new ExcelGanttTableReader(ExcelDna.Integration.ExcelDnaUtil.Application),
-            new ExcelConfigCatalogueReader(ExcelDna.Integration.ExcelDnaUtil.Application),
+    {
+        object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+        if (new ExcelGanttChartLocator(application).FindActiveChart() is not { } chart)
+        {
+            CommandErrorDialog.Show(
+                "Validate needs a Gantt chart sheet: the active sheet does not carry a Gantt chart.");
+            return;
+        }
+
+        Run(
+            new ExcelGanttTableReader(application),
+            chart,
+            new ExcelConfigCatalogueReader(application),
             new ExcelGanttValidationReporter(
-                ExcelDna.Integration.ExcelDnaUtil.Application,
-                new ExcelWorksheetProtectionGuard(ExcelDna.Integration.ExcelDnaUtil.Application)),
+                application,
+                new ExcelWorksheetProtectionGuard(application)),
             CommandErrorDialog.Show);
+    }
 
     /// <summary>
     /// Runs one validate pass against injected reader/reporter ports and a
@@ -58,10 +81,12 @@ internal static class ValidateSheetCommand
         IGanttTableReader reader,
         IGanttValidationReporter reporter,
         Action<string> presenter) =>
-        Run(reader, null, reporter, presenter);
+        Run(reader, GanttChartContract.DefaultChart, null, reporter, presenter);
 
     /// <summary>
-    /// Runs one validate pass with an optional validated style registry.
+    /// Runs one validate pass against the workbook's DEFAULT chart, with an optional validated style
+    /// registry. The pre-activation and test seam; a live session names the active chart through the
+    /// overload below.
     /// </summary>
     /// <param name="reader">The table-read port.</param>
     /// <param name="catalogueReader">The optional style-catalogue read port.</param>
@@ -71,16 +96,34 @@ internal static class ValidateSheetCommand
         IGanttTableReader reader,
         IConfigCatalogueReader? catalogueReader,
         IGanttValidationReporter reporter,
+        Action<string> presenter) =>
+        Run(reader, GanttChartContract.DefaultChart, catalogueReader, reporter, presenter);
+
+    /// <summary>
+    /// Runs one validate pass against <paramref name="chart"/>, with an optional validated style
+    /// registry.
+    /// </summary>
+    /// <param name="reader">The table-read port.</param>
+    /// <param name="chart">The chart this pass describes.</param>
+    /// <param name="catalogueReader">The optional style-catalogue read port.</param>
+    /// <param name="reporter">The validation-report port.</param>
+    /// <param name="presenter">Receives the translated message.</param>
+    internal static void Run(
+        IGanttTableReader reader,
+        GanttChartRef chart,
+        IConfigCatalogueReader? catalogueReader,
+        IGanttValidationReporter reporter,
         Action<string> presenter)
     {
         ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(chart);
         ArgumentNullException.ThrowIfNull(reporter);
         ArgumentNullException.ThrowIfNull(presenter);
 
-        // The check describes the workbook's first chart — the default chart's table — and acts on no
-        // chart, so it names that ref instead of falling back to the reader's first-match walk, which
-        // plan §16.12 C1c deleted. Whether it should follow the ACTIVE chart instead is C7c's decision.
-        GanttTableReadOutcome read = reader.Read(GanttChartContract.DefaultChart);
+        // ADR-0078 D7 (owner ruling 2026-12-01): the pass describes the chart it was given, so a
+        // duplicated chart is validated against its own rows. The chart-less overloads above name the
+        // default chart for the pre-activation and test seam.
+        GanttTableReadOutcome read = reader.Read(chart);
         if (!read.Succeeded)
         {
             CommandBoundary.SafePresent(presenter, TranslateReadRefusal(read.Refusal!.Value));
