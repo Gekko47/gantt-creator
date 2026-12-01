@@ -1532,6 +1532,40 @@ answer a question about the sheet.** Only the first is safe to refuse outright.
 shared guard. It returns false only when a locator is wired and names no chart, so a service with no locator — every
 existing test, and the pre-activation path — keeps the plain read and no fixture migrated.
 
+### 16.11 C6 cannot make the chart required, and the shape it needs instead (2026-12-01)
+
+C6 says `WorksheetProtectionWindow.Open(…, GanttChartRef chart)` and `ProtectionArmingState.KeyFor` throws on null.
+The code says no, for a product reason rather than a convenience one: a release window covers one **worksheet**, and
+not every worksheet the add-in opens is a chart's.
+
+[`WorkbookRepairProtectionScope.Open`](../../src/GanttCreator.Office/WorkbookRepairProtectionScope.cs:59) opens two
+windows per Fix — the first over the chart sheet with a chart, the second over `_GanttCreatorConfig` with none
+(`configuration.Open(repairCells: true, releaseForeignProtection: true)`, line 83). The second has no chart by
+design: the configuration sheet is workbook-scoped, and its port is constructed with that worksheet
+(`new ExcelWorksheetProtectionPort(application, trace, preferences, config)`). A required chart would either break
+that path or force a chart to be invented for a sheet that has none — the same "null is not a sentinel" defect,
+inverted.
+
+`ProtectionArmingState.KeyFor(chart) => chart?.Id ?? GanttChartId.Default` is load-bearing for the same reason: the
+configuration sheet's arming is bucketed as the default chart, and its release is still correct because the port,
+not the chart, names the worksheet.
+
+The shape C6 needs is the one C6a already found for the guard: **the window names its target, and the chart supplies
+only the arming key.**
+
+| Now | Proposed |
+|---|---|
+| `Open(bool repairCells = true, bool releaseForeignProtection = false, GanttChartRef? chart = null)` | `Open(bool repairCells = true, bool releaseForeignProtection = false)` |
+| `_chart` used for both resolution and arming | the port resolves the sheet; the window holds a non-null `GanttChartId ArmingKey` fixed at construction |
+| the configuration window passes nothing | it passes `GanttChartId.Default` explicitly |
+
+That is a constructor change to `WorksheetProtectionWindow` (four production call sites, about ten in tests) plus
+the `ProtectionArmingState` members losing their nullable parameter. It redesigns the identity of the ADR-0055
+release mechanism, so it is **not** taken without an owner decision and is not a mechanical edit.
+
+Until then `Protect`/`Unprotect` keep `GanttChartRef? chart`, whose null means "the port's own worksheet, else the
+workbook's first chart". That ambiguity is the remaining risk of C6 and is recorded rather than silently resolved.
+
 ### 16.8 Stop conditions for this order
 
 - If C5 needs a new `IWorksheetProtectionGuard` member, stop and record it. §12.2 and C6a.2 both measured that a
