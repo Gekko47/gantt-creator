@@ -110,6 +110,6 @@ internal static class ToggleChartLockCommand
         // The protection this command just applied is the add-in's own. Recording that is what makes
         // ExcelWorksheetProtectionGuard authorise the next shape write, including on a sheet whose
         // only protect came from this button rather than from a refresh's arming pass.
-        arming.MarkArmedFor(chart);
+        arming.MarkArmedFor(ProtectionArmingState.ArmingKeyFor(chart));
     }
 }

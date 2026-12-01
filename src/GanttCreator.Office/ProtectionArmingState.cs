@@ -51,37 +51,49 @@ public sealed class ProtectionArmingState
     /// </remarks>
     public static ProtectionArmingState Shared { get; } = new();
 
+    /// <summary>
+    /// The arming bucket a chart's protection belongs to: its own id, or the default chart's.
+    /// </summary>
+    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
+    /// <returns>The id the arming set is keyed by.</returns>
+    /// <remarks>
+    /// <b>The one place the null-to-default rule lives.</b> Plan §16.11: a release window can cover a
+    /// worksheet that has no chart — the add-in opens one over <c>_GanttCreatorConfig</c> — and that
+    /// window's arming is the default chart's. Keeping the rule in a named function means a caller
+    /// states which bucket it means instead of inheriting one from a default argument.
+    /// </remarks>
+    public static GanttChartId ArmingKeyFor(GanttChartRef? chart) =>
+        chart?.Id ?? GanttChartId.Default;
+
     /// <summary>Gets whether the add-in has already protected the default chart this session.</summary>
-    public bool IsArmed => IsArmedFor(chart: null);
+    public bool IsArmed => IsArmedFor(GanttChartId.Default);
 
     /// <summary>Gets whether the add-in has already protected one chart this session.</summary>
-    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
+    /// <param name="chart">The arming bucket, resolved through <see cref="ArmingKeyFor"/>.</param>
     /// <returns><see langword="true"/> when that chart's protection is the add-in's.</returns>
-    public bool IsArmedFor(GanttChartRef? chart)
+    public bool IsArmedFor(GanttChartId chart)
     {
-        GanttChartId key = KeyFor(chart);
         lock (_gate)
         {
-            return _armed.Contains(key);
+            return _armed.Contains(chart);
         }
     }
 
     /// <summary>Records that the add-in's protection is in force on the default chart.</summary>
-    public void MarkArmed() => MarkArmedFor(chart: null);
+    public void MarkArmed() => MarkArmedFor(GanttChartId.Default);
 
     /// <summary>Records that the add-in's protection is in force on one chart.</summary>
-    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
+    /// <param name="chart">The arming bucket, resolved through <see cref="ArmingKeyFor"/>.</param>
     /// <remarks>
     /// Called only after a successful <see cref="IWorksheetProtectionPort.Protect"/>. A refusal
     /// leaves the chart unarmed so the next refresh tries again rather than assuming a lock that
     /// was never applied.
     /// </remarks>
-    public void MarkArmedFor(GanttChartRef? chart)
+    public void MarkArmedFor(GanttChartId chart)
     {
-        GanttChartId key = KeyFor(chart);
         lock (_gate)
         {
-            _ = _armed.Add(key);
+            _ = _armed.Add(chart);
         }
     }
 
@@ -92,16 +104,15 @@ public sealed class ProtectionArmingState
     /// Called when the user opts out of protection on that chart and by the unlock command. The cost
     /// of being wrong is one re-arm on the next refresh, so this errs towards invalidating.
     /// </remarks>
-    public void Invalidate() => InvalidateFor(chart: null);
+    public void Invalidate() => InvalidateFor(GanttChartId.Default);
 
     /// <summary>Records that one chart's protection is no longer known to be in force.</summary>
-    /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
-    public void InvalidateFor(GanttChartRef? chart)
+    /// <param name="chart">The arming bucket, resolved through <see cref="ArmingKeyFor"/>.</param>
+    public void InvalidateFor(GanttChartId chart)
     {
-        GanttChartId key = KeyFor(chart);
         lock (_gate)
         {
-            _ = _armed.Remove(key);
+            _ = _armed.Remove(chart);
         }
     }
 
@@ -120,6 +131,4 @@ public sealed class ProtectionArmingState
             _armed.Clear();
         }
     }
-
-    private static GanttChartId KeyFor(GanttChartRef? chart) => chart?.Id ?? GanttChartId.Default;
 }

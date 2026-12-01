@@ -129,7 +129,7 @@ public sealed class WorksheetProtectionWindow(
             _chart = chart;
         }
 
-        bool armed = _state.IsArmedFor(_chart);
+        bool armed = _state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(_chart));
         bool foreign = _depth == 0 && _releaseForeignProtection && !armed && IsPortProtected();
         if (_depth == 0 && (armed || foreign))
         {
@@ -157,7 +157,8 @@ public sealed class WorksheetProtectionWindow(
         }
 
         _depth--;
-        if (_depth == 0 && (_state.IsArmedFor(_chart) || _releasedForeignProtection))
+        if (_depth == 0
+            && (_state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(_chart)) || _releasedForeignProtection))
         {
             long started = Stopwatch.GetTimestamp();
             ProtectionWriteOutcome protectedOutcome = _port.Protect(_repairCellsOnClose, _chart);

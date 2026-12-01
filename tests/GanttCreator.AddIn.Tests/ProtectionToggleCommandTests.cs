@@ -261,7 +261,7 @@ public class ProtectionToggleCommandTests
             new FakeShapes(), protection, arming, preferences, locked: true, messages.Add, chart);
 
         Assert.Equal(chart, protection.LastChartRequested);
-        Assert.True(arming.IsArmedFor(chart));
+        Assert.True(arming.IsArmedFor(chart.Id));
         Assert.False(arming.IsArmed);
     }
 

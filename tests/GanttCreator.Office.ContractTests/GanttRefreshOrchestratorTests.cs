@@ -2079,7 +2079,7 @@ public class GanttRefreshOrchestratorTests
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
         Assert.Equal(["Read"], fakes.SheetProtection.Calls);
         Assert.Equal(chart, fakes.SheetProtection.LastChartRequested);
-        Assert.True(fakes.SheetProtectionArming.IsArmedFor(chart));
+        Assert.True(fakes.SheetProtectionArming.IsArmedFor(chart.Id));
         Assert.False(fakes.SheetProtectionArming.IsArmed);
     }
 

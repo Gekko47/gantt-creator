@@ -54,7 +54,7 @@ public sealed class WorksheetProtectionArming(
     private readonly IProtectionPreferenceSource _preferences = preferences ?? ProtectionPreferences.Shared;
 
     /// <summary>Gets whether the add-in's protection is already in force on the default chart.</summary>
-    public bool IsArmed => IsArmedFor(chart: null);
+    public bool IsArmed => _state.IsArmed;
 
     /// <summary>Gets whether the add-in's protection is already in force on one chart.</summary>
     /// <param name="chart">The chart, or <see langword="null"/> for the default chart.</param>
@@ -64,7 +64,8 @@ public sealed class WorksheetProtectionArming(
     /// sheet the add-in has not armed is the user's, and the existing `TargetProtected` refusal is
     /// the right answer for it. Keyed by chart because one sheet's arming says nothing about another.
     /// </remarks>
-    public bool IsArmedFor(GanttChartRef? chart) => _state.IsArmedFor(chart);
+    public bool IsArmedFor(GanttChartRef? chart) =>
+        _state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart));
 
     /// <summary>
     /// Applies the add-in's own protection when the workbook asks for it, or releases it when the
@@ -97,16 +98,16 @@ public sealed class WorksheetProtectionArming(
     {
         if (!protects)
         {
-            if (_state.IsArmedFor(chart))
+            if (_state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)))
             {
                 Record(_port.Unprotect(chart), "release");
-                _state.InvalidateFor(chart);
+                _state.InvalidateFor(ProtectionArmingState.ArmingKeyFor(chart));
             }
 
             return;
         }
 
-        if (_state.IsArmedFor(chart))
+        if (_state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)))
         {
             return;
         }
@@ -138,7 +139,7 @@ public sealed class WorksheetProtectionArming(
 
         // No Protect here, on purpose: the window that wraps the write phase re-applies it. See the
         // remarks above and the measured table in ADR-0055.
-        _state.MarkArmedFor(chart);
+        _state.MarkArmedFor(ProtectionArmingState.ArmingKeyFor(chart));
         _trace?.Invoke("gantt.protection armed");
     }
 

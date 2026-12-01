@@ -88,6 +88,6 @@ internal static class ToggleCellLockCommand
 
         // The protection this command just applied is the add-in's own, exactly as the chart toggle
         // records it, so a protect that came from this button authorises the next shape write.
-        arming.MarkArmedFor(chart);
+        arming.MarkArmedFor(ProtectionArmingState.ArmingKeyFor(chart));
     }
 }

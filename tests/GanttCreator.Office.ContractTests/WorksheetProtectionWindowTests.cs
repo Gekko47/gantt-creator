@@ -228,7 +228,7 @@ public class WorksheetProtectionWindowTests
         ProtectionArmingState state = new();
         GanttChartRef chartA = new(GanttChartId.New(), "Gantt A", "tblGanttData_2");
         GanttChartRef chartB = new(GanttChartId.New(), "Gantt B", "tblGanttData_3");
-        state.MarkArmedFor(chartA);
+        state.MarkArmedFor(chartA.Id);
         WorksheetProtectionWindow window = new(port, state);
 
         using (window.Open(chart: chartB))

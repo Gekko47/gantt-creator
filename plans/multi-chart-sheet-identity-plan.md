@@ -1561,10 +1561,17 @@ only the arming key.**
 
 That is a constructor change to `WorksheetProtectionWindow` (four production call sites, about ten in tests) plus
 the `ProtectionArmingState` members losing their nullable parameter. It redesigns the identity of the ADR-0055
-release mechanism, so it is **not** taken without an owner decision and is not a mechanical edit.
+release mechanism, so it was put to the owner rather than taken.
 
-Until then `Protect`/`Unprotect` keep `GanttChartRef? chart`, whose null means "the port's own worksheet, else the
-workbook's first chart". That ambiguity is the remaining risk of C6 and is recorded rather than silently resolved.
+**Decision 2026-12-01: approved.** The arming-key model is adopted, and it lands in two stages.
+
+| Stage | Change | State |
+|---|---|---|
+| 1 | `ProtectionArmingState` members take `GanttChartId`; `ArmingKeyFor(GanttChartRef?)` is the one place the null-to-default rule lives, and every caller names its bucket through it | landed 2026-12-01 |
+| 2 | `WorksheetProtectionWindow` takes its chart at construction and `Open` loses the chart argument; `RefreshSheetCommand`'s single cached window becomes one per chart, so nesting stays per chart | next |
+
+Stage 2 keeps `Protect`/`Unprotect`'s `GanttChartRef? chart` parameter, because the port — not the window — resolves
+the sheet; the difference is that the window can no longer be handed a different chart per `Open`.
 
 ### 16.8 Stop conditions for this order
 
