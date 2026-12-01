@@ -1424,6 +1424,17 @@ implement only the parameterless `Read()`. The whole slice was reverted and reco
 C5 before C1b is deliberate. C1b changes what the snapshot reads; C5 changes who can build a reader. Landing C5
 first means C1b edits one call site per read, not one call site plus its composition.
 
+**Step 6 (the C4 remainder) is closed with no code change (2026-12-01).** The §13.4 type gate is already in the
+tree, checked rather than assumed: `EntityTypeDefinition` carries `AcceptsRowStyleKey` defaulting to
+`RequiresStyleKey`; `GanttStyleResolver.TrySelect` honours a row key only when the type accepts one
+(`ownsOwnPreset = definition.RequiresStyleKey && !definition.AcceptsRowStyleKey`,
+[`GanttStyleResolution.cs:227`](../../src/GanttCreator.Core/GanttStyleResolution.cs:227)); `ExcelStyleKeyMutator`
+refuses `TypeNotCustomStyled` before any write
+([`ExcelStyleKeyMutator.cs:122`](../../src/GanttCreator.Office/ExcelStyleKeyMutator.cs:122)); and the two doc
+comments that contradicted each other now both describe the code-owned preset fallback as live. The regression
+facts exist too: two `TypeNotCustomStyled` facts in `ExcelStyleKeyMutatorTests`, and the delineator foreign-key
+fallback in `GanttStyleRegistryTests`. The `SetStyleKey(GanttChartRef chart, …)` signature landed as C4 itself.
+
 ### 16.4 Why C3 ships first
 
 C3 is the only item left that can still produce a wrong **write** on a live sheet. `ExcelConfigIntegrityChecker`
