@@ -708,7 +708,7 @@ public class CopyEditableCommandTests
         public CopyEditableRequest Build()
         {
             _ = TableReader
-                .Setup(reader => reader.Read())
+                .Setup(reader => reader.Read(It.IsAny<GanttChartRef?>()))
                 .Callback(() => Order.Add("read"))
                 .Returns(() => ReadOutcome ?? GanttTableReadOutcome.Ok(Rows));
             _ = ConfigReader
@@ -727,7 +727,7 @@ public class CopyEditableCommandTests
                 .Returns(() => GridOutcome ?? PanelGridOutcome.Ok(Grid()));
 
             return new CopyEditableRequest(
-                TableReader.Object,
+                new ChartScopedTableReader(TableReader.Object, GanttChartContract.DefaultChart),
                 ConfigReader.Object,
                 Measurement.Object,
                 (events, settings, registry, grid, metrics) =>

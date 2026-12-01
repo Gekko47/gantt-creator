@@ -180,7 +180,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             // Format A: GB DD/MM/YYYY.
             body.NumberFormat = "dd/MM/yyyy";
             string gbFinishText = GetBodyCellText(body, spanOffset, "Finish", scope);
-            GanttTableReadOutcome gb = new ExcelGanttTableReader(fixture.Excel).Read();
+            GanttTableReadOutcome gb = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
             AssertReadCorrect(gb, spanOffset, milestoneOffset, bodyRowCount);
 
             // Format B: US MM/DD/YYYY. The same serials now display
@@ -188,7 +188,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             // serials and never parsed display text.
             body.NumberFormat = "MM/dd/yyyy";
             string usFinishText = GetBodyCellText(body, spanOffset, "Finish", scope);
-            GanttTableReadOutcome us = new ExcelGanttTableReader(fixture.Excel).Read();
+            GanttTableReadOutcome us = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
             AssertReadCorrect(us, spanOffset, milestoneOffset, bodyRowCount);
 
             _output.WriteLine($"2023-01-05 display: GB '{gbFinishText}' vs US '{usFinishText}'");
@@ -256,7 +256,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             // Activate so the reader can reach ActiveWorkbook.
             workbook.Activate();
 
-            GanttTableReadOutcome outcome = new ExcelGanttTableReader(fixture.Excel).Read();
+            GanttTableReadOutcome outcome = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
 
             Assert.False(outcome.Succeeded);
             Assert.Equal(GanttTableReadRefusalReason.DateSystemUnsupported, outcome.Refusal);
@@ -349,7 +349,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             Assert.Equal(-2146826273, (int)valuePayload!); // xlErrValue 2015
             Assert.IsType<double>(numberPayload);
 
-            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read();
+            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
 
             Assert.True(read.Succeeded, $"Read refused: {read.Refusal}");
             Assert.Equal(body.Rows.Count, read.Rows.Count);
@@ -516,7 +516,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             Assert.Equal(-2146826246, descErr);
 
             var reader = new ExcelGanttTableReader(fixture.Excel);
-            GanttTableReadOutcome readOutcome = reader.Read();
+            GanttTableReadOutcome readOutcome = reader.Read(chart: null);
 
             Assert.True(readOutcome.Succeeded,
                 $"Reader refused: {readOutcome.Refusal}");
@@ -602,7 +602,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             Excel.Worksheet ganttSheet = ResolveGanttTable(workbook, scope).Sheet;
 
             var reader = new ExcelGanttTableReader(fixture.Excel);
-            GanttTableReadOutcome onGantt = reader.Read();
+            GanttTableReadOutcome onGantt = reader.Read(chart: null);
             Assert.True(onGantt.Succeeded, "the reader refused the sheet it had just initialised");
             Assert.True(
                 onGantt.ActiveSheetIsGanttSheet,
@@ -616,7 +616,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             notes.Name = "Notes";
             notes.Activate();
 
-            GanttTableReadOutcome onNotes = reader.Read();
+            GanttTableReadOutcome onNotes = reader.Read(chart: null);
             Assert.True(onNotes.Succeeded, "the reader must still read the table from another active sheet");
             Assert.False(
                 onNotes.ActiveSheetIsGanttSheet,
@@ -641,7 +641,7 @@ public class GanttTableReaderIntegrationTests(ITestOutputHelper output)
             }
 
             Assert.True(
-                reader.Read().ActiveSheetIsGanttSheet,
+                reader.Read(chart: null).ActiveSheetIsGanttSheet,
                 "the reader did not follow the Gantt sheet back after the round trip");
 
             _output.WriteLine(

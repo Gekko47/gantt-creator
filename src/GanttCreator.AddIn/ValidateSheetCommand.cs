@@ -77,7 +77,10 @@ internal static class ValidateSheetCommand
         ArgumentNullException.ThrowIfNull(reporter);
         ArgumentNullException.ThrowIfNull(presenter);
 
-        GanttTableReadOutcome read = reader.Read();
+        // The check describes the workbook's first chart — the default chart's table — and acts on no
+        // chart, so it names that ref instead of falling back to the reader's first-match walk, which
+        // plan §16.12 C1c deleted. Whether it should follow the ACTIVE chart instead is C7c's decision.
+        GanttTableReadOutcome read = reader.Read(GanttChartContract.DefaultChart);
         if (!read.Succeeded)
         {
             CommandBoundary.SafePresent(presenter, TranslateReadRefusal(read.Refusal!.Value));

@@ -28,8 +28,12 @@ internal static class ExportPorts
     /// <param name="application">The Excel application object.</param>
     /// <param name="chart">The chart being exported.</param>
     /// <returns>A reader whose whole-table and targeted reads are both that chart's.</returns>
-    internal static IGanttTableReader TableReader(object? application, GanttChartRef chart) =>
-        new ChartScopedTableReader(new ExcelGanttTableReader(application), chart);
+    /// <remarks>
+    /// The concrete wrapper type, not the port: after plan §16.12 C1c the port has no chart-less member
+    /// to offer, so a caller that holds this value needs the type that does.
+    /// </remarks>
+    internal static ChartScopedTableReader TableReader(object? application, GanttChartRef chart) =>
+        new(new ExcelGanttTableReader(application), chart);
 
     /// <summary>Reads the catalogues with the given chart's effective settings.</summary>
     /// <param name="application">The Excel application object.</param>

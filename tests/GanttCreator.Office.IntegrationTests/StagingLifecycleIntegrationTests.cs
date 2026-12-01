@@ -269,7 +269,7 @@ public sealed class StagingLifecycleIntegrationTests(ITestOutputHelper output)
         SetRowCell(scope, milestoneRow, "Start", 45675.0);
         TrimBlankBodyRows(scope, fixture.Excel, listRows);
 
-        GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read();
+        GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
         Assert.True(read.Succeeded, $"Read refused: {read.Refusal}");
         GanttValidationOutcome validation = GanttRowValidator.Validate(read.Rows);
         Assert.Equal(2, validation.Events.Count);

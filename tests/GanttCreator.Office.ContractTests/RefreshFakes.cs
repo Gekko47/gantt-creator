@@ -611,7 +611,7 @@ internal sealed class RefreshFakes
         /// historical path does.
         /// </summary>
         /// <param name="chart">The chart the pass acts on, or <see langword="null"/>.</param>
-        /// <returns>The same outcome the parameterless read reports.</returns>
+        /// <returns>The same outcome the plain read reports.</returns>
         public GanttTableReadOutcome Read(GanttChartRef? chart)
         {
             // One entry point (plan §15 C1), so the counter must mean what it meant before: a read that
@@ -622,7 +622,7 @@ internal sealed class RefreshFakes
                 owner.LastChartRequested = chart;
             }
 
-            return Read();
+            return ReadPlain();
         }
 
         /// <summary>Reads the chart's rows, recording the chart the same way.</summary>
@@ -633,10 +633,10 @@ internal sealed class RefreshFakes
         {
             owner.ChartReadCount++;
             owner.LastChartRequested = chart;
-            return Read(rowNumbers);
+            return ReadRows(rowNumbers);
         }
 
-        public GanttTableReadOutcome Read()
+        private GanttTableReadOutcome ReadPlain()
         {
             owner.Steps.Add("Read");
             owner.TableReadCount++;
@@ -660,7 +660,7 @@ internal sealed class RefreshFakes
                 : GanttTableReadOutcome.Ok(owner.Rows);
         }
 
-        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers)
+        private GanttTableReadOutcome ReadRows(IReadOnlyList<int> rowNumbers)
         {
             owner.TargetedTableReadCount++;
             return GanttTableReadOutcome.Ok([.. owner.Rows.Where(row => rowNumbers.Contains(row.RowNumber))]);

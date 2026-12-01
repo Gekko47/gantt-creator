@@ -114,7 +114,7 @@ public class ValidationReporterIntegrationTests(ITestOutputHelper output)
 
             List<string> before = SnapshotFingerprints(body);
 
-            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read();
+            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
             Assert.True(read.Succeeded, $"Read refused: {read.Refusal}");
             GanttValidationOutcome validation = GanttRowValidator.Validate(read.Rows);
             Assert.Contains(validation.Issues, issue => issue.Severity == GanttValidationSeverity.Error);
@@ -208,7 +208,7 @@ public class ValidationReporterIntegrationTests(ITestOutputHelper output)
             Excel.Range typeCell = body.Cells[offset, GetColumnIndex("Type")];
             _ = typeCell.AddComment(userText);
 
-            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read();
+            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
             Assert.True(read.Succeeded, $"Read refused: {read.Refusal}");
             GanttValidationOutcome validation = GanttRowValidator.Validate(read.Rows);
             Assert.Contains(validation.Issues, issue => issue.Severity == GanttValidationSeverity.Error);
@@ -289,7 +289,7 @@ public class ValidationReporterIntegrationTests(ITestOutputHelper output)
                 UserInterfaceOnly: false);
             try
             {
-                GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read();
+                GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
                 Assert.True(read.Succeeded, $"Read refused: {read.Refusal}");
                 GanttValidationOutcome validation = GanttRowValidator.Validate(read.Rows);
                 GanttValidationReportOutcome report = new ExcelGanttValidationReporter(fixture.Excel)

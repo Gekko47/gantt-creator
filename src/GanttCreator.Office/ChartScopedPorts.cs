@@ -27,10 +27,18 @@ public sealed class ChartScopedTableReader(
     private readonly IGanttTableReader _reader = reader ?? throw new ArgumentNullException(nameof(reader));
     private readonly GanttChartRef _chart = chart ?? throw new ArgumentNullException(nameof(chart));
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Reads this chart's every body row. The chart is the one this wrapper was built with, so a
+    /// caller that holds no chart of its own still names one.
+    /// </summary>
+    /// <returns>The typed read outcome for this chart.</returns>
     public GanttTableReadOutcome Read() => _reader.Read(_chart);
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Reads the specified body rows of this chart.
+    /// </summary>
+    /// <param name="rowNumbers">The one-based body-row indexes to read, in ascending order.</param>
+    /// <returns>The typed read outcome for this chart.</returns>
     public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers)
     {
         ArgumentNullException.ThrowIfNull(rowNumbers);

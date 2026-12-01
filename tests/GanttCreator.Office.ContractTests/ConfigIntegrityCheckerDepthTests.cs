@@ -187,7 +187,7 @@ public sealed class ConfigIntegrityCheckerDepthTests
         _ = reader.Setup(r => r.Read())
             .Returns(catalogue ?? ConfigReadOutcome.Refused(ConfigReadRefusalReason.TableMissing));
         Mock<IGanttTableReader> tableReader = new();
-        _ = tableReader.Setup(r => r.Read())
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
 
         return new TestableChecker(application.Object, reader.Object, tableReader.Object, sheets).Check();

@@ -137,7 +137,7 @@ internal sealed record CopyEditableOutcome(
 /// Receives the dropped-row record and every lifecycle cleanup record, or null to discard them.
 /// </param>
 internal sealed record CopyEditableRequest(
-    IGanttTableReader? TableReader,
+    ChartScopedTableReader? TableReader,
     IConfigCatalogueReader? ConfigReader,
     IPanelGridMeasurementPort? GridMeasurement,
     ExportRequestBuild? ExportRequestFactory,

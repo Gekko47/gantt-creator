@@ -1629,3 +1629,20 @@ builds an unscoped `ExcelGanttTableReader` and its test injects a plain reader, 
 decides whether the check describes the sheet or the active chart. The scripted migration changed it, the AddIn
 suite caught the NRE in ten facts, and both edits were reverted — the same "a green-looking mechanical edit still
 needs its suite" lesson as the Pester flake.
+
+**Steps 3 and 4 landed 2026-12-01** (one commit). The ripple the plan missed is that the pair had **twelve**
+production callers, not zero: `ValidateSheetCommand.Run`, `ExcelConfigIntegrityChecker.Check`, three verification
+reads inside `ExcelWorkbookRecovery`, and the export preflight. None of them holds a chart, so each now says which
+one it means:
+
+- the export path carries the wrapper's concrete type (`EditableExportPreflightRequest`, `CopyEditableRequest`,
+  `SendToPowerPointRequest`, `ExportPorts.TableReader`) — production was already passing a `ChartScopedTableReader`,
+  so this is the type catching up with the value, and it is what makes `tableReader.Read()` legal again;
+- `ValidateSheetCommand` and `ExcelConfigIntegrityChecker` name `GanttChartContract.DefaultChart`, which is the table
+  the first-match walk found, and the comment records the open C7c question rather than answering it by accident;
+- `ExcelWorkbookRecovery`'s three reads go through its existing `ReadTable()` helper instead of the raw port, so the
+  fallback exists once;
+- the live Office probes and `GanttTableReaderTests` pass `chart: null`, the documented historical walk.
+
+The lesson for §16.12's ripple list: "every fake that stubs `Read()`" undercounted by ignoring the production
+callers, which is why the compiler was needed to finish the slice rather than a `grep`.

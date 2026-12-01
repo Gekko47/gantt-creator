@@ -2275,13 +2275,12 @@ internal class RibbonStateService
         bool? criticalIntervalParentAvailable = null;
         bool? activeSheetIsGanttSheet = null;
         bool? hasGroups = null;
-        if (_tableReader is not null)
+        if (ActiveTableReader() is { } activeReader)
         {
 #pragma warning disable CA1031
             try
             {
-                GanttTableReadOutcome tableOutcome =
-                    (ActiveTableReader() ?? _tableReader).Read();
+                GanttTableReadOutcome tableOutcome = activeReader.Read();
                 sheetInitialised = tableOutcome.Succeeded;
                 configurationPresent = tableOutcome.ConfigurationPresent;
                 ganttSheetPresent = tableOutcome.GanttSheetPresent;

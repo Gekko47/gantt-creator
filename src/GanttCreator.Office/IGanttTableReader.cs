@@ -33,8 +33,9 @@ public interface IGanttTableReader
     /// <remarks>
     /// <b>One entry point, chart named per call (plan §15 C1).</b> The chart used to be a constructor
     /// argument AND a separate interface, so two homes held one fact and a caller could construct one
-    /// chart and read another. A null chart keeps today's unscoped read until C3/C5/C7 name the chart
-    /// at every call site; the parameterless overloads below are the migration ramp and go with them.
+    /// chart and read another. The chart-less overloads that were the migration ramp are gone (plan
+    /// §16.12 C1c): a caller that wants the plain member's shape holds
+    /// <see cref="ChartScopedTableReader"/>, whose chart is a construction fact.
     /// </remarks>
     GanttTableReadOutcome Read(GanttChartRef? chart);
 
@@ -49,13 +50,4 @@ public interface IGanttTableReader
     /// with an empty row list. On a refusal nothing was mutated.
     /// </returns>
     GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers);
-
-    /// <summary>Reads with no chart scope. Migration ramp; deleted once every caller names its chart.</summary>
-    /// <returns>The typed read outcome.</returns>
-    GanttTableReadOutcome Read();
-
-    /// <summary>Reads the specified rows with no chart scope. Migration ramp, as above.</summary>
-    /// <param name="rowNumbers">The one-based body-row indexes to read, in ascending order.</param>
-    /// <returns>The typed read outcome.</returns>
-    GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers);
 }

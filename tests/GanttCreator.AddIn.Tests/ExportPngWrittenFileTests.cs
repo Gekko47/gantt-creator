@@ -110,7 +110,7 @@ public sealed class ExportPngWrittenFileTests
         GanttScene scene = GanttScene.TryCreate(Bounds, Bounds, [], []).Scene!;
         return new ExportPngRequest(
             new EditableExportPreflightRequest(
-                new StubTableReader(),
+                new ChartScopedTableReader(new StubTableReader(), GanttChartContract.DefaultChart),
                 new StubConfigReader(),
                 new StubMeasurement(),
                 (_, _, _, _, _) => SceneBuildRequestOutcome.Ok(new SceneBuildRequest()),
@@ -135,13 +135,11 @@ public sealed class ExportPngWrittenFileTests
 
     private sealed class StubTableReader : IGanttTableReader
     {
-        public GanttTableReadOutcome Read() => GanttTableReadOutcome.Ok([]);
+        public GanttTableReadOutcome Read(GanttChartRef? chart) => ReadPlain();
 
-        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => Read();
+        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) => ReadPlain();
 
-        public GanttTableReadOutcome Read(GanttChartRef? chart) => Read();
-
-        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) => Read();
+        private static GanttTableReadOutcome ReadPlain() => GanttTableReadOutcome.Ok([]);
     }
 
     private sealed class StubConfigReader : IConfigCatalogueReader

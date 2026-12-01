@@ -355,8 +355,8 @@ public class WorkbookRecoveryTests
         params SheetGraph[] sheets)
     {
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(r => r.Read()).Returns(read);
-        _ = reader.Setup(r => r.Read(It.IsAny<IReadOnlyList<int>>())).Returns(read);
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(read);
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>(), It.IsAny<IReadOnlyList<int>>())).Returns(read);
         return BuildFrom(reader, config, writer, sheets);
     }
 
@@ -421,14 +421,6 @@ public class WorkbookRecoveryTests
         public int ChartReads { get; private set; }
 
         public GanttChartRef? LastChart { get; private set; }
-
-        public GanttTableReadOutcome Read()
-        {
-            PlainReads++;
-            return outcome;
-        }
-
-        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => Read();
 
         /// <summary>
         /// One entry point: a read with a chart counts as the chart read, a read without one counts as
@@ -511,7 +503,7 @@ public class WorkbookRecoveryTests
         WorkbookRecoveryInspection inspection = recovery.Inspect();
 
         Assert.Equal(WorkbookRecoveryRefusalReason.NoActiveWorkbook, inspection.Refusal);
-        reader.Verify(r => r.Read(), Times.Never);
+        reader.Verify(r => r.Read(It.IsAny<GanttChartRef?>()), Times.Never);
     }
 
     [Fact]
@@ -552,7 +544,7 @@ public class WorkbookRecoveryTests
         WorkbookRecoveryInspection inspection = recovery.Inspect();
 
         Assert.Equal(expected, inspection.Refusal);
-        reader.Verify(r => r.Read(), Times.Never);
+        reader.Verify(r => r.Read(It.IsAny<GanttChartRef?>()), Times.Never);
     }
 
     [Fact]
@@ -629,7 +621,7 @@ public class WorkbookRecoveryTests
     public void Inspect_targets_the_active_chart_when_several_charts_exist()
     {
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(r => r.Read()).Returns(
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(
             GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
         Mock<IGanttTableReader> tableReader = reader;
         Mock<IWorksheetProtectionGuard> guard = new();
@@ -770,7 +762,7 @@ public class WorkbookRecoveryTests
         Mock<IConfigCatalogueWriter> writer = new(MockBehavior.Strict);
         _ = writer.Setup(w => w.Write()).Returns(ConfigWriteOutcome.Ok());
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: false));
         SheetGraph gantt = GanttSheet(tables: GanttTableSchema.TableName);
         TestableRecovery recovery = BuildFrom(
@@ -798,7 +790,7 @@ public class WorkbookRecoveryTests
         _ = writer.Setup(w => w.Write())
             .Returns(ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.HostRejected));
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: false));
         TestableRecovery recovery = BuildFrom(
             reader,
@@ -820,7 +812,7 @@ public class WorkbookRecoveryTests
         Mock<IConfigCatalogueWriter> writer = new(MockBehavior.Strict);
         _ = writer.Setup(w => w.Write()).Returns(ConfigWriteOutcome.Ok());
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: false));
         SheetGraph backup = new("ConfigBackup");
         TestableRecovery recovery = BuildFrom(
@@ -848,7 +840,7 @@ public class WorkbookRecoveryTests
         _ = writer.Setup(w => w.Write())
             .Returns(ConfigWriteOutcome.Refused(ConfigWriteRefusalReason.HostRejected));
         Mock<IGanttTableReader> reader = new();
-        _ = reader.Setup(r => r.Read())
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(GanttTableReadOutcome.Ok([], configurationPresent: false));
         SheetGraph backup = new("ConfigBackup");
         TestableRecovery recovery = BuildFrom(
@@ -870,7 +862,7 @@ public class WorkbookRecoveryTests
     {
         SheetGraph gantt = GanttSheet(tables: "Table1");
         Mock<IGanttTableReader> reader = new();
-        _ = reader.SetupSequence(r => r.Read())
+        _ = reader.SetupSequence(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(
                 GanttTableReadOutcome.Refused(
                     GanttTableReadRefusalReason.TableMissing,
@@ -893,7 +885,7 @@ public class WorkbookRecoveryTests
         Assert.Equal(
             GanttTableSchema.TableName,
             recovery.RecordedTableName(gantt.TableMocks[0].Object));
-        reader.Verify(r => r.Read(), Times.Exactly(2));
+        reader.Verify(r => r.Read(It.IsAny<GanttChartRef?>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -901,7 +893,7 @@ public class WorkbookRecoveryTests
     {
         SheetGraph gantt = GanttSheet(tables: "Table1");
         Mock<IGanttTableReader> reader = new();
-        _ = reader.SetupSequence(r => r.Read())
+        _ = reader.SetupSequence(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(
                 GanttTableReadOutcome.Refused(
                     GanttTableReadRefusalReason.TableMissing,
@@ -930,7 +922,7 @@ public class WorkbookRecoveryTests
     public void Recover_creates_the_gantt_sheet_with_the_contract_header_and_table()
     {
         Mock<IGanttTableReader> reader = new();
-        _ = reader.SetupSequence(r => r.Read())
+        _ = reader.SetupSequence(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(
                 GanttTableReadOutcome.Refused(
                     GanttTableReadRefusalReason.TableMissing,
@@ -1014,7 +1006,7 @@ public class WorkbookRecoveryTests
     public void Recover_deletes_the_created_gantt_sheet_when_the_verification_fails()
     {
         Mock<IGanttTableReader> reader = new();
-        _ = reader.SetupSequence(r => r.Read())
+        _ = reader.SetupSequence(r => r.Read(It.IsAny<GanttChartRef?>()))
             .Returns(
                 GanttTableReadOutcome.Refused(
                     GanttTableReadRefusalReason.TableMissing,

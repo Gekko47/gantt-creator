@@ -511,7 +511,7 @@ public class SendToPowerPointCommandTests
         public SendToPowerPointRequest Build()
         {
             return new SendToPowerPointRequest(
-                new FakeTableReader(this),
+                new ChartScopedTableReader(new FakeTableReader(this), GanttChartContract.DefaultChart),
                 new FakeConfigReader(this),
                 new FakeMeasurement(this),
                 (events, settings, registry, grid, metrics) =>
@@ -572,17 +572,15 @@ public class SendToPowerPointCommandTests
 
         private sealed class FakeTableReader(Harness harness) : IGanttTableReader
         {
-            public GanttTableReadOutcome Read()
+            public GanttTableReadOutcome Read(GanttChartRef? chart) => ReadPlain();
+
+            public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) => ReadPlain();
+
+            private GanttTableReadOutcome ReadPlain()
             {
                 harness.Order.Add("read");
                 return harness.ReadOutcome ?? GanttTableReadOutcome.Ok(harness.Rows);
             }
-
-            public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => Read();
-
-            public GanttTableReadOutcome Read(GanttChartRef? chart) => Read();
-
-            public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) => Read();
         }
 
         private sealed class FakeConfigReader(Harness harness) : IConfigCatalogueReader

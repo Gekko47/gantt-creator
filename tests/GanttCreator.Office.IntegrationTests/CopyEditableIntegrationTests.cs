@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using GanttCreator.AddIn;
+using GanttCreator.Core;
 using GanttCreator.Core.Scene;
 using Xunit.Abstractions;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -256,7 +257,9 @@ public sealed partial class CopyEditableIntegrationTests(ITestOutputHelper outpu
     {
         IWorksheetProtectionGuard guard = new ExcelWorksheetProtectionGuard(fixture.Excel);
         return new CopyEditableRequest(
-            new ExcelGanttTableReader(fixture.Excel),
+            new ChartScopedTableReader(
+                new ExcelGanttTableReader(fixture.Excel),
+                GanttChartContract.DefaultChart),
             new ExcelConfigCatalogueReader(fixture.Excel),
             new ExcelPanelGridMeasurement(fixture.Excel),
             EditableExportRequest.Create,

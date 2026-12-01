@@ -135,7 +135,7 @@ internal sealed record SendToPowerPointOutcome(
 /// <param name="PowerPointPlacement">The typed PowerPoint placement port. Required.</param>
 /// <param name="TechnicalRecord">Receives the dropped-row, failure and creation records, or null to discard them.</param>
 internal sealed record SendToPowerPointRequest(
-    IGanttTableReader? TableReader,
+    ChartScopedTableReader? TableReader,
     IConfigCatalogueReader? ConfigReader,
     IPanelGridMeasurementPort? GridMeasurement,
     ExportRequestBuild? ExportRequestFactory,

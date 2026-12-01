@@ -83,7 +83,7 @@ public sealed class EditablePanelStagingIntegrationTests(ITestOutputHelper outpu
             // short of the measured grid's. The fixture composes only the rows it wrote.
             TrimBlankBodyRows(scope, fixture.Excel, listRows);
 
-            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read();
+            GanttTableReadOutcome read = new ExcelGanttTableReader(fixture.Excel).Read(chart: null);
             Assert.True(read.Succeeded, $"Read refused: {read.Refusal}");
 
             GanttValidationOutcome validation = GanttRowValidator.Validate(read.Rows);

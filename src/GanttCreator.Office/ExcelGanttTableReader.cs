@@ -55,9 +55,6 @@ public class ExcelGanttTableReader(
         dateSystemConverter ?? ExcelDateSystemConverter.Instance;
 
     /// <inheritdoc />
-    public GanttTableReadOutcome Read() => ReadCore(chart: null);
-
-    /// <inheritdoc />
     public GanttTableReadOutcome Read(GanttChartRef? chart) => ReadCore(chart);
 
     /// <inheritdoc />
@@ -125,16 +122,6 @@ public class ExcelGanttTableReader(
             ganttSheetPresent: ganttSheetPresent,
             activeSheetIsGanttSheet: activeSheetIsGanttSheet);
     }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// <paramref name="rowNumbers"/> are worksheet row numbers (1-based on the
-    /// sheet), matching what <see cref="ChangeTracker"/> stores. They are
-    /// converted to body-row indexes (1-based within <c>DataBodyRange</c>) using
-    /// the table's first body row, so a table whose header sits below row 1 is
-    /// handled correctly.
-    /// </remarks>
-    public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => ReadRowsCore(chart: null, rowNumbers);
 
     private GanttTableReadOutcome ReadRowsCore(
         GanttChartRef? chart,

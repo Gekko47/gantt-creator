@@ -298,7 +298,7 @@ public class GanttTableReaderTests
     {
         var reader = new TestableReader(null);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.NoActiveWorkbook), outcome);
         Assert.Empty(outcome.Rows);
@@ -312,7 +312,7 @@ public class GanttTableReaderTests
 
         var reader = new TestableReader(application.Object);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.NoActiveWorkbook), outcome);
         Assert.Empty(outcome.Rows);
@@ -339,7 +339,7 @@ public class GanttTableReaderTests
             _ => BodyMatrix(FullRow()),
             activeSheet: _ => ganttSheet);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.True(outcome.ActiveSheetIsGanttSheet);
@@ -368,7 +368,7 @@ public class GanttTableReaderTests
             _ => BodyMatrix(FullRow()),
             activeSheet: _ => otherSheet.Object);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.False(outcome.ActiveSheetIsGanttSheet);
@@ -395,7 +395,7 @@ public class GanttTableReaderTests
             _ => BodyMatrix(FullRow()),
             activeSheet: _ => new object());
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.False(outcome.ActiveSheetIsGanttSheet);
@@ -428,7 +428,7 @@ public class GanttTableReaderTests
             _ => false,
             _ => BodyMatrix(FullRow()));
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
 
@@ -459,7 +459,7 @@ public class GanttTableReaderTests
             (_, _) => config.Worksheet.Object,
             date1904: _ => false);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
         Assert.True(outcome.ConfigurationPresent);
@@ -484,7 +484,7 @@ public class GanttTableReaderTests
             (_, _) => chartSheet,
             date1904: _ => false);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
         Assert.Contains(reader.Released, released => ReferenceEquals(released, chartSheet));
@@ -515,7 +515,7 @@ public class GanttTableReaderTests
             _ => BodyMatrix(FullRow()),
             activeSheet: _ => chartSheet.Object);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.False(outcome.ActiveSheetIsGanttSheet);
@@ -547,7 +547,7 @@ public class GanttTableReaderTests
             bodyValues: _ => throw new InvalidOperationException("body must not be read"),
             activeSheet: _ => chartSheet.Object);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
         Assert.False(outcome.ActiveSheetIsGanttSheet);
@@ -580,7 +580,7 @@ public class GanttTableReaderTests
             _ => BodyMatrix(FullRow()),
             activeSheet: _ => ganttSheet);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         graph.Worksheet.VerifyGet(w => w.ProtectContents, Times.Never());
@@ -602,8 +602,8 @@ public class GanttTableReaderTests
 
         var reader = new TestableReader(application.Object);
 
-        _ = Assert.Throws<COMException>(() => reader.Read());
-        _ = Assert.Throws<COMException>(() => reader.Read(Array.Empty<int>()));
+        _ = Assert.Throws<COMException>(() => reader.Read(chart: null));
+        _ = Assert.Throws<COMException>(() => reader.Read(chart: null, Array.Empty<int>()));
     }
 
     [Fact]
@@ -627,7 +627,7 @@ public class GanttTableReaderTests
             bodyValues: _ => throw new InvalidOperationException("body must not be read"),
             activeSheet: _ => ganttSheet);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
         Assert.True(outcome.ActiveSheetIsGanttSheet);
@@ -653,7 +653,7 @@ public class GanttTableReaderTests
         _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
         _ = workbook.SetupGet(w => w.Sheets).Returns(CreateSheetsMock([sheet]).Object);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttTableReadRefusalReason.DateSystemUnsupported, outcome.Refusal);
@@ -682,7 +682,7 @@ public class GanttTableReaderTests
         );
         _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.DateSystemUnsupported), outcome);
         converter.Verify(c => c.IsSupported(ExcelDateSystemKind.Windows1900), Times.Once);
@@ -702,7 +702,7 @@ public class GanttTableReaderTests
             _ => throw new InvalidOperationException("should not be called")
         );
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
@@ -734,7 +734,7 @@ public class GanttTableReaderTests
             date1904: _ => false,
             bodyValues: _ => throw new InvalidOperationException("body must not be read"));
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
         Assert.True(outcome.ConfigurationPresent);
@@ -760,7 +760,7 @@ public class GanttTableReaderTests
             date1904: _ => false,
             bodyValues: _ => throw new InvalidOperationException("body must not be read"));
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
         Assert.False(outcome.ConfigurationPresent);
@@ -781,7 +781,7 @@ public class GanttTableReaderTests
             _ => throw new InvalidOperationException("should not be called")
         );
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(GanttTableReadRefusalReason.TableUnreadable, outcome.Refusal);
@@ -820,7 +820,7 @@ public class GanttTableReaderTests
             [sheet],
             _ => matrix);
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.Null(outcome.Refusal);
@@ -905,7 +905,7 @@ public class GanttTableReaderTests
         matrix.SetValue(44927.0, 0, GanttTableSchema.Default.Columns.ToList().FindIndex(c => c.Name == "Finish"));
 
         var reader = Build(new Mock<Excel.Application>(), new Mock<Excel.Workbook>(), [sheet], _ => matrix);
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         GanttRowDto row = Assert.Single(outcome.Rows);
@@ -932,7 +932,7 @@ public class GanttTableReaderTests
             [sheet],
             _ => BodyMatrix(row));
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         GanttRowDto read = Assert.Single(outcome.Rows);
@@ -955,7 +955,7 @@ public class GanttTableReaderTests
             [sheet],
             _ => BodyMatrix(FullRow(id: "D-two", type: "As-Planned Activity")));
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         GanttRowDto read = Assert.Single(outcome.Rows);
@@ -977,7 +977,7 @@ public class GanttTableReaderTests
             _ => throw new InvalidOperationException("should not be called")
         );
 
-        GanttTableReadOutcome outcome = reader.Read();
+        GanttTableReadOutcome outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.Null(outcome.Refusal);
@@ -996,7 +996,7 @@ public class GanttTableReaderTests
 
         var reader = Build(new Mock<Excel.Application>(), new Mock<Excel.Workbook>(), [sheet], _ => matrix);
 
-        var outcome = reader.Read();
+        var outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.Null(outcome.Refusal);
@@ -1036,7 +1036,7 @@ public class GanttTableReaderTests
 
         var reader = Build(new Mock<Excel.Application>(), new Mock<Excel.Workbook>(), [sheet], _ => matrix);
 
-        var outcome = reader.Read();
+        var outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.Equal("G-reordered", outcome.Rows[0].Id);
@@ -1059,7 +1059,7 @@ public class GanttTableReaderTests
 
         var reader = Build(new Mock<Excel.Application>(), new Mock<Excel.Workbook>(), [sheet], _ => matrix);
 
-        var outcome = reader.Read();
+        var outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.Equal("A-100", outcome.Rows[0].ActivityId);
@@ -1076,7 +1076,7 @@ public class GanttTableReaderTests
 
         var reader = Build(new Mock<Excel.Application>(), new Mock<Excel.Workbook>(), [sheet], _ => matrix);
 
-        var outcome = reader.Read();
+        var outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         var row = Assert.Single(outcome.Rows);
@@ -1114,7 +1114,7 @@ public class GanttTableReaderTests
 
         var reader = Build(new Mock<Excel.Application>(), new Mock<Excel.Workbook>(), [sheet], _ => matrix);
 
-        var outcome = reader.Read();
+        var outcome = reader.Read(chart: null);
 
         Assert.True(outcome.Succeeded);
         Assert.Equal(2, outcome.Rows.Count);
@@ -1175,7 +1175,7 @@ public class GanttTableReaderTests
     [Fact]
     public void Read_by_row_numbers_refuses_without_an_application_object()
     {
-        GanttTableReadOutcome outcome = new TestableReader(null).Read([5]);
+        GanttTableReadOutcome outcome = new TestableReader(null).Read(chart: null, [5]);
 
         Assert.Equal(GanttTableReadRefusalReason.NoActiveWorkbook, outcome.Refusal);
     }
@@ -1186,7 +1186,7 @@ public class GanttTableReaderTests
         Mock<Excel.Application> application = new();
         _ = application.SetupGet(a => a.ActiveWorkbook).Returns((Excel.Workbook)null!);
 
-        GanttTableReadOutcome outcome = new TestableReader(application.Object).Read([5]);
+        GanttTableReadOutcome outcome = new TestableReader(application.Object).Read(chart: null, [5]);
 
         Assert.Equal(GanttTableReadRefusalReason.NoActiveWorkbook, outcome.Refusal);
     }
@@ -1209,7 +1209,7 @@ public class GanttTableReaderTests
             columnAt: (_, index) => table.ColumnAt(index),
             date1904: _ => true);
 
-        Assert.Equal(GanttTableReadRefusalReason.DateSystemUnsupported, reader.Read([5]).Refusal);
+        Assert.Equal(GanttTableReadRefusalReason.DateSystemUnsupported, reader.Read(chart: null, [5]).Refusal);
     }
 
     [Fact]
@@ -1227,7 +1227,7 @@ public class GanttTableReaderTests
             sheetAt: (_, _) => sheet.Worksheet.Object,
             date1904: _ => false);
 
-        Assert.Equal(GanttTableReadRefusalReason.TableMissing, reader.Read([5]).Refusal);
+        Assert.Equal(GanttTableReadRefusalReason.TableMissing, reader.Read(chart: null, [5]).Refusal);
     }
 
     [Fact]
@@ -1243,7 +1243,7 @@ public class GanttTableReaderTests
             table,
             _ => throw new InvalidOperationException("the body must not be read"));
 
-        GanttTableReadOutcome outcome = reader.Read([5]);
+        GanttTableReadOutcome outcome = reader.Read(chart: null, [5]);
 
         Assert.Equal(GanttTableReadRefusalReason.TableUnreadable, outcome.Refusal);
     }
@@ -1262,7 +1262,7 @@ public class GanttTableReaderTests
             table,
             _ => throw new InvalidOperationException("the body must not be read"));
 
-        GanttTableReadOutcome outcome = reader.Read([5]);
+        GanttTableReadOutcome outcome = reader.Read(chart: null, [5]);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
         Assert.Empty(outcome.Rows);
@@ -1281,7 +1281,7 @@ public class GanttTableReaderTests
             table,
             _ => throw new InvalidOperationException("the body must not be read"));
 
-        Assert.Empty(reader.Read([]).Rows);
+        Assert.Empty(reader.Read(chart: null, []).Rows);
     }
 
     [Fact]
@@ -1301,7 +1301,7 @@ public class GanttTableReaderTests
             firstBodyRow: 4,
             bodyRowCount: 3);
 
-        GanttTableReadOutcome outcome = reader.Read([5, 6]);
+        GanttTableReadOutcome outcome = reader.Read(chart: null, [5, 6]);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
         Assert.Equal([2, 3], outcome.Rows.Select(row => row.RowNumber));
@@ -1323,7 +1323,7 @@ public class GanttTableReaderTests
             bodyRowCount: 3);
 
         // 1 is above the body and 99 is past its end; neither may widen the read.
-        Assert.Empty(reader.Read([1, 99]).Rows);
+        Assert.Empty(reader.Read(chart: null, [1, 99]).Rows);
     }
 
     [Fact]
@@ -1341,7 +1341,7 @@ public class GanttTableReaderTests
             firstBodyRow: 4,
             bodyRowCount: 3);
 
-        Assert.Empty(reader.Read([5]).Rows);
+        Assert.Empty(reader.Read(chart: null, [5]).Rows);
     }
 
     /// <summary>

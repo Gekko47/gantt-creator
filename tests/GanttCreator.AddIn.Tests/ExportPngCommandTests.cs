@@ -33,6 +33,9 @@ public sealed class ExportPngCommandTests
             null).Grid!;
 
     /// <summary>Builds a pre-flight request whose every stage succeeds host-free.</summary>
+    private static ChartScopedTableReader Scoped(IGanttTableReader reader) =>
+        new(reader, GanttChartContract.DefaultChart);
+
     private static EditableExportPreflightRequest Preflight(
         IReadOnlyDictionary<string, string>? settings = null,
         GanttScene? scene = null,
@@ -40,7 +43,7 @@ public sealed class ExportPngCommandTests
     {
         GanttScene built = scene ?? EmptyScene();
         return new EditableExportPreflightRequest(
-            new StubTableReader(),
+            Scoped(new StubTableReader()),
             new StubConfigReader(settings ?? new Dictionary<string, string>(), configRefusal),
             new StubMeasurement(),
             (_, _, _, _, _) => SceneBuildRequestOutcome.Ok(new SceneBuildRequest()),
@@ -246,7 +249,8 @@ public sealed class ExportPngCommandTests
         var failures = new List<string>();
         EditableExportPreflightRequest refusing = Preflight() with
         {
-            TableReader = new StubTableReader(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing)),
+            TableReader = Scoped(
+                new StubTableReader(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing))),
         };
 
         ExportPngOutcome outcome = ExportPngCommand.Run(
@@ -311,7 +315,7 @@ public sealed class ExportPngCommandTests
         var order = new List<string>();
         EditableExportPreflightRequest preflight = Preflight() with
         {
-            TableReader = new StubTableReader(order: order),
+            TableReader = Scoped(new StubTableReader(order: order)),
         };
 
         ExportPngOutcome outcome = ExportPngCommand.Run(
@@ -585,7 +589,7 @@ public sealed class ExportPngCommandTests
         var order = new List<string>();
         EditableExportPreflightRequest preflight = Preflight() with
         {
-            TableReader = new StubTableReader(order: order),
+            TableReader = Scoped(new StubTableReader(order: order)),
         };
 
         ExportPngOutcome outcome = ExportPngCommand.Run(
@@ -626,17 +630,15 @@ public sealed class ExportPngCommandTests
         GanttTableReadOutcome? outcome = null,
         List<string>? order = null) : IGanttTableReader
     {
-        public GanttTableReadOutcome Read()
+        public GanttTableReadOutcome Read(GanttChartRef? chart) => ReadPlain();
+
+        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) => ReadPlain();
+
+        private GanttTableReadOutcome ReadPlain()
         {
             order?.Add("read");
             return outcome ?? GanttTableReadOutcome.Ok([]);
         }
-
-        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => Read();
-
-        public GanttTableReadOutcome Read(GanttChartRef? chart) => Read();
-
-        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) => Read();
     }
 
     private sealed class StubConfigReader(

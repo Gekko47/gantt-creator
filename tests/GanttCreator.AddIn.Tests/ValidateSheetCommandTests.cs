@@ -56,7 +56,7 @@ public class ValidateSheetCommandTests
     private static Mock<IGanttTableReader> ReaderWith(GanttTableReadOutcome outcome)
     {
         var reader = new Mock<IGanttTableReader>();
-        _ = reader.Setup(r => r.Read()).Returns(outcome);
+        _ = reader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(outcome);
         return reader;
     }
 
@@ -277,6 +277,29 @@ public class ValidateSheetCommandTests
             _ => throw new InvalidOperationException("dialog down")));
 
         Assert.Null(exception);
+    }
+
+    /// <summary>
+    /// Plan §16.12 C1c: the pass spends its one read on the default chart's table, named explicitly,
+    /// because the port no longer offers a chart-less read. That is the same table the deleted
+    /// first-match walk found — the workbook's first chart.
+    /// </summary>
+    [Fact]
+    public void The_pass_reads_the_default_chart_by_name()
+    {
+        GanttChartRef? requested = null;
+        var reader = new Mock<IGanttTableReader>();
+        _ = reader
+            .Setup(r => r.Read(It.IsAny<GanttChartRef?>()))
+            .Callback<GanttChartRef?>(chart => requested = chart)
+            .Returns(GanttTableReadOutcome.Ok([ValidRow(1, '7')]));
+
+        ValidateSheetCommand.Run(
+            reader.Object,
+            ReporterWith(GanttValidationReportOutcome.Ok(0)).Object,
+            _ => { });
+
+        Assert.Equal(GanttChartContract.DefaultChart, requested);
     }
 
     [Fact]

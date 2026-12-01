@@ -54,7 +54,7 @@ public sealed class ConfigIntegrityCheckerTests
         _ = config.SetupGet(s => s.ListObjects).Returns(configObjects.Object);
         _ = configObjects.SetupGet(o => o.Count).Returns(0);
         _ = reader.Setup(r => r.Read()).Returns(ConfigReadOutcome.Refused(ConfigReadRefusalReason.TableMissing));
-        _ = tableReader.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
 
         ConfigIntegrityCheckOutcome outcome = new ExcelConfigIntegrityChecker(
             application.Object,
@@ -87,7 +87,7 @@ public sealed class ConfigIntegrityCheckerTests
         _ = reader.Setup(r => r.Read()).Returns(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueHashMismatch));
 
         var tableReader = new Mock<IGanttTableReader>();
-        _ = tableReader.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
         ConfigIntegrityCheckOutcome outcome = new ExcelConfigIntegrityChecker(application.Object, reader.Object, tableReader.Object).Check();
 
         Assert.Equal(
@@ -131,7 +131,7 @@ public sealed class ConfigIntegrityCheckerTests
         ];
         _ = reader.Setup(r => r.ObserveSchema()).Returns(
             new ConfigSchemaObservation(GanttSchemaVersion.CurrentSchemaVersion - 1, prefix));
-        _ = tableReader.Setup(r => r.Read()).Returns(
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(
             GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
 
         ConfigIntegrityCheckOutcome outcome = new ExcelConfigIntegrityChecker(
@@ -168,7 +168,7 @@ public sealed class ConfigIntegrityCheckerTests
             new ConfigSchemaObservation(
                 GanttSchemaVersion.CurrentSchemaVersion - 1,
                 [.. GanttCatalogues.Settings.Select(setting => setting.Key)]));
-        _ = tableReader.Setup(r => r.Read()).Returns(
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(
             GanttTableReadOutcome.Refused(GanttTableReadRefusalReason.TableMissing));
 
         ConfigIntegrityCheckOutcome outcome = new ExcelConfigIntegrityChecker(
@@ -271,7 +271,7 @@ public sealed class ConfigIntegrityCheckerTests
                 new Dictionary<string, double>(StringComparer.Ordinal))
             with
             { ChartSettings = overrides });
-        _ = tableReader.Setup(r => r.Read()).Returns(GanttTableReadOutcome.Ok([]));
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
         _ = locator.Setup(l => l.FindAllCharts()).Returns(charts);
         _ = locator.Setup(l => l.FindAmbiguousCopies()).Returns(ambiguousCopies ?? []);
 

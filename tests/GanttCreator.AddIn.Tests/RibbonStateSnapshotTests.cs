@@ -651,12 +651,6 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         public GanttChartRef? LastChart { get; private set; }
 
         /// <inheritdoc />
-        public GanttTableReadOutcome Read() => NotChartScoped();
-
-        /// <inheritdoc />
-        public GanttTableReadOutcome Read(IReadOnlyList<int> rowNumbers) => NotChartScoped();
-
-        /// <inheritdoc />
         public GanttTableReadOutcome Read(GanttChartRef? chart) => chart is null ? NotChartScoped() : Record(chart);
 
         /// <inheritdoc />

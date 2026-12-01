@@ -190,7 +190,7 @@ internal sealed record EditableExportPreflightOutcome(
 /// Receives the dropped-row record, or <see langword="null"/> to discard it.
 /// </param>
 internal sealed record EditableExportPreflightRequest(
-    IGanttTableReader? TableReader,
+    ChartScopedTableReader? TableReader,
     IConfigCatalogueReader? ConfigReader,
     IPanelGridMeasurementPort? GridMeasurement,
     ExportRequestBuild? ExportRequestFactory,

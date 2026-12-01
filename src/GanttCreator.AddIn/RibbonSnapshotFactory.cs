@@ -10,7 +10,10 @@ namespace GanttCreator.AddIn;
 /// <param name="ApplicationAdapter">Supplies the active-workbook fact, or null when unwired.</param>
 /// <param name="LogAvailableSource">Supplies the log-availability fact, or null when unwired.</param>
 /// <param name="SelectionIdentifier">Resolves the current selection, or null when unwired.</param>
-/// <param name="TableReader">Reads the live table for the label contexts, or null when unwired.</param>
+/// <param name="TableReader">
+/// The chart-bound reader the label contexts read, or null when unwired. It is the wrapper, not the
+/// plain port, so a context cannot read the workbook's first chart by omission (plan §16.12 C1c).
+/// </param>
 /// <param name="CatalogueReader">Reads the style registry, or null when unwired.</param>
 /// <param name="LastTableRows">The rows the last successful read returned.</param>
 /// <param name="CommandBoundary">The sink a kept-previous record is written through.</param>
@@ -18,7 +21,7 @@ internal sealed record SnapshotSources(
     IExcelApplicationAdapter? ApplicationAdapter,
     Func<bool?>? LogAvailableSource,
     ISelectionIdentifier? SelectionIdentifier,
-    IGanttTableReader? TableReader,
+    ChartScopedTableReader? TableReader,
     IConfigCatalogueReader? CatalogueReader,
     IReadOnlyList<GanttRowDto> LastTableRows,
     CommandBoundary CommandBoundary);
@@ -296,7 +299,7 @@ internal static class RibbonSnapshotFactory
         RibbonState previous)
     {
         ISelectionIdentifier? identifier = sources.SelectionIdentifier;
-        IGanttTableReader? reader = sources.TableReader;
+        ChartScopedTableReader? reader = sources.TableReader;
         if (identifier is null || reader is null)
         {
             return UnavailableDescriptionLabelContext(previous);
@@ -398,7 +401,7 @@ internal static class RibbonSnapshotFactory
         RibbonState previous)
     {
         ISelectionIdentifier? identifier = sources.SelectionIdentifier;
-        IGanttTableReader? reader = sources.TableReader;
+        ChartScopedTableReader? reader = sources.TableReader;
         if (identifier is null || reader is null || sources.CatalogueReader is null)
         {
             return UnavailableCustomStyleContext(previous);
@@ -502,7 +505,7 @@ internal static class RibbonSnapshotFactory
     private static DateLabelContext CaptureDateLabelContext(SnapshotSources sources, RibbonState previous)
     {
         ISelectionIdentifier? identifier = sources.SelectionIdentifier;
-        IGanttTableReader? reader = sources.TableReader;
+        ChartScopedTableReader? reader = sources.TableReader;
         if (identifier is null || reader is null)
         {
             return UnavailableDateLabelContext(previous);
@@ -585,7 +588,7 @@ internal static class RibbonSnapshotFactory
         RibbonState previous)
     {
         ISelectionIdentifier? identifier = sources.SelectionIdentifier;
-        IGanttTableReader? reader = sources.TableReader;
+        ChartScopedTableReader? reader = sources.TableReader;
         if (identifier is null || reader is null)
         {
             return UnavailableDateLabelPlacementContext(previous);

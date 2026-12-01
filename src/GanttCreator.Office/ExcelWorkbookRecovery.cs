@@ -512,7 +512,7 @@ public class ExcelWorkbookRecovery(
             PresentTable(created);
             ApplyColumnPresentation(created);
 
-            GanttTableReadOutcome verify = _tableReader.Read();
+            GanttTableReadOutcome verify = ReadTable();
             if (!verify.Succeeded)
             {
                 RollBackRebuild(target, created, previousHeaders);
@@ -591,7 +591,7 @@ public class ExcelWorkbookRecovery(
                 }
             }
 
-            GanttTableReadOutcome verify = _tableReader.Read();
+            GanttTableReadOutcome verify = ReadTable();
             if (!verify.Succeeded)
             {
                 RollBackStructureRepair(columns, originalNames, insertedPositions);
@@ -655,7 +655,7 @@ public class ExcelWorkbookRecovery(
         {
             SetTableName(table, GanttTableSchema.TableName);
             SetShowAutoFilter(table, false);
-            if (!_tableReader.Read().Succeeded)
+            if (!ReadTable().Succeeded)
             {
                 SetTableName(table, previousName);
                 return WorkbookRecoveryOutcome.Refused(WorkbookRecoveryRefusalReason.VerificationFailed);
@@ -1197,11 +1197,12 @@ public class ExcelWorkbookRecovery(
 
     /// <summary>
     /// Reads the recovery target's table through the one entry point (plan §15 C1). With no chart the
-    /// plain read is still the historical one; C5 removes that branch when every pass is chart-bound.
+    /// target is the workbook's first chart — the default chart's table — which is what the deleted
+    /// first-match read found (plan §16.12 C1c).
     /// </summary>
     /// <returns>The typed read outcome.</returns>
     private GanttTableReadOutcome ReadTable() =>
-        _chart is { } chart ? _tableReader.Read(chart) : _tableReader.Read();
+        _tableReader.Read(_chart ?? GanttChartContract.DefaultChart);
 
     private bool TryFindTable(
         Excel.Sheets sheets,

@@ -216,11 +216,11 @@ public class ExcelConfigIntegrityChecker(
 
         AddAmbiguousChartIdentityFindings(findings);
 
-        // One entry point: the chart is the argument (plan §15 C1). With no chart the plain read is
-        // still the historical one; C3 makes the chart required and deletes that branch.
-        GanttTableReadOutcome rows = _chart is { } chart
-            ? _tableReader.Read(chart)
-            : _tableReader.Read();
+        // One entry point: the chart is the argument (plan §15 C1). The checker inspects one chart when
+        // it was given one, and otherwise the workbook's first chart — the default chart's table — which
+        // is what the deleted first-match read found. Naming it is the point: the plain branch was the
+        // silent wrong target plan §16.12 C1c removed.
+        GanttTableReadOutcome rows = _tableReader.Read(_chart ?? GanttChartContract.DefaultChart);
         if (rows.Succeeded)
         {
             GanttValidationOutcome validation = GanttRowValidator.Validate(rows.Rows);
