@@ -551,6 +551,30 @@ public sealed class RibbonStateSnapshotTests : IDisposable
     }
 
     /// <summary>
+    /// Plan §16.10 C7b: the locator owns "is the active sheet a chart sheet". A wired locator that
+    /// names no chart answers no even when the table read claims the sheet carries one, so the gate
+    /// does not depend on a chart the user is not looking at.
+    /// </summary>
+    [Fact]
+    public void A_wired_locator_that_names_no_chart_disables_the_gantt_controls()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        RibbonStateService service = Arm(adapter);
+        var reader = new Mock<IGanttTableReader>(MockBehavior.Strict);
+        _ = reader.Setup(r => r.Read())
+            .Returns(GanttTableReadOutcome.Ok(
+                [],
+                configurationPresent: true,
+                activeSheetIsGanttSheet: true));
+        service.SetTableReader(reader.Object);
+        service.SetChartLocator(new FixedChartLocator(null));
+
+        service.Refresh();
+
+        Assert.False(service.GetEnabled(RibbonControlIds.AddActivity));
+    }
+
+    /// <summary>
     /// ADR-0078 D7 and plan §15.5 C1b: every label-position context reads the ACTIVE chart's
     /// table, not the workbook's first chart.
     /// </summary>

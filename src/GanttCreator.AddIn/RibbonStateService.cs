@@ -2299,6 +2299,15 @@ internal class RibbonStateService
 #pragma warning restore CA1031
         }
 
+        // Plan §16.10 C7b: the locator owns "is the active sheet a chart sheet", so the read no
+        // longer has to answer it. In a live session the locator is always wired, and a locator that
+        // names no chart is exactly the user sitting on a sheet that carries none — which is why the
+        // read alone cannot be trusted for this gate once the add-in is active.
+        if (ProbeActiveSheetIsGanttSheet() is { } fromLocator)
+        {
+            activeSheetIsGanttSheet = fromLocator;
+        }
+
         return new SnapshotProbeFacts(
             SheetInitialised: sheetInitialised,
             ConfigurationPresent: configurationPresent,
@@ -2306,6 +2315,39 @@ internal class RibbonStateService
             CriticalIntervalParentAvailable: criticalIntervalParentAvailable,
             ActiveSheetIsGanttSheet: activeSheetIsGanttSheet,
             HasGroups: hasGroups);
+    }
+
+    /// <summary>
+    /// Answers "is the active sheet a Gantt chart sheet" from the locator, which owns that question.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> or <see langword="false"/> when a locator is wired, or
+    /// <see langword="null"/> when none is, so a session without one keeps the read's answer.
+    /// </returns>
+    /// <remarks>
+    /// Written as its own probe rather than reusing <see cref="ActiveChart"/> so the two callers read
+    /// differently: this one asks a yes/no question and treats a locator failure as "not
+    /// determinable" (the sticky policy keeps the published value) rather than as "no chart".
+    /// </remarks>
+    private bool? ProbeActiveSheetIsGanttSheet()
+    {
+        if (_chartLocator is null)
+        {
+            return null;
+        }
+
+        // CA1031: a locator failure is a host failure, and the probe is nullable precisely so it
+        // can report "not determinable" instead of flipping the gate.
+#pragma warning disable CA1031
+        try
+        {
+            return _chartLocator.FindActiveChart() is not null;
+        }
+        catch
+        {
+            return null;
+        }
+#pragma warning restore CA1031
     }
 
     /// <summary>

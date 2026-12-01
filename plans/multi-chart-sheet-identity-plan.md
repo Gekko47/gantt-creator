@@ -1533,7 +1533,7 @@ returns null exactly in that case.
 | Part | Sites | State |
 |---|---|---|
 | C7a — writes and measurements | `MeasurePlot` records `gantt.ribbon measure refused=NoActiveChart chart=none`; `ApplyHiddenColumns` records `gantt.ribbon columns refused=no-active-chart chart=none`, writes nothing, and compensates on the same chart | landed 2026-12-01 |
-| C7b — the snapshot read | `ReadSnapshotFacts` keeps reading through the default chart to answer "is the active sheet a chart sheet"; its chart-scoped half needs a separate active-sheet source first | open |
+| C7b — the snapshot read | `ProbeActiveSheetIsGanttSheet` answers the gate from the locator, which owns it; the table read stays as the sheet-initialised probe | landed 2026-12-01 |
 | C7c — reads that seed a model | `LoadColumnVisibilityFromWorksheet`, the theme and title dialog pre-fills | open; each needs its own rule, because a refused read here leaves a model unseeded rather than wrong |
 
 The rule the split encodes: **a write with no chart is a wrong target; a read with no chart is often the only way to
