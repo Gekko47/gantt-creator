@@ -57,6 +57,13 @@ internal sealed class ConfigSheetFake
 
             _ = ColumnsMock.SetupGet(c => c.Count).Returns(() => headers.Length);
             _ = BodyMock.SetupGet(r => r.Value2).Returns(() => ToBodyMatrix(Body));
+            _ = TableMock.SetupGet(t => t.Range).Returns(RangeMock.Object);
+            // The growth resize (R11.3f) keeps the table alive and only moves its extent, so the
+            // fake records the call instead of re-registering the table. Recording is what the
+            // "no delete, no add, one resize" fact reads.
+            _ = TableMock
+                .Setup(t => t.Resize(It.IsAny<Excel.Range>()))
+                .Callback<Excel.Range>(Resizes.Add);
             _ = TableMock.SetupGet(t => t.Name).Returns(() => _name);
             _ = TableMock.SetupSet(t => t.Name = It.IsAny<string>())
                 .Callback<string>(value => _name = value);
@@ -118,6 +125,15 @@ internal sealed class ConfigSheetFake
         }
 
         public List<Mock<Excel.ListColumn>> Columns { get; } = [];
+
+        /// <summary>
+        /// The table's whole extent range, as the writer's <c>GetTableRange</c> seam reads it.
+        /// The growth resize hands a range derived from it back to <see cref="Resizes"/>.
+        /// </summary>
+        public Mock<Excel.Range> RangeMock { get; } = new();
+
+        /// <summary>The extents this table was resized over, in call order.</summary>
+        public List<Excel.Range> Resizes { get; } = [];
 
         public Mock<Excel.ListObject> TableMock { get; } = new();
 
@@ -301,6 +317,15 @@ internal sealed class ConfigSheetFake
     /// <returns>The one-based row and column.</returns>
     public (int Row, int Column) OriginOf(Excel.ListObject table) =>
         _tables.Single(candidate => ReferenceEquals(candidate.TableMock.Object, table)).Origin;
+
+    /// <summary>
+    /// Returns the table's extent mock, the range the growth resize is derived from.
+    /// </summary>
+    /// <param name="table">The table object.</param>
+    /// <returns>The extent range mock.</returns>
+    public Excel.Range RangeOf(Excel.ListObject table) =>
+        _tables.Single(candidate => ReferenceEquals(candidate.TableMock.Object, table)).RangeMock.Object;
+
 
     /// <summary>
     /// One shared cell-range mock per anchor address. The cell mock carries

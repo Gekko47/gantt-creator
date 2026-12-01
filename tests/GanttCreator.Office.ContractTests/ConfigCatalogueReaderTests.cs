@@ -649,6 +649,103 @@ public class ConfigCatalogueReaderTests
         Assert.Equal("Second", afterClear.SettingsFor(second)["ChartTitle"]);
     }
 
+    /// <summary>
+    /// R11.3f: the same ribbon edit shape as the default chart. A plot-date commit writes four
+    /// keys and a size commit eight, and before this the second one replaced the first, so a size
+    /// change dropped the user's explicit plot dates and shortened the table (which then forced
+    /// the delete-and-recreate path and refocused the ribbon).
+    /// </summary>
+    [Fact]
+    public void WriteChartSettings_keeps_the_keys_a_later_write_does_not_name()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        GanttChartId chart = GanttChartId.New();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+
+        Assert.True(writer.WriteChartSettings(
+            chart,
+            new Dictionary<string, string?>
+            {
+                ["PlotStartMode"] = "Explicit",
+                ["PlotStartDate"] = "10/01/2025",
+            }).Succeeded);
+        Assert.True(writer.WriteChartSettings(
+            chart,
+            new Dictionary<string, string?> { ["TimeScale"] = "Week" }).Succeeded);
+
+        ConfigReadOutcome read = ConfigGraph.BuildReader(fake).Read();
+        Assert.True(read.Succeeded);
+        Assert.Equal("Explicit", read.SettingsFor(chart)["PlotStartMode"]);
+        Assert.Equal("10/01/2025", read.SettingsFor(chart)["PlotStartDate"]);
+        Assert.Equal("Week", read.SettingsFor(chart)["TimeScale"]);
+    }
+
+    /// <summary>
+    /// R11.3f: a write that adds a key grows the live table instead of deleting and re-adding it,
+    /// because the delete is what perturbs the host's selection context and refocuses the ribbon
+    /// on every plot-date or size edit (ADR-0007 D4a).
+    /// </summary>
+    [Fact]
+    public void WriteChartSettings_grows_the_table_in_place_instead_of_recreating_it()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        GanttChartId chart = GanttChartId.New();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            chart,
+            new Dictionary<string, string?> { ["TimeScale"] = "Week" }).Succeeded);
+        ConfigSheetFake.TableFake table = Assert.Single(
+            fake.Tables,
+            candidate => candidate.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        int addsSoFar = fake.AddCallCount;
+
+        Assert.True(writer.WriteChartSettings(
+            chart,
+            new Dictionary<string, string?> { ["ChartTitle"] = "Sheet two" }).Succeeded);
+
+        Assert.Equal(addsSoFar, fake.AddCallCount);
+        Assert.Contains(table, fake.Tables);
+        _ = Assert.Single(table.Resizes);
+        Assert.Equal(2, table.Body.Count);
+        ConfigReadOutcome read = ConfigGraph.BuildReader(fake).Read();
+        Assert.True(read.Succeeded);
+        Assert.Equal("Week", read.SettingsFor(chart)["TimeScale"]);
+        Assert.Equal("Sheet two", read.SettingsFor(chart)["ChartTitle"]);
+    }
+
+    /// <summary>
+    /// The pruner's and the duplicate preparation's shape: an empty map means "this chart has no
+    /// overrides", so it removes every row the chart owns and leaves other charts alone.
+    /// </summary>
+    [Fact]
+    public void WriteChartSettings_with_an_empty_map_removes_that_charts_rows()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        GanttChartId chart = GanttChartId.New();
+        GanttChartId other = GanttChartId.New();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            chart,
+            new Dictionary<string, string?>
+            {
+                ["TimeScale"] = "Week",
+                ["ChartTitle"] = "Sheet two",
+            }).Succeeded);
+        Assert.True(writer.WriteChartSettings(
+            other,
+            new Dictionary<string, string?> { ["ChartTitle"] = "Sheet three" }).Succeeded);
+
+        Assert.True(writer.WriteChartSettings(chart, new Dictionary<string, string?>()).Succeeded);
+
+        ConfigReadOutcome read = ConfigGraph.BuildReader(fake).Read();
+        Assert.True(read.Succeeded);
+        Assert.Same(read.Settings, read.SettingsFor(chart));
+        Assert.Equal("Sheet three", read.SettingsFor(other)["ChartTitle"]);
+    }
+
     [Fact]
     public void WriteChartSettings_refuses_the_default_chart()
     {

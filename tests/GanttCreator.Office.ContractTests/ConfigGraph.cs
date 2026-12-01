@@ -65,6 +65,12 @@ internal static class ConfigGraph
         internal override Excel.Range? GetTableBody(Excel.ListObject table) =>
             Fake.BodyOf(table);
 
+        internal override Excel.Range? GetTableRange(Excel.ListObject table) =>
+            Fake.RangeOf(table);
+
+        internal override void ResizeTable(Excel.ListObject table, Excel.Range range) =>
+            table.Resize(range);
+
         internal override object? GetBodyValues(Excel.Range body) =>
             ConfigSheetFake.ValuesOf(body);
 

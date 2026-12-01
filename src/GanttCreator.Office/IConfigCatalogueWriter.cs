@@ -134,19 +134,30 @@ public interface IConfigCatalogueWriter
 
     /// <summary>
     /// Writes one chart's override rows to <c>tblGanttChartSettings</c>, preserving every
-    /// other chart's rows (ADR-0078 D7).
+    /// other chart's rows and every one of this chart's rows the call does not name
+    /// (ADR-0078 D7).
     /// </summary>
     /// <param name="chartId">The chart whose overrides are written. The default chart is refused.</param>
     /// <param name="settings">
-    /// The approved setting keys to override. A <see langword="null"/> value clears that
-    /// key's override, so the read falls back to the global value; a non-null value stores
-    /// the override.
+    /// The approved setting keys this call changes. A <see langword="null"/> value clears that
+    /// key's override, so the read falls back to the global value; a non-null value stores the
+    /// override. An <b>empty</b> map is the "this chart has no overrides" write — the orphan
+    /// pruner's and the duplicate preparation's shape — and removes every row the chart owns.
     /// </param>
     /// <returns>The typed outcome. On a refusal nothing was mutated.</returns>
     /// <remarks>
+    /// <para>
+    /// Only the named keys are written, so a plot-date edit cannot drop the size overrides beside
+    /// it: a ribbon command writes the group it edited, exactly as <see cref="WriteSettings"/>
+    /// writes the keys it was given and preserves the rest (ADR-0007 D4). A <b>growing</b> row set
+    /// is written in place by resizing the table, because regenerating it would delete and re-add
+    /// the <c>ListObject</c> and refocus the ribbon on every edit (ADR-0007 D4a).
+    /// </para>
+    /// <para>
     /// The table is created on the first override and is never part of the additive schema
     /// upgrade, so a version-31 workbook that uses no overrides is not restructured. The
     /// default chart's writes stay in the global settings rows.
+    /// </para>
     /// </remarks>
     ConfigWriteOutcome WriteChartSettings(
         GanttChartId chartId,

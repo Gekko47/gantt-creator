@@ -89,6 +89,19 @@
     amendment). A refused in-place write still rolls back from the pre-write
     snapshot through the same delete-and-recreate restore, so the
     no-mutation guarantee is unchanged.
+  - **D4a amendment — the per-chart override table (R11.3f, 2026-12-01).**
+    `WriteChartSettings` follows the same rule for
+    `tblGanttChartSettings`, with one extension that table needs: its height
+    follows how many settings a chart overrides (ADR-0078 D7), so a **growing**
+    row set resizes the live table instead of regenerating it. Without that,
+    every plot-date and size edit on a duplicated chart deleted and re-added
+    the table — the refocus this decision exists to prevent — and because the
+    write replaced that chart's whole row set, each edit also dropped the
+    other keys the chart had overridden. The write now updates only the keys it
+    names (D4's rule, applied per chart), an **empty** map still means "this
+    chart has no overrides" (the orphan pruner's and the duplicate
+    preparation's shape), and a shrinking row set keeps the
+    delete-and-recreate path because only that path clears the vacated cells.
   - **D5 — Schema version stays 1.** v1 never shipped config tables;
     materialising them completes v1's definition. Future catalogue changes
     bump `GanttSchemaVersion.CurrentSchemaVersion` per its remarks.

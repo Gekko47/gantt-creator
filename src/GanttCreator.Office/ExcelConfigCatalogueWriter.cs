@@ -565,7 +565,15 @@ public class ExcelConfigCatalogueWriter(
         }
 
         string chartValue = chartId.Value;
-        _ = rows.RemoveAll(row => string.Equals(row.ChartId, chartValue, StringComparison.Ordinal));
+        // Two write shapes, both scoped to this chart. A NON-EMPTY map updates only the keys it
+        // names: a plot-date edit must not drop the size overrides beside it, and it must not
+        // shorten the table (ADR-0078 D7 — the row set is the union of what the user changed).
+        // An EMPTY map is the "this chart has no overrides" write the orphan pruner and the
+        // duplicate preparation use, so it removes every row the chart owns.
+        bool removesEveryRow = settings.Count == 0;
+        _ = rows.RemoveAll(row =>
+            string.Equals(row.ChartId, chartValue, StringComparison.Ordinal)
+            && (removesEveryRow || settings.ContainsKey(row.Key)));
         foreach (KeyValuePair<string, string?> entry in settings)
         {
             if (entry.Value is not null)
@@ -608,7 +616,8 @@ public class ExcelConfigCatalogueWriter(
                     GanttCatalogues.ChartSettingsAnchor,
                     GanttCatalogues.ChartSettingsHeaders,
                     chartRows,
-                    formatValueColumnAsText: true))
+                    formatValueColumnAsText: true,
+                    growInPlace: true))
             {
                 _ = WriteOrReplaceTable(
                     config,
@@ -636,11 +645,10 @@ public class ExcelConfigCatalogueWriter(
 
     /// <summary>
     /// Rewrites a contract table's body in place when the live table already
-    /// matches the contract shape: the approved headers in order, exactly one
-    /// row per contract row, a data body, and the contract anchor. Returns
-    /// <see langword="false"/> when any of that is untrue, and the caller then
-    /// takes the delete-and-recreate path, which restores the shape, the
-    /// anchor and the Text format together.
+    /// matches the contract shape: the approved headers in order, a data body,
+    /// and the contract anchor. Returns <see langword="false"/> when any of that
+    /// is untrue, and the caller then takes the delete-and-recreate path, which
+    /// restores the shape, the anchor and the Text format together.
     /// </summary>
     /// <param name="table">The live table, or null when absent.</param>
     /// <param name="anchor">The contract anchor address.</param>
@@ -649,6 +657,14 @@ public class ExcelConfigCatalogueWriter(
     /// <param name="formatValueColumnAsText">
     /// Whether the last column holds free text that must be formatted as Text
     /// before the write (the settings table's Value column).
+    /// </param>
+    /// <param name="growInPlace">
+    /// Whether a table that holds fewer rows than <paramref name="rows"/> may be
+    /// resized to fit them instead of regenerated. Only the per-chart override
+    /// table asks for it: its height follows how many settings that chart
+    /// overrides (ADR-0078 D7), and regenerating it would refocus the ribbon on
+    /// every plot-date or size edit. A shrink is still regenerated, because the
+    /// vacated cells would otherwise survive outside the table.
     /// </param>
     /// <returns>Whether the body was rewritten in place.</returns>
     /// <remarks>
@@ -664,7 +680,8 @@ public class ExcelConfigCatalogueWriter(
         string anchor,
         string[] headers,
         List<object?[]> rows,
-        bool formatValueColumnAsText)
+        bool formatValueColumnAsText,
+        bool growInPlace = false)
     {
         if (table is null || rows.Count == 0)
         {
@@ -685,15 +702,36 @@ public class ExcelConfigCatalogueWriter(
             }
         }
 
-        if (ReadBodyRows(table).Count != rows.Count)
-        {
-            return false;
-        }
-
+        // The anchor is checked before anything is mutated: a table that sits off the contract
+        // anchor must be regenerated, not resized and then refused.
         (int anchorRow, int anchorColumn) = ParseAnchor(anchor);
         if (GetTableOrigin(table) != (anchorRow, anchorColumn))
         {
             return false;
+        }
+
+        int liveRowCount = ReadBodyRows(table).Count;
+        if (liveRowCount != rows.Count)
+        {
+            // A chart's override table legitimately changes height: it carries only the keys that
+            // chart overrides (ADR-0078 D7), so a plot-date edit writes four rows and a size edit
+            // eight. Deleting and re-adding the table to follow that would perturb the host's
+            // selection context and refocus the ribbon (ADR-0007 D4a) — the flicker the in-place
+            // path exists to prevent. Growing the body therefore resizes the live table. A shrink
+            // still regenerates, because Excel leaves the vacated cells behind and only the
+            // delete-and-recreate path clears them.
+            if (!growInPlace || rows.Count < liveRowCount)
+            {
+                return false;
+            }
+
+            Excel.Range? tableRange = GetTableRange(table);
+            if (tableRange is null)
+            {
+                return false;
+            }
+
+            ResizeTable(table, GetResizedRange(tableRange, rows.Count + 1, headers.Length));
         }
 
         Excel.Range? body = GetTableBody(table);
@@ -1924,6 +1962,23 @@ public class ExcelConfigCatalogueWriter(
     /// <param name="table">The table.</param>
     /// <returns>The body range, or <see langword="null"/> when empty.</returns>
     internal virtual Excel.Range? GetTableBody(ListObject table) => table.DataBodyRange;
+
+    /// <summary>
+    /// Returns a table's whole extent (header row plus body). Test seam over the
+    /// COM <c>ListObject.Range</c> property, read by the growth resize.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    /// <returns>The extent range, or <see langword="null"/> when the host reports none.</returns>
+    internal virtual Excel.Range? GetTableRange(ListObject table) => table.Range;
+
+    /// <summary>
+    /// Resizes a table over a new extent without deleting it. Test seam over the
+    /// COM <c>ListObject.Resize</c> member, so the growth path can be exercised
+    /// without a host.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    /// <param name="range">The extent the table should cover.</param>
+    internal virtual void ResizeTable(ListObject table, Excel.Range range) => table.Resize(range);
 
     /// <summary>
     /// Returns the bulk <c>Value2</c> payload of a range. Test seam so
