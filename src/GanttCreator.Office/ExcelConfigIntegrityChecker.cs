@@ -96,16 +96,17 @@ public class ExcelConfigIntegrityChecker(
             && ganttTable is not null;
         if (ganttFound)
         {
-            // The chart is a worksheet that carries its table AND a sheet-scoped chart
-            // identity (ADR-0078 D1). The standard label was the only identity before
-            // multi-chart, so gating on it reported every duplicate — Excel names a copy
-            // "Gantt Data (2)" — as DataTableOnUnexpectedSheet, which the plan classifies
-            // Refuse, and Fix stopped before repairing one chart-2 finding (owner report
-            // 2026-11-30). The label is now one way to be a chart, not the way; when the
-            // caller names the chart, that chart is the answer.
+            // A chart is identified by the chart the caller named, by a sheet-scoped chart
+            // identity, or by the default label on the table the contract reserves for the
+            // default chart. An un-identified first chart is the default chart and carries no
+            // ChartId by design (ADR-0078 D2), so its label must stay admissible. The label
+            // alone is never enough: a duplicate's table is tblGanttData_N, so a labelled sheet
+            // holding a copied table may be a stray, and admitting it would run the anchor check
+            // and let a repair write a sheet-scoped name on a sheet no chart owns (plan §15.2 R1).
             bool onChartSheet = _chart is not null
-                || GanttWorkbookContract.IsGanttSheetLabel(gantt!.Name)
-                || SheetCarriesChartIdentity(gantt!);
+                || SheetCarriesChartIdentity(gantt!)
+                || (GanttWorkbookContract.IsGanttSheetLabel(gantt!.Name)
+                    && GanttChartContract.IsDefaultChartTable(ganttTable!.Name));
             bool onConfigurationSheet = ReferenceEquals(gantt, config);
             if (!onChartSheet && !onConfigurationSheet)
             {
@@ -418,56 +419,28 @@ public class ExcelConfigIntegrityChecker(
     /// <param name="worksheet">The candidate worksheet.</param>
     /// <returns><see langword="true"/> when a <c>GanttCreator.ChartId</c> name parses on it.</returns>
     /// <remarks>
-    /// The identity rule the locator and the checker share (ADR-0078 D1): the label is one way
-    /// to be a chart, not the way, so a duplicated sheet named by Excel is a chart when it
-    /// carries this name. A corrupt identity reads as absent, exactly as it does in
-    /// <see cref="ExcelGanttChartLocator"/>: the finding is then kept, which is the safe
-    /// direction, rather than claiming a chart the add-in cannot resolve.
+    /// The rule lives in <see cref="ChartIdentityReader"/> so no caller can read a different
+    /// identity from the same sheet (plan §15.2 R2). This method keeps its seam so a contract test
+    /// can override the answer, and keeps the collection's release here: the sheet's name
+    /// collection is this checker's proxy, not the reader's.
     /// </remarks>
     internal virtual bool SheetCarriesChartIdentity(Excel.Worksheet worksheet)
     {
         Excel.Names names = worksheet.Names;
-        bool found = false;
         try
         {
-            int count = names.Count;
-            for (int index = 1; index <= count && !found; index++)
-            {
-                object? entry = names.Item(index);
-                try
-                {
-                    if (entry is not Excel.Name name || !GanttWorkbookContract.IsChartIdName(name.Name))
-                    {
-                        continue;
-                    }
-
-                    if (ExcelGanttChartLocator.TryReadStoredText(name.RefersTo, out string stored)
-                        && GanttChartId.TryParse(stored, out _))
-                    {
-                        found = true;
-                    }
-                }
-                finally
-                {
-                    ComProxyRelease.Release(entry);
-                }
-            }
+            return ChartIdentityReader.HasIdentity(
+                names,
+                static collection => collection.Count,
+                static (collection, index) => collection.Item(index),
+                ComProxyRelease.Release);
         }
-#pragma warning disable CA1031
-        catch (Exception)
-        {
-            // A name collection that cannot be read proves nothing. Reporting "no identity"
-            // keeps the finding rather than claiming a chart the add-in cannot resolve.
-            return false;
-        }
-#pragma warning restore CA1031
         finally
         {
             ComProxyRelease.Release(names);
         }
-
-        return found;
     }
+
 
     private Excel.Worksheet? FindConfigSheet(Excel.Sheets sheets)
     {

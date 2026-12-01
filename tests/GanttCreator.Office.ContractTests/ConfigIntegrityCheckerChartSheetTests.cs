@@ -73,7 +73,54 @@ public sealed class ConfigIntegrityCheckerChartSheetTests
             finding => finding.Kind == ConfigIntegrityFindingKind.DataTableOnUnexpectedSheet);
     }
 
-    private static ConfigIntegrityCheckOutcome Check(GanttChartRef? chart, string? identity = null)
+    /// <summary>
+    /// The retired rule, reproduced (plan §15.2 R1): a sheet named exactly "Gantt Data" is not the
+    /// default chart when its table is a duplicate's. Before this gate the label alone admitted it,
+    /// so the anchor check ran and a repair could write a sheet-scoped name on a sheet no chart owns.
+    /// </summary>
+    [Fact]
+    public void Check_does_not_accept_a_bare_label_when_the_table_belongs_to_a_duplicate()
+    {
+        ConfigIntegrityCheckOutcome outcome = Check(
+            chart: null,
+            sheetName: GanttWorkbookContract.GanttSheetLabel);
+
+        ConfigIntegrityFinding finding = Assert.Single(
+            outcome.Findings,
+            candidate => candidate.Kind == ConfigIntegrityFindingKind.DataTableOnUnexpectedSheet);
+
+        Assert.Equal(DuplicateTableName, finding.TableName);
+        Assert.Equal(ConfigRepairClassification.Refuse, ConfigIntegrityPlan.Classify(finding));
+    }
+
+    /// <summary>
+    /// The other half of the same gate: the default label is still an identity on the table the
+    /// contract reserves for the default chart, because ADR-0078 D2 gives the first chart no stored
+    /// <c>ChartId</c>.
+    /// </summary>
+    [Fact]
+    public void Check_accepts_the_default_label_on_the_contract_table()
+    {
+        ConfigIntegrityCheckOutcome outcome = Check(
+            chart: null,
+            sheetName: GanttWorkbookContract.GanttSheetLabel,
+            tableName: GanttTableSchema.TableName);
+
+        Assert.DoesNotContain(
+            outcome.Findings,
+            finding => finding.Kind == ConfigIntegrityFindingKind.DataTableOnUnexpectedSheet);
+
+        // The anchor check is inside the chart gate, so its finding proves the gate opened.
+        Assert.Contains(
+            outcome.Findings,
+            finding => finding.Kind == ConfigIntegrityFindingKind.PlotAnchorDisagreement);
+    }
+
+    private static ConfigIntegrityCheckOutcome Check(
+        GanttChartRef? chart,
+        string? identity = null,
+        string sheetName = DuplicateSheetName,
+        string tableName = DuplicateTableName)
     {
         Mock<Excel.Application> application = new();
         Mock<Excel.Workbook> workbook = new();
@@ -105,7 +152,7 @@ public sealed class ConfigIntegrityCheckerChartSheetTests
         _ = config.SetupGet(s => s.ListObjects).Returns(configObjects.Object);
         _ = configObjects.SetupGet(o => o.Count).Returns(0);
 
-        _ = gantt.SetupGet(s => s.Name).Returns(DuplicateSheetName);
+        _ = gantt.SetupGet(s => s.Name).Returns(sheetName);
         _ = gantt.SetupGet(s => s.ListObjects).Returns(ganttObjects.Object);
         _ = ganttObjects.SetupGet(o => o.Count).Returns(1);
         _ = ganttObjects.SetupGet(o => o[1]).Returns(table.Object);
@@ -121,7 +168,7 @@ public sealed class ConfigIntegrityCheckerChartSheetTests
             _ = names.Setup(n => n.Item(It.IsAny<object>())).Returns(chartIdName.Object);
         }
 
-        _ = table.SetupGet(t => t.Name).Returns(DuplicateTableName);
+        _ = table.SetupGet(t => t.Name).Returns(tableName);
         _ = table.SetupGet(t => t.Range).Returns(tableRange.Object);
         _ = tableRange.SetupGet(r => r.Row).Returns(GanttSheetLayout.HeaderRowIndex);
         _ = tableRange.SetupGet(r => r.Column).Returns(GanttSheetLayout.TableOriginColumnIndex);

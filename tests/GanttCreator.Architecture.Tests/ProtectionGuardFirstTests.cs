@@ -347,6 +347,10 @@ public sealed class ProtectionGuardFirstTests
         // ordering.
         "src/GanttCreator.Office/StagedShapeCopier.cs",
 
+        // Reads one worksheet's sheet-scoped chart identity. Writes nothing and touches
+        // no COM object beyond the caller's own name enumeration, so it is read-only and
+        // consults no guard.
+        "src/GanttCreator.Office/ChartIdentityReader.cs",
         // Composes a style record from the code-owned catalogue; writes nothing and
         // touches no COM object, so it is read-only and consults no guard.
         "src/GanttCreator.Office/ExportPanelTheme.cs",

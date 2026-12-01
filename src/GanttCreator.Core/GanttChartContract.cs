@@ -152,6 +152,19 @@ public static class GanttChartContract
         TryParseTableOrdinal(tableName, StringComparison.Ordinal, out _);
 
     /// <summary>
+    /// Whether a table name is the one the contract reserves for the default chart.
+    /// </summary>
+    /// <param name="tableName">The live table name.</param>
+    /// <returns><see langword="true"/> for the base <c>tblGanttData</c> only.</returns>
+    /// <remarks>
+    /// The table name is the schema identity (ADR-0078 D1/D3): the default chart keeps the base
+    /// name and every duplicate takes <c>tblGanttData_N</c>. Callers ask this rather than comparing
+    /// the name themselves, so name comparison stays inside the contracts.
+    /// </remarks>
+    public static bool IsDefaultChartTable(string? tableName) =>
+        string.Equals(tableName, GanttTableSchema.TableName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The single ordinal parser behind both comparison strengths.
     /// </summary>
     /// <param name="tableName">The table name read from a workbook, or null.</param>
