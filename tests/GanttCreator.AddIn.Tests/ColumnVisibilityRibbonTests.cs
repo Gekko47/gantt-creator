@@ -93,6 +93,47 @@ public sealed class ColumnVisibilityRibbonTests : IDisposable
     }
 
     /// <summary>
+    /// ADR-0078 D4 and plan §15.5 C7: with a locator wired and no chart on the active sheet, a
+    /// toggle must not hide columns on the workbook's FIRST chart. It records the refusal, writes
+    /// nothing and leaves the hidden set alone.
+    /// </summary>
+    [Fact]
+    public void A_column_toggle_with_no_active_chart_is_refused_rather_than_hiding_the_first_chart()
+    {
+        var port = new FakeColumnVisibilityPort();
+        (RibbonStateService service, Mock<IConfigCatalogueWriter> writer) = Arm(port);
+        using var log = new CapturingLog();
+        CommandBoundary boundary = new(presenter: _ => { });
+        boundary.SetLog(log);
+        service.SetCommandBoundary(boundary);
+        service.SetChartLocator(new NoActiveChartLocator());
+
+        service.ToggleColumnVisibility(
+            RibbonControlIds.ColumnItemPrefix
+            + GanttColumnVisibility.RibbonItemId(GanttColumnVisibility.ToggleableColumnNames[0]));
+
+        Assert.Empty(port.Applied);
+        Assert.Null(LastWritten(writer));
+        Assert.Contains(
+            log.Records,
+            record => record.Contains(
+                "gantt.ribbon columns refused=no-active-chart chart=none",
+                StringComparison.Ordinal));
+    }
+
+    /// <summary>A locator with a wired chart layer and no chart on the active sheet.</summary>
+    private sealed class NoActiveChartLocator : IGanttChartLocator
+    {
+        public GanttChartRef? FindActiveChart() => null;
+
+        public IReadOnlyList<GanttChartRef> FindAllCharts() => [];
+
+        public GanttChartRef? FindChartForSheet(string sheetName) => null;
+
+        public IReadOnlyList<GanttChartAmbiguousCopy> FindAmbiguousCopies() => [];
+    }
+
+    /// <summary>
     /// Every row the menu declares names a column the Core contract offers, and the row's
     /// label states that column's live visibility. An id the menu never issued — an engine
     /// column, or none at all — yields nothing rather than a guessed label.

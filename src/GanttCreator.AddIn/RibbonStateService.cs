@@ -388,6 +388,28 @@ internal class RibbonStateService
     }
 
     /// <summary>
+    /// Resolves the chart a chart-targeted ribbon command may act on, refusing the
+    /// first-chart fallback (plan §15.5 C7).
+    /// </summary>
+    /// <param name="chart">The chart to act on, or null on the historical plain path.</param>
+    /// <returns>
+    /// <see langword="false"/> only when a locator is wired and the active sheet names no chart.
+    /// </returns>
+    /// <remarks>
+    /// The two null states are different facts. No locator at all is the pre-activation and
+    /// test path this service has always had, and it keeps the plain read. A locator that names
+    /// no chart means the user is on a sheet that carries none, and the host's own table walk
+    /// would then act on the workbook's FIRST chart — the silent wrong target ADR-0078 D4
+    /// refuses. <see cref="GanttRibbon"/> wires the locator on activation, so a live session is
+    /// always in the second state.
+    /// </remarks>
+    private bool TryGetChartTarget(out GanttChartRef? chart)
+    {
+        chart = ActiveChart();
+        return chart is not null || _chartLocator is null;
+    }
+
+    /// <summary>
     /// Returns the rows the last pass or projection read (R5.23).
     /// </summary>
     /// <returns>The cached rows; empty before the first read.</returns>
@@ -1420,8 +1442,17 @@ internal class RibbonStateService
         try
         {
             // ADR-0078 D4: the boxes describe the active chart, so the measurement of its panel
-            // must be that chart's table, not the workbook's first one.
-            PanelGridOutcome outcome = port.Measure(MeasuredColumns(hidden), null, ActiveChart());
+            // must be that chart's table, not the workbook's first one. With a locator wired and
+            // no chart on the active sheet there is no correct target, so the refusal is recorded
+            // and the readout keeps its previous value instead of reporting the first chart's
+            // panel (plan §15.5 C7).
+            if (!TryGetChartTarget(out GanttChartRef? activeChart))
+            {
+                RecordMeasureRefusal("NoActiveChart");
+                return default;
+            }
+
+            PanelGridOutcome outcome = port.Measure(MeasuredColumns(hidden), null, activeChart);
             if (!outcome.Succeeded || outcome.Grid is null)
             {
                 RecordMeasureRefusal(outcome.Refusal?.ToString() ?? "none");
@@ -2857,8 +2888,21 @@ internal class RibbonStateService
 
         IReadOnlySet<string> previous = _hiddenColumns;
 
+        // ADR-0078 D4: applying through a null chart hides the columns on the workbook's FIRST
+        // chart while the user is looking at another sheet. One resolution serves both the write
+        // and its compensation, so the two cannot name different charts (plan §15.5 C7).
+        if (!TryGetChartTarget(out GanttChartRef? chart))
+        {
+            _commandBoundary?.WriteTechnicalRecord(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"gantt.ribbon columns refused=no-active-chart chart=none requested={next.Count}"));
+            PresentWarning("The column visibility could not be applied: no Gantt chart is active.");
+            return;
+        }
+
         ColumnVisibilityPortOutcome applied = _columnVisibilityPort is { } port
-            ? port.Apply(next, ActiveChart())
+            ? port.Apply(next, chart)
             : ColumnVisibilityPortOutcome.Ok(next);
         if (!applied.Succeeded)
         {
@@ -2876,7 +2920,7 @@ internal class RibbonStateService
         if (write is not null && !write.Succeeded)
         {
             ColumnVisibilityPortOutcome restored = _columnVisibilityPort is { } restorePort
-                ? restorePort.Apply(previous, ActiveChart())
+                ? restorePort.Apply(previous, chart)
                 : ColumnVisibilityPortOutcome.Ok(previous);
             PresentWarning(
                 restored.Succeeded

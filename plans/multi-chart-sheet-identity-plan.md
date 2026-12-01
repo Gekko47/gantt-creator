@@ -1510,6 +1510,28 @@ C5b and C5c belong together in one session: landing C5b alone leaves the null ar
 Order therefore becomes: **C7 → C6 → C4 remainder → C5a → C5b+C5c → C1c**, with C5 last-but-one because nothing
 before C1c needs it.
 
+### 16.10 C7 is split by what each site does with the chart (2026-12-01)
+
+C7 as written — "every writer refuses" — is wrong for one site, and the reason is a product fact, not a preference.
+`ReadSnapshotFacts` calls `(ActiveTableReader() ?? _tableReader).Read()`, and that read is the only source of
+`ActiveSheetIsGanttSheet`, the flag every Gantt-gated ribbon control depends on. On a plain worksheet a wired locator
+returns no chart, so refusing the read there would leave the gate stuck at its previous value: the user would sit on a
+worksheet with Add Activity still enabled. [`ExcelGanttChartLocator.FindActiveChart()`](../../src/GanttCreator.Office/ExcelGanttChartLocator.cs:39)
+returns null exactly in that case.
+
+| Part | Sites | State |
+|---|---|---|
+| C7a — writes and measurements | `MeasurePlot` records `gantt.ribbon measure refused=NoActiveChart chart=none`; `ApplyHiddenColumns` records `gantt.ribbon columns refused=no-active-chart chart=none`, writes nothing, and compensates on the same chart | landed 2026-12-01 |
+| C7b — the snapshot read | `ReadSnapshotFacts` keeps reading through the default chart to answer "is the active sheet a chart sheet"; its chart-scoped half needs a separate active-sheet source first | open |
+| C7c — reads that seed a model | `LoadColumnVisibilityFromWorksheet`, the theme and title dialog pre-fills | open; each needs its own rule, because a refused read here leaves a model unseeded rather than wrong |
+
+The rule the split encodes: **a write with no chart is a wrong target; a read with no chart is often the only way to
+answer a question about the sheet.** Only the first is safe to refuse outright.
+
+`TryGetChartTarget` in [`RibbonStateService.cs`](../../src/GanttCreator.AddIn/RibbonStateService.cs:389) is the
+shared guard. It returns false only when a locator is wired and names no chart, so a service with no locator — every
+existing test, and the pre-activation path — keeps the plain read and no fixture migrated.
+
 ### 16.8 Stop conditions for this order
 
 - If C5 needs a new `IWorksheetProtectionGuard` member, stop and record it. §12.2 and C6a.2 both measured that a
