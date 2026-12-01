@@ -1476,6 +1476,40 @@ to PowerPoint on a chart whose protection predates the session; one column toggl
 4. One increment in `docs/work-items/R11.3-multi-chart-sheets.md` and one bullet in `docs/STATUS.md`.
 5. Any gate not run is reported as `Not run` with the reason.
 
+### 16.9 C5 measured and split (2026-12-01) — the one slice not landed
+
+Step 2 of §16.3 was measured before any edit, and it is deliberately not started in this run. The measurement is
+the finding; a half-migrated orchestrator signature is a red tree, which §16.7 forbids.
+
+What C5 touches, counted:
+
+- `IGanttRefreshOrchestrator.Refresh(GanttChartRef?)` has about 100 `Refresh(...)` call sites, essentially all in
+  [`GanttRefreshOrchestratorTests.cs`](../../tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs).
+  The two production call sites are [`RefreshSheetCommand.Run`](../../src/GanttCreator.AddIn/RefreshSheetCommand.cs:377)
+  and the injected test seam `Run(orchestrator, presenter, chart)`.
+- `RunSilentForChart` has three production callers: [`ExportPngCommand.cs:278`](../../src/GanttCreator.AddIn/ExportPngCommand.cs:278)
+  (a non-null local), [`DuplicateChartCommand.cs:126`](../../src/GanttCreator.AddIn/DuplicateChartCommand.cs:126)
+  (`outcome.Chart`), and the scheduler's `chartRefresh` delegate
+  ([`GanttRefreshScheduler.cs:182`](../../src/GanttCreator.AddIn/GanttRefreshScheduler.cs:182), typed
+  `Action<GanttChartRef?>`).
+- `CreateLiveOrchestrator` builds 16 collaborators; only `ExcelShapeWriter` takes the chart at construction. The
+  others are chart-agnostic ports that accept the chart per call — which is why C2 closed as already satisfied and
+  why "pass the chart to every collaborator" is mostly already true of the dependency record.
+
+The split, so each part can be one green commit:
+
+| Part | Change | Gate |
+|---|---|---|
+| C5a | `ChartContext` in Core: a non-null `Chart`, and `Create(GanttChartRef?)` that throws on null with a positive Core fact. Nothing consumes it yet. | Core |
+| C5b | `RefreshSheetCommand.Run(GanttChartRef, RefreshMode)`, `RunSilentForChart(GanttChartRef)`, and `CreateLiveOrchestrator(ChartContext)`; the scheduler delegate becomes `Action<GanttChartRef>` and its drop site records `reason=no-chart` before the call. | AddIn |
+| C5c | `IGanttRefreshOrchestrator.Refresh(ChartContext)`; the orchestrator forwards `context.Chart`; the ~100 call sites in one test file migrate to a shared default context. This is the slice C1c's compiler proof depends on (§16.5). | Office contract |
+
+C5b and C5c belong together in one session: landing C5b alone leaves the null arm reachable from the scheduler's
+`Action<GanttChartRef?>`, which is the same defect with one fewer caller. C5a is independent and can be first.
+
+Order therefore becomes: **C7 → C6 → C4 remainder → C5a → C5b+C5c → C1c**, with C5 last-but-one because nothing
+before C1c needs it.
+
 ### 16.8 Stop conditions for this order
 
 - If C5 needs a new `IWorksheetProtectionGuard` member, stop and record it. §12.2 and C6a.2 both measured that a
