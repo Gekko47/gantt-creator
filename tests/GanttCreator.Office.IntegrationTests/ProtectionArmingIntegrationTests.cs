@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using GanttCreator.Core;
 using GanttCreator.Core.Scene;
 using Xunit.Abstractions;
@@ -135,18 +134,29 @@ public class ProtectionArmingIntegrationTests(ITestOutputHelper output)
             Assert.True(sheet.EnableOutlining);
             _output.WriteLine("re-protect on a protected sheet: outlining still true");
 
-            // What the lock actually does, and the one write it still allows.
-            COMException createRefusal = Assert.Throws<COMException>(
-                () => writer.Create(BarRequest("probe:protected")));
-            _output.WriteLine("shape create on the protected sheet: " + createRefusal.Message);
+            // What the lock actually does, and the one write it still allows. The refusal is a
+            // TYPED outcome, not a host exception: since R11.3e (de4a1b03) the writer asks the
+            // target's protection guard before it touches Excel, so a refusal lands in the
+            // result — the same value the refresh and the staging commands translate — instead of
+            // escaping as a COMException through the pass that issued it. The old
+            // Assert.Throws<COMException> here pinned the pre-11-30 mechanism, which is why the
+            // live gate was red from that commit until this change; the invariant is unchanged,
+            // and the host's own refusal is still proved by the shape move below.
+            ShapeWriteOutcome createRefusal = writer.Create(BarRequest("probe:protected"));
+            Assert.False(createRefusal.Succeeded);
+            Assert.Equal(ShapeWriteRefusal.TargetProtected, createRefusal.Refusal);
+            _output.WriteLine("shape create on the protected sheet: refused " + createRefusal.Refusal);
 
             ArgumentException moveRefusal = Assert.Throws<ArgumentException>(
                 () => control.Left = 320f);
             _output.WriteLine("shape move on the protected sheet: " + moveRefusal.Message);
 
+            // Same typed refusal, same reason: the inserter asks the target's protection guard
+            // before it writes, so a protected sheet is named as such rather than reported as a
+            // host-write failure after the attempt.
             GanttRowInsertOutcome insert = Insert(inserter, '3');
             Assert.False(insert.Succeeded);
-            Assert.Equal(GanttRowInsertRefusalReason.RowWriteRefused, insert.Refusal);
+            Assert.Equal(GanttRowInsertRefusalReason.TargetProtected, insert.Refusal);
             _output.WriteLine("row insert on the protected sheet: refused " + insert.Refusal);
 
             probeCell.Value2 = "probe2";
