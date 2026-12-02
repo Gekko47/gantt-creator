@@ -83,7 +83,7 @@ public class ExcelGanttTableReader(
 
         Sheets sheets = workbook.Sheets;
         bool configurationPresent = HasConfigurationSheet(sheets);
-        bool ganttSheetPresent = chart is not null || HasGanttSheet(sheets);
+        bool ganttSheetPresent = ChartSheetPresent(sheets, chart);
         if (!TryFindTable(sheets, chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
         {
             return RefuseTableMissing(
@@ -147,7 +147,7 @@ public class ExcelGanttTableReader(
 
         Sheets sheets = workbook.Sheets;
         bool configurationPresent = HasConfigurationSheet(sheets);
-        bool ganttSheetPresent = chart is not null || HasGanttSheet(sheets);
+        bool ganttSheetPresent = ChartSheetPresent(sheets, chart);
         if (!TryFindTable(sheets, chart, out ListObject? table, out Worksheet? tableSheet) || table is null)
         {
             return GanttTableReadOutcome.Refused(
@@ -280,6 +280,25 @@ public class ExcelGanttTableReader(
 
         return false;
     }
+
+    /// <summary>
+    /// Whether the workbook carries a Gantt chart sheet, from the label or from a chart the caller
+    /// could only have resolved from one.
+    /// </summary>
+    /// <param name="sheets">The active workbook's sheets.</param>
+    /// <param name="chart">The chart being read, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when a chart sheet exists.</returns>
+    /// <remarks>
+    /// A chart is evidence only when it is NOT the default one. The default chart is named by the
+    /// Gantt label, so a caller that holds no chart of its own still passes it (the ribbon's
+    /// snapshot probe does exactly that, R11.3 C1c) and it proves nothing about the workbook: taking
+    /// it as proof reported a chart sheet in a workbook that has none, which resolved the ribbon to
+    /// <c>NeedsRepair</c> instead of <c>FirstRun</c> and hid the Initialise button (owner report
+    /// 2026-12-01). A duplicated chart can only have been resolved off a real sheet, so it stays
+    /// evidence — that is the case the original disjunction existed for.
+    /// </remarks>
+    private bool ChartSheetPresent(Sheets sheets, GanttChartRef? chart) =>
+        (chart is { IsDefault: false }) || HasGanttSheet(sheets);
 
     /// <summary>
     /// Whether a worksheet carries the contract Gantt label.

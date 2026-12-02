@@ -1672,3 +1672,27 @@ one it means:
 
 The lesson for §16.12's ripple list: "every fake that stubs `Read()`" undercounted by ignoring the production
 callers, which is why the compiler was needed to finish the slice rather than a `grep`.
+
+## 16.14 C1c's synthetic default chart is not chart evidence (owner report 2026-12-01)
+
+The Initialise flow broke in a workbook with no Gantt chart sheet: the ribbon showed every group and
+hid **Get started**, so the one button that fixes the workbook disappeared.
+
+Cause: `ReadSnapshotFacts` lost its chart-less fallback. Before C1c it read
+`(ActiveTableReader() ?? _tableReader).Read()` — with no resolved chart the unscoped read ran with
+`chart: null`. After C1c, `ActiveTableReader()` always names a chart
+(`ActiveChart() ?? GanttChartContract.DefaultChart`). `ExcelGanttTableReader` computed
+`ganttSheetPresent` as `chart is not null || HasGanttSheet(sheets)`, so the synthetic default chart
+asserted a chart sheet in a workbook that has none. With `sheetInitialised` and
+`configurationPresent` both false, [`ResolveMode`](../src/GanttCreator.AddIn/RibbonSnapshotFactory.cs)
+answered `NeedsRepair` instead of `FirstRun`: every data group became visible (all of them disabled)
+and `grpGetStarted`, which owns `btnInitialiseSheet`, was hidden. `grpDiagnostics` stayed visible,
+which is the pair the owner expected to see.
+
+The read now counts only a **non-default** chart as evidence (`ChartSheetPresent`): a duplicated
+chart can only have been resolved off a real sheet, while the default chart is named by the Gantt
+label and proves nothing about the workbook. Fact:
+`Read_of_the_default_chart_does_not_claim_a_chart_sheet_that_is_absent`.
+
+Rule for the rest of this order: a value the ribbon synthesises to satisfy a chart-shaped port must
+be checked against **every** fact that port derives from its argument — "not null" is not evidence.

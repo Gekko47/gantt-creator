@@ -293,6 +293,35 @@ public class GanttTableReaderTests
         Assert.True(outcome.GanttSheetPresent);
     }
 
+    /// <summary>
+    /// R11.3g regression (owner report 2026-12-01): a workbook that carries no Gantt sheet must not
+    /// report one. The ribbon asks for the default chart whenever no locator resolves a chart, and
+    /// the read treated a named chart as proof that its sheet exists — so a chart-less workbook was
+    /// promoted out of <c>FirstRun</c> into <c>NeedsRepair</c>, which hides the Initialise button
+    /// and shows every other group.
+    /// </summary>
+    [Fact]
+    public void Read_of_the_default_chart_does_not_claim_a_chart_sheet_that_is_absent()
+    {
+        var plainSheet = new SheetGraph();
+        Mock<Excel.Application> application = new();
+        Mock<Excel.Workbook> workbook = new();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = workbook.SetupGet(w => w.Sheets).Returns(CreateSheetsMock([plainSheet]).Object);
+
+        TestableReader reader = new(
+            application.Object,
+            sheetAt: (_, _) => plainSheet.Worksheet.Object,
+            date1904: _ => false);
+
+        GanttTableReadOutcome outcome = reader.Read(GanttChartContract.DefaultChart);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(GanttTableReadRefusalReason.TableMissing, outcome.Refusal);
+        Assert.False(outcome.GanttSheetPresent);
+        Assert.False(outcome.ConfigurationPresent);
+    }
+
     [Fact]
     public void Read_refuses_when_the_application_is_null()
     {
