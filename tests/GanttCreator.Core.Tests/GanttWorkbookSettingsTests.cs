@@ -11,6 +11,8 @@ public class GanttWorkbookSettingsTests
     [InlineData(GanttAutoRefresh.SettingKey)]
     [InlineData(GanttPngExport.TargetSettingKey)]
     [InlineData(GanttPngExport.FolderSettingKey)]
+    [InlineData(WorkingCalendarSettings.WorkingDaysKey)]
+    [InlineData(WorkingCalendarSettings.WorkingHolidaysKey)]
     public void The_user_preferences_are_workbook_global(string key) =>
         Assert.True(GanttWorkbookSettings.IsWorkbookGlobal(key));
 
@@ -18,6 +20,7 @@ public class GanttWorkbookSettingsTests
     [InlineData("ChartTitle")]
     [InlineData("TimeScale")]
     [InlineData("PlotStartDate")]
+    [InlineData(GanttDurationModes.SettingKey)]
     [InlineData(GanttColumnVisibility.SettingKey)]
     public void Chart_presentation_keys_are_not_workbook_global(string key) =>
         Assert.False(GanttWorkbookSettings.IsWorkbookGlobal(key));

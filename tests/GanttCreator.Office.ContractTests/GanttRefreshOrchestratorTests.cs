@@ -53,6 +53,69 @@ public class GanttRefreshOrchestratorTests
     }
 
     [Fact]
+    public void An_unreadable_duration_mode_refuses_before_any_mutation()
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows = ValidRows(),
+            Settings = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [GanttDurationModes.SettingKey] = "Working",
+            },
+        };
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.ConfigurationUnreadable, outcome.Refusal);
+        Assert.Empty(fakes.Shapes.Calls);
+    }
+
+    [Fact]
+    public void A_working_day_refresh_carries_the_zero_day_warning_and_writes_the_suffixed_text()
+    {
+        // 2026-04-18 is a Saturday and 2026-04-19 a Sunday, so the span contains no
+        // working day: the value is legal, and the finding is the warning R5.25 adds.
+        RefreshFakes fakes = new()
+        {
+            Rows =
+            [
+                Row(
+                    rowNumber: 1,
+                    id: null,
+                    type: "As-Planned Activity",
+                    description: "Weekend",
+                    start: new DateOnly(2026, 4, 18),
+                    finish: new DateOnly(2026, 4, 19)),
+            ],
+            Settings = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [GanttDurationModes.SettingKey] = nameof(GanttDurationMode.WorkingDays),
+            },
+        };
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
+
+        Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
+        Assert.Contains(
+            outcome.ValidationIssues,
+            issue => issue.Code == GanttValidationCodes.DurationNoWorkingDays
+                && issue.Severity == GanttValidationSeverity.Warning
+                && issue.Field == "Duration");
+        Assert.Equal("0 w/d", Assert.Single(fakes.LastDurationPlan!.Writes).Text);
+
+        // The finding must also reach the single highlight pass, anchored on the Duration
+        // column, which is what paints the cell amber.
+        int durationColumn = GanttTableSchema.Default.Columns.ToList()
+            .FindIndex(column => column.Name == "Duration") + 1;
+        IReadOnlyList<HighlightTarget> targets = Assert.Single(fakes.HighlightReconciliations);
+        Assert.Contains(
+            targets,
+            target => target.Row == 1
+                && target.Column == durationColumn
+                && target.Severity == GanttValidationSeverity.Warning);
+    }
+
+    [Fact]
     public void A_successful_full_reconciliation_clears_the_pending_change_batch()
     {
         RefreshFakes fakes = new() { Rows = ValidRows() };

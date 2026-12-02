@@ -152,7 +152,14 @@ internal static class RibbonSnapshotFactory
                 ActiveSheetIsGanttSheet: activeSheetIsGantt,
                 IsCustomSize: previous.IsCustomSize,
                 SizeWidthCm: previous.SizeWidthCm,
-                SizeHeightCm: previous.SizeHeightCm));
+                SizeHeightCm: previous.SizeHeightCm)
+            {
+                // R5.25: DurationMode is a NON-positional record member, so the positional
+                // construction above does not carry it. Live defect 2026-12-02: every capture
+                // republished calendar days, so after a working-day write the split button read
+                // "Calendar days" and the toggles could not switch back.
+                DurationMode = previous.DurationMode,
+            });
         }
         catch (Exception exception)
         {

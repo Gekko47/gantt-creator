@@ -204,7 +204,8 @@ public sealed class PanelRowProjectionTests
             parent, "Phase", position, "#112233", "#445566", true, 7)
         {
             ActivityId = "A-100",
-            DurationText = "12",
+            // R5.25: the cell carries the unit suffix; the copy reproduces it verbatim.
+            DurationText = "12 w/d",
         };
         GanttEvent blank = new(
             2, GanttRowId.New(), null, null, GanttEntityType.AsPlannedMilestone, null, null, null,
@@ -222,7 +223,7 @@ public sealed class PanelRowProjectionTests
                 "work",
                 GanttDateFormatting.Format(start, GanttDateDisplayFormat.DdMMyyyy),
                 GanttDateFormatting.Format(finish, GanttDateDisplayFormat.DdMMyyyy),
-                "12",
+                "12 w/d",
                 lane.Value,
                 "2",
                 parent.Value,

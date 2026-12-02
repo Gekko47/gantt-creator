@@ -212,6 +212,13 @@ internal sealed record RibbonState(
     double SizeHeightCm = 0)
 {
     /// <summary>
+    /// The chart's stored duration display mode (R5.25). It is a non-positional member so
+    /// the existing snapshot constructions keep their shape and the mode simply defaults
+    /// until the first workbook read.
+    /// </summary>
+    internal GanttDurationMode DurationMode { get; init; } = GanttDurationModes.Default;
+
+    /// <summary>
     /// The snapshot before any successful capture. No fact is known, so every
     /// gated control starts disabled and is enabled by the first refresh
     /// (docs/03-ROADMAP.md R1.5). The scale and margin default to the catalogue
@@ -372,7 +379,15 @@ internal sealed record RibbonState(
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet && !PlotStartAuto,
         RibbonControlIds.PlotFinishCalendar =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet && !PlotFinishAuto,
-        RibbonControlIds.PlotTimeScale =>
+        // R5.25: the duration mode control is chart presentation beside the time scale,
+        // so it shares the Chart group's gate. The split container and every row are named
+        // so the truth table never disagrees with the document (owner report 2026-12-02).
+        RibbonControlIds.PlotTimeScale
+            or RibbonControlIds.DurationModeSplit
+            or RibbonControlIds.DurationModePrimary
+            or RibbonControlIds.DurationModeCalendar
+            or RibbonControlIds.DurationModeWorking
+            or RibbonControlIds.WorkdaySettings =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
         RibbonControlIds.Margin =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,

@@ -290,6 +290,20 @@ public static class GanttSchemaVersion
     /// is Initialise, which is the only creation path and has no active users to migrate.
     /// </para>
     /// <para>
+    /// <b>Version 33 is R5.25's working calendar and duration display mode.</b>
+    /// <c>tblGanttSettings</c> gains three appended keys: <c>DurationMode</c>,
+    /// <c>WorkingDays</c> and <c>WorkingHolidays</c>. The calendar is workbook-global —
+    /// one working week and one holiday list shared by every chart sheet — while the
+    /// display mode is chart-scoped through the R11.3c override table, with the default
+    /// chart writing the global row. No <c>tblGanttData</c> column changes: <c>Duration</c>
+    /// keeps its name, order, visibility and locked state, and only its text gains a
+    /// <c>c/d</c> or <c>w/d</c> unit suffix. The three keys are appended so a version-32
+    /// key list is an exact prefix and the additive repair (ADR-0073) upgrades a
+    /// version-32 workbook in place; the settings anchor and the chart-settings anchor do
+    /// not move. The catalogue hash re-pins because the settings list and the seed line
+    /// both change.
+    /// </para>
+    /// <para>
     /// <b>Version 32 is R11.3c's per-chart settings override table.</b>
     /// <c>_GanttCreatorConfig</c> gains <c>tblGanttChartSettings</c>
     /// (<c>ChartId</c>, <c>SettingKey</c>, <c>SettingValue</c>), which carries only the keys a
@@ -314,5 +328,5 @@ public static class GanttSchemaVersion
     /// is Initialise (ADR-0029 D6, no migration).
     /// </para>
     /// </remarks>
-    public const int CurrentSchemaVersion = 32;
+    public const int CurrentSchemaVersion = 33;
 }

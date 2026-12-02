@@ -175,6 +175,17 @@
               <item id="Week" label="Week"/>
             </dropDown>
           </box>
+          <!-- R5.25: Duration is the chart's display mode beside the scale. The primary
+               names and toggles the mode; the menu holds the two mutually exclusive
+               toggles and the workbook working-calendar editor. -->
+          <splitButton id="spbDurationMode" size="large" getEnabled="GetEnabled">
+            <button id="btnDurationMode" getLabel="GetDurationModeLabel" getImage="GetGlyph" keytip="DU" screentip="Duration display" supertip="Shows Duration as calendar days (n c/d) or working days (n w/d). Click to switch; open the menu for the two modes and the workbook's working days." getEnabled="GetEnabled" onAction="OnDurationModePrimaryClick"/>
+            <menu id="mnuDurationMode">
+              <toggleButton id="btnDurationCalendar" label="Calendar days (n c/d)" keytip="DA" screentip="Calendar-day duration" supertip="Counts every day of the span, including weekends and holidays. The choice is saved for this chart." getEnabled="GetEnabled" getPressed="GetDurationCalendarPressed" onAction="OnDurationModeClick"/>
+              <toggleButton id="btnDurationWorking" label="Working days (n w/d)" keytip="DW" screentip="Working-day duration" supertip="Counts only the workbook's working days that are not listed holidays. The choice is saved for this chart." getEnabled="GetEnabled" getPressed="GetDurationWorkingPressed" onAction="OnDurationModeClick"/>
+              <button id="btnWorkDaySettings" label="Work day settings..." keytip="WD" screentip="Edit the working calendar" supertip="Chooses which weekdays are working days and records custom public or bank holidays. The calendar applies to every Gantt chart sheet in this workbook." getEnabled="GetEnabled" onAction="OnWorkdaySettingsClick"/>
+            </menu>
+          </splitButton>
         </group>
         <group id="grpPlotSize" label="Size" getVisible="GetVisible">
           <!-- R5.16a: the four preset rows are one dropdown that also shows the

@@ -77,6 +77,27 @@ public sealed class RibbonStateGateTests : IDisposable
     /// active-Gantt-sheet gate rather than the looser workbook-presence one.
     /// </summary>
     [Fact]
+    public void The_duration_controls_gate_on_an_initialised_gantt_sheet()
+    {
+        // R5.25: the split button, its rows and the settings row are chart commands, so
+        // they share the Chart group's gate. The container is named in the truth table as
+        // well, so the arrow cannot stay live beside a disabled primary.
+        var unarmed = new RibbonStateService();
+        Assert.False(unarmed.GetEnabled(RibbonControlIds.DurationModeSplit));
+        Assert.False(unarmed.GetEnabled(RibbonControlIds.WorkdaySettings));
+
+        var service = ArmedWithTableRead(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            GanttTableReadOutcome.Ok([Row(1, "As-Planned Activity")]));
+
+        Assert.True(service.GetEnabled(RibbonControlIds.DurationModeSplit));
+        Assert.True(service.GetEnabled(RibbonControlIds.DurationModePrimary));
+        Assert.True(service.GetEnabled(RibbonControlIds.DurationModeCalendar));
+        Assert.True(service.GetEnabled(RibbonControlIds.DurationModeWorking));
+        Assert.True(service.GetEnabled(RibbonControlIds.WorkdaySettings));
+    }
+
+    [Fact]
     public void Duplicate_chart_is_enabled_on_a_ready_workbook_on_the_gantt_sheet()
     {
         // Ready needs a readable table AND a present configuration; the configuration is

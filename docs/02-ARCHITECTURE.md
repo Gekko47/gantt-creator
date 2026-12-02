@@ -107,7 +107,7 @@ The configuration worksheet contains versioned tables/ranges only:
 | `tblGanttTypes` | Materialised built-in Type values, display names, entity kind, date mode, default style and capability flags |
 | `tblGanttStyles` | Workbook style presets and user-approved custom named styles, including explicit default/allowed label positions and colour-override capability (ADR-0009) |
 | `tblGanttMetrics` | Rectangle heights, milestone size, gaps, line widths and other named geometry tokens |
-| `tblGanttSettings` | First-release chart/export/plot settings as key/value rows; written by approved dialogs only (ADR-0007 D3) |
+| `tblGanttSettings` | First-release chart/export/plot settings as key/value rows; written by approved dialogs only (ADR-0007 D3). Includes the workbook-global working week and holiday list (`WorkingDays`, `WorkingHolidays`) and the duration display mode (`DurationMode`) added by R5.25 (ADR-0079); the two calendar keys may never be per-chart overrides |
 | `tblGanttConfig` | Schema version, catalogue hash, workbook ID and add-in version last used |
 | `GanttCreator.TypeOptions` | Workbook name referring to the active Type display-name range used by data validation |
 

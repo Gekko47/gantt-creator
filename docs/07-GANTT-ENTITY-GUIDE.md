@@ -287,6 +287,7 @@ The style dialog must show a contrast warning when text/fill combinations are di
 - `PlotBounds` begins below the period header and excludes the data panel.
 - X coordinates derive only from `TimeScale`; Y coordinates derive only from lane/stack layout.
 - `TimeScale.DateToX(date)` maps the start of that calendar day. Activity dates are inclusive: `DurationDays = Finish.DayNumber - Start.DayNumber + 1`; the activity left edge is `DateToX(Start)`, its width is `DurationDays * DayWidth`, and its right edge is `left + width`. The `Finish` value is never incremented. Milestones and delineators are point events: `centreX = DateToX(EventDate)`. Do not add half a day or inherit the activity duration rule.
+- **`Duration` is a display-only text value (R5.25, ADR-0079).** Calendar-day mode writes `n c/d`, working-day mode writes `n w/d`. The working count filters the same inclusive span by the workbook's working week and holiday list; a non-working endpoint simply does not count and `0 w/d` is a legal value carrying a non-blocking `DurationNoWorkingDays` warning. The text never feeds geometry: bar width stays the inclusive calendar-day count above, in both modes.
 - Dates before/after the time range are clipped at `PlotBounds.Left/Right`.
 - An event wholly outside the time range emits no bar/marker but may produce a warning according to validation policy.
 - Use one edge-rounding pass when translating points to Excel `Single` geometry or raster pixels.

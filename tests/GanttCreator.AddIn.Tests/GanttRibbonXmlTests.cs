@@ -439,6 +439,10 @@ public sealed class GanttRibbonXmlTests
                 // so an enabled picker can never sit beside a disabled box.
                 RibbonControlIds.PlotStartCalendar,
                 RibbonControlIds.PlotFinishCalendar,
+                // R5.25: the duration split's primary and its Work day settings row sit
+                // in the Chart group after the two calendar pickers.
+                RibbonControlIds.DurationModePrimary,
+                RibbonControlIds.WorkdaySettings,
                 // Owner request 2026-12-02: the Sheet group order is Refresh, then the
                 // stack, then the Fix split the owner placed last.
                 RibbonControlIds.RefreshSheet,
@@ -461,6 +465,11 @@ public sealed class GanttRibbonXmlTests
                 RibbonControlIds.ExportPng,
                 RibbonControlIds.Diagnostics,
                 RibbonControlIds.OpenLog,
+                // R5.25: the two mutually exclusive duration mode toggles sit in the Chart
+                // group's menu, so they precede the Sheet group's auto-refresh toggle in
+                // document order.
+                RibbonControlIds.DurationModeCalendar,
+                RibbonControlIds.DurationModeWorking,
                 // Owner ruling 2026-11-09: the CHART and CELL lock toggles replace the shape pair.
                 // They are gated on workbook + initialised alone — a toggle must always be reachable,
                 // because its state is what the user came to change. R5.18e stacks them with the
@@ -632,6 +641,61 @@ public sealed class GanttRibbonXmlTests
         Assert.DoesNotContain(
             doc.Descendants(ns + "dropDown"),
             element => element.Attribute("id")?.Value == "ddnColumnVisibility");
+    }
+
+    [Fact]
+    public void The_duration_control_is_a_split_button_with_two_toggles_and_the_settings_row()
+    {
+        // R5.25: the primary names and toggles the mode; the menu holds the two mutually
+        // exclusive mode toggles and the Work day settings row. The child order is the
+        // Office 2010 schema's: button first, then menu.
+        string xml = Ribbon.GetCustomUI(WorkbookRibbonId)!;
+        XDocument doc = XDocument.Parse(xml);
+        XNamespace ns = NamespaceCustomUI2010;
+
+        XElement split = Assert.Single(
+            doc.Descendants(ns + "splitButton"),
+            element => element.Attribute("id")?.Value == RibbonControlIds.DurationModeSplit);
+
+        Assert.Equal("large", split.Attribute("size")?.Value);
+        Assert.NotNull(split.Attribute("getEnabled"));
+        Assert.Equal(
+            ["button", "menu"],
+            split.Elements().Select(element => element.Name.LocalName));
+
+        XElement primary = Assert.Single(split.Elements(ns + "button"));
+        Assert.Equal(RibbonControlIds.DurationModePrimary, primary.Attribute("id")?.Value);
+        Assert.Equal("GetDurationModeLabel", primary.Attribute("getLabel")?.Value);
+        // RibbonX rejects 'label' and 'getLabel' on the same element (live error
+        // 0x80004005, line 182). The dynamic label is the only one allowed here.
+        Assert.Null(primary.Attribute("label"));
+        Assert.Equal("GetGlyph", primary.Attribute("getImage")?.Value);
+        Assert.Equal("OnDurationModePrimaryClick", primary.Attribute("onAction")?.Value);
+
+        XElement menu = Assert.Single(split.Elements(ns + "menu"));
+        Assert.Equal(RibbonControlIds.DurationModeMenu, menu.Attribute("id")?.Value);
+        Assert.Null(menu.Attribute("getEnabled"));
+        Assert.Equal(
+            ["toggleButton", "toggleButton", "button"],
+            menu.Elements().Select(element => element.Name.LocalName));
+        Assert.Equal(
+            [
+                RibbonControlIds.DurationModeCalendar,
+                RibbonControlIds.DurationModeWorking,
+                RibbonControlIds.WorkdaySettings,
+            ],
+            menu.Elements().Select(element => element.Attribute("id")!.Value));
+
+        Assert.All(
+            menu.Elements(ns + "toggleButton"),
+            row =>
+            {
+                Assert.Equal("OnDurationModeClick", row.Attribute("onAction")?.Value);
+                Assert.NotNull(row.Attribute("getPressed"));
+            });
+        Assert.Equal(
+            "OnWorkdaySettingsClick",
+            menu.Elements(ns + "button").Single().Attribute("onAction")?.Value);
     }
 
     [Fact]
@@ -863,8 +927,10 @@ public sealed class GanttRibbonXmlTests
         string xml = Ribbon.GetCustomUI(WorkbookRibbonId)!;
         XDocument doc = XDocument.Parse(xml);
 
+        // R5.25 review: toggleButton joins the query. It was omitted, so the duplicate
+        // keytip between a menu toggle and a top-level button went unreported.
         List<XElement> actionable = [.. doc.Descendants()
-            .Where(element => element.Name.LocalName is "button" or "dropDown" or "checkBox" or "editBox")];
+            .Where(element => element.Name.LocalName is "button" or "toggleButton" or "dropDown" or "checkBox" or "editBox")];
         Assert.NotEmpty(actionable);
 
         foreach (XElement control in actionable)

@@ -638,6 +638,44 @@ public sealed class RibbonStateSnapshotTests : IDisposable
             record => record.Contains("gantt.ribbon snapshot kept-previous", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// R5.25 regression: one snapshot capture must carry the chart's duration mode forward.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="GanttDurationMode"/> is a NON-POSITIONAL record member, while
+    /// <see cref="RibbonSnapshotFactory.Capture"/> builds a fresh positional state. Before this
+    /// fact the mode silently fell back to its default on every capture, so each pass republished
+    /// "calendar days" after a successful working-day write. Live symptom 2026-12-02: the table
+    /// showed <c>w/d</c> while the split button read "Calendar days" and the calendar toggle could
+    /// not switch back, because the service then believed the mode already matched the request.
+    /// </remarks>
+    [Fact]
+    public void A_snapshot_capture_keeps_the_duration_mode()
+    {
+        using var log = new CapturingLog();
+        var boundary = new CommandBoundary(presenter: _ => { });
+        boundary.SetLog(log);
+        SnapshotSources sources = new(
+            ApplicationAdapter: null,
+            LogAvailableSource: null,
+            SelectionIdentifier: null,
+            TableReader: null,
+            CatalogueReader: null,
+            LastTableRows: [],
+            CommandBoundary: boundary);
+        RibbonState previous = RibbonState.Initial with
+        {
+            DurationMode = GanttDurationMode.WorkingDays,
+        };
+
+        RibbonState captured = RibbonSnapshotFactory.Capture(
+            sources,
+            previous,
+            new SnapshotProbeFacts(SheetInitialised: true));
+
+        Assert.Equal(GanttDurationMode.WorkingDays, captured.DurationMode);
+    }
+
     /// <summary>A reader that records the chart every read names, and refuses an unscoped read.</summary>
     /// <param name="rows">The rows a chart-scoped read returns; none when omitted.</param>
     private sealed class ChartAwareReader(IReadOnlyList<GanttRowDto>? rows = null) : IGanttTableReader

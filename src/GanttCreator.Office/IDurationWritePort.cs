@@ -68,7 +68,7 @@ public sealed record DurationWriteOutcome(
 public interface IDurationWritePort
 {
     /// <summary>Writes the planned <c>Duration</c> values.</summary>
-    /// <param name="plan">The plan produced by <see cref="Core.DurationCalculator.Plan"/>.</param>
+    /// <param name="plan">The plan produced by <see cref="Core.DurationCalculator"/>.</param>
     /// <param name="chart">
     /// The chart whose table is written, or <see langword="null"/> for the workbook's first chart
     /// (ADR-0078 D4). A refreshed duplicate must be named, or the write lands on another chart.

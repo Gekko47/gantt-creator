@@ -70,6 +70,7 @@
 | ADR-0070 | Pinned-font provisioning: use the Office-installed Aptos faces in place through the explicit SkiaSharp typeface loader with a fail-closed per-face identity check; no bundling | Accepted | 2026-11-23 | [`adr/0070-font-pinning.md`](adr/0070-font-pinning.md) |
 | ADR-0071 | SkiaSharp 4.157.0 as the raster renderer's drawing dependency: CPU surface with pinned antialiasing, native binary beside the XLL | Accepted | 2026-11-23 | [`adr/0071-skia-raster-renderer-dependency.md`](adr/0071-skia-raster-renderer-dependency.md) |
 | ADR-0078 | More than one Gantt chart sheet, with one shared configuration | Accepted (owner-approved 2026-11-28; probe matrix pending) | 2026-11-28 | [`adr/0078-multi-chart-sheets.md`](adr/0078-multi-chart-sheets.md) |
+| ADR-0079 | `Duration` is shown as `n c/d` or `n w/d` from a workbook-global working calendar; the mode is per chart and a `0 w/d` span is warned | Accepted (owner decisions 2026-12-02; UI slice owed) | 2026-12-02 | [`adr/0079-working-day-duration.md`](adr/0079-working-day-duration.md) |
 
 **ADR-0052 through ADR-0055 have files but no index row.** They are implemented
 and cited by other records (verified shape skip, command-scoped shape updates,

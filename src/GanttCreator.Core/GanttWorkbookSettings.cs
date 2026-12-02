@@ -32,6 +32,13 @@ public static class GanttWorkbookSettings
         GanttAutoRefresh.SettingKey,
         GanttPngExport.TargetSettingKey,
         GanttPngExport.FolderSettingKey,
+
+        // R5.25: one working week and one holiday list are shared by every chart
+        // sheet, so a duplicated chart can never carry its own copy. The duration
+        // display mode is deliberately absent: it is chart presentation, like the
+        // time scale it sits beside.
+        WorkingCalendarSettings.WorkingDaysKey,
+        WorkingCalendarSettings.WorkingHolidaysKey,
     };
 
     /// <summary>

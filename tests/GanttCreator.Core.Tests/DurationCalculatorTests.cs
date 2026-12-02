@@ -57,7 +57,9 @@ public sealed class DurationCalculatorTests
             out string? text,
             out _));
 
-        Assert.Equal((finishDay - startDay + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), text);
+        Assert.Equal(
+            GanttDurationModes.Format(finishDay - startDay + 1, GanttDurationMode.CalendarDays),
+            text);
     }
 
     [Fact]
@@ -73,7 +75,7 @@ public sealed class DurationCalculatorTests
             out string? text,
             out _));
 
-        Assert.Equal("1", text);
+        Assert.Equal("1 c/d", text);
     }
 
     [Fact]
@@ -88,7 +90,7 @@ public sealed class DurationCalculatorTests
             out _));
 
         // Sep 28, 29, 30, Oct 1, 2, 3.
-        Assert.Equal("6", text);
+        Assert.Equal("6 c/d", text);
     }
 
     [Fact]
@@ -102,7 +104,7 @@ public sealed class DurationCalculatorTests
             out string? text,
             out _));
 
-        Assert.Equal("4", text);
+        Assert.Equal("4 c/d", text);
     }
 
     [Fact]
@@ -170,7 +172,7 @@ public sealed class DurationCalculatorTests
             out string? text,
             out _));
 
-        Assert.Equal("4", text);
+        Assert.Equal("4 c/d", text);
     }
 
     [Fact]
@@ -276,11 +278,23 @@ public sealed class DurationCalculatorTests
             Event(3, GanttEntityType.AsPlannedActivity, Day(1), Day(10)),
         ];
 
-        DurationWritePlan plan = DurationCalculator.Plan(events, Current((2, "5"), (3, "99")));
+        DurationWritePlan plan = DurationCalculator.Plan(events, Current((2, "5 c/d"), (3, "99")));
 
         DurationWrite only = Assert.Single(plan.Writes);
         Assert.Equal(3, only.RowNumber);
-        Assert.Equal("10", only.Text);
+        Assert.Equal("10 c/d", only.Text);
+    }
+
+    [Fact]
+    public void A_stale_bare_number_from_a_previous_schema_is_rewritten_with_the_unit()
+    {
+        // Every upgraded workbook carries bare numbers from before R5.25. The first pass
+        // must rewrite them, which is the visible contract change the work item states.
+        List<GanttEvent> events = [Event(2, GanttEntityType.AsPlannedActivity, Day(1), Day(5))];
+
+        DurationWritePlan plan = DurationCalculator.Plan(events, Current((2, "5")));
+
+        Assert.Equal("5 c/d", Assert.Single(plan.Writes).Text);
     }
 
     [Fact]
@@ -288,7 +302,7 @@ public sealed class DurationCalculatorTests
     {
         List<GanttEvent> events = [Event(2, GanttEntityType.AsPlannedActivity, Day(1), Day(5))];
 
-        DurationWritePlan plan = DurationCalculator.Plan(events, Current((2, "5")));
+        DurationWritePlan plan = DurationCalculator.Plan(events, Current((2, "5 c/d")));
 
         Assert.Empty(plan.Writes);
         Assert.Equal(0, plan.WriteCount);
@@ -342,5 +356,198 @@ public sealed class DurationCalculatorTests
 
         Assert.Throws<ArgumentNullException>(() => DurationCalculator.Plan(events, null!));
         Assert.Throws<ArgumentNullException>(() => DurationCalculator.Plan(null!, Current()));
+    }
+
+    [Theory]
+    [InlineData(20, 20, "1 c/d", "1 w/d")]
+    [InlineData(20, 22, "3 c/d", "3 w/d")]
+    [InlineData(17, 20, "4 c/d", "2 w/d")]
+    public void The_binding_examples_hold_in_both_modes(
+        int startDay,
+        int finishDay,
+        string calendarText,
+        string workingText)
+    {
+        // 2026-04-20 is a Monday and 2026-04-17 a Friday, which is what makes these
+        // the owner's three stated examples rather than three arbitrary spans.
+        DateOnly start = new(2026, 4, startDay);
+        DateOnly finish = new(2026, 4, finishDay);
+
+        Assert.True(DurationCalculator.TryCalculate(
+            2,
+            GanttEntityType.AsPlannedActivity,
+            start,
+            finish,
+            GanttDurationMode.CalendarDays,
+            WorkingDayCalendar.Default,
+            out string? calendarModeText,
+            out _));
+
+        Assert.True(DurationCalculator.TryCalculate(
+            2,
+            GanttEntityType.AsPlannedActivity,
+            start,
+            finish,
+            GanttDurationMode.WorkingDays,
+            WorkingDayCalendar.Default,
+            out string? workingModeText,
+            out _));
+
+        Assert.Equal(calendarText, calendarModeText);
+        Assert.Equal(workingText, workingModeText);
+    }
+
+    [Fact]
+    public void A_wholly_non_working_span_is_zero_working_days()
+    {
+        Assert.True(DurationCalculator.TryCalculate(
+            2,
+            GanttEntityType.AsPlannedActivity,
+            new DateOnly(2026, 4, 18),
+            new DateOnly(2026, 4, 19),
+            GanttDurationMode.WorkingDays,
+            WorkingDayCalendar.Default,
+            out string? text,
+            out _));
+
+        Assert.Equal("0 w/d", text);
+    }
+
+    [Fact]
+    public void A_milestone_keeps_the_marker_in_working_mode()
+    {
+        Assert.True(DurationCalculator.TryCalculate(
+            2,
+            GanttEntityType.AsPlannedMilestone,
+            Day(5),
+            finish: null,
+            GanttDurationMode.WorkingDays,
+            WorkingDayCalendar.Default,
+            out string? text,
+            out _));
+
+        Assert.Equal(DurationCalculator.NonDurationMarker, text);
+    }
+
+    [Fact]
+    public void A_structural_row_stays_blank_in_working_mode()
+    {
+        Assert.True(DurationCalculator.TryCalculate(
+            2,
+            GanttEntityType.Splitter,
+            start: null,
+            finish: null,
+            GanttDurationMode.WorkingDays,
+            WorkingDayCalendar.Default,
+            out string? text,
+            out _));
+
+        Assert.Equal(string.Empty, text);
+    }
+
+    [Fact]
+    public void The_plan_warns_once_when_a_span_has_no_working_day()
+    {
+        List<GanttEvent> events =
+        [
+            Event(2, GanttEntityType.AsPlannedActivity, new DateOnly(2026, 4, 18), new DateOnly(2026, 4, 19)),
+        ];
+
+        DurationWritePlan plan = DurationCalculator.Plan(
+            events,
+            Current(),
+            GanttDurationMode.WorkingDays,
+            WorkingDayCalendar.Default);
+
+        Assert.Equal("0 w/d", Assert.Single(plan.Writes).Text);
+
+        GanttValidationIssue warning = Assert.Single(plan.Warnings);
+        Assert.Equal(2, warning.RowNumber);
+        Assert.Equal("Duration", warning.Field);
+        Assert.Equal(GanttValidationCodes.DurationNoWorkingDays, warning.Code);
+        Assert.Equal(GanttValidationSeverity.Warning, warning.Severity);
+    }
+
+    [Fact]
+    public void The_plan_does_not_warn_in_calendar_mode_or_for_one_working_day()
+    {
+        List<GanttEvent> weekend =
+        [
+            Event(2, GanttEntityType.AsPlannedActivity, new DateOnly(2026, 4, 18), new DateOnly(2026, 4, 19)),
+        ];
+
+        Assert.Empty(DurationCalculator.Plan(
+            weekend,
+            Current(),
+            GanttDurationMode.CalendarDays,
+            WorkingDayCalendar.Default).Warnings);
+
+        List<GanttEvent> monday =
+        [
+            Event(3, GanttEntityType.AsPlannedActivity, new DateOnly(2026, 4, 20), new DateOnly(2026, 4, 20)),
+        ];
+
+        Assert.Empty(DurationCalculator.Plan(
+            monday,
+            Current(),
+            GanttDurationMode.WorkingDays,
+            WorkingDayCalendar.Default).Warnings);
+    }
+
+    [Fact]
+    public void A_calendar_suffix_from_the_other_mode_is_rewritten()
+    {
+        List<GanttEvent> events =
+        [
+            Event(2, GanttEntityType.AsPlannedActivity, new DateOnly(2026, 4, 17), new DateOnly(2026, 4, 20)),
+        ];
+
+        DurationWritePlan plan = DurationCalculator.Plan(
+            events,
+            Current((2, "4 c/d")),
+            GanttDurationMode.WorkingDays,
+            WorkingDayCalendar.Default);
+
+        Assert.Equal("2 w/d", Assert.Single(plan.Writes).Text);
+    }
+
+    [Fact]
+    public void An_undefined_mode_is_refused_rather_than_defaulted()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DurationCalculator.TryCalculate(
+            2,
+            GanttEntityType.AsPlannedActivity,
+            Day(1),
+            Day(5),
+            (GanttDurationMode)9,
+            WorkingDayCalendar.Default,
+            out _,
+            out _));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => DurationCalculator.Plan(
+            [],
+            Current(),
+            (GanttDurationMode)9,
+            WorkingDayCalendar.Default));
+    }
+
+    [Fact]
+    public void A_null_calendar_is_refused()
+    {
+        Assert.Throws<ArgumentNullException>(() => DurationCalculator.TryCalculate(
+            2,
+            GanttEntityType.AsPlannedActivity,
+            Day(1),
+            Day(5),
+            GanttDurationMode.WorkingDays,
+            null!,
+            out _,
+            out _));
+
+        Assert.Throws<ArgumentNullException>(() => DurationCalculator.Plan(
+            [],
+            Current(),
+            GanttDurationMode.WorkingDays,
+            null!));
     }
 }

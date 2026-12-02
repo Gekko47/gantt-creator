@@ -838,6 +838,93 @@ public class ConfigCatalogueReaderTests
             ConfigGraph.BuildReader(fake).Read());
     }
 
+    [Fact]
+    public void Read_refuses_an_unknown_duration_mode()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        int index = GanttCatalogues.Settings.ToList()
+            .FindIndex(setting => setting.Key == GanttDurationModes.SettingKey);
+        Assert.True(index >= 0, "DurationMode must be in the settings catalogue.");
+        fake.Tables[3].Body[index][1] = "Working";
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigGraph.BuildReader(fake).Read());
+    }
+
+    [Fact]
+    public void Read_refuses_an_unknown_working_week_day()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        int index = GanttCatalogues.Settings.ToList()
+            .FindIndex(setting => setting.Key == WorkingCalendarSettings.WorkingDaysKey);
+        Assert.True(index >= 0, "WorkingDays must be in the settings catalogue.");
+        fake.Tables[3].Body[index][1] = "Mon,Funday";
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigGraph.BuildReader(fake).Read());
+    }
+
+    [Fact]
+    public void Read_refuses_a_holiday_that_is_not_an_iso_date()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        int index = GanttCatalogues.Settings.ToList()
+            .FindIndex(setting => setting.Key == WorkingCalendarSettings.WorkingHolidaysKey);
+        Assert.True(index >= 0, "WorkingHolidays must be in the settings catalogue.");
+        fake.Tables[3].Body[index][1] = "25/12/2026";
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigGraph.BuildReader(fake).Read());
+    }
+
+    [Theory]
+    [InlineData("WorkingDays", "Mon,Tue")]
+    [InlineData("WorkingHolidays", "2026-12-25")]
+    public void Read_refuses_a_per_chart_working_calendar_override(string key, string value)
+    {
+        // One calendar is shared by every chart sheet, so the chart-settings table may
+        // never carry the week or the holiday list.
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            GanttChartId.New(),
+            new Dictionary<string, string?> { ["ChartTitle"] = "Chart B" }).Succeeded);
+        ConfigSheetFake.TableFake table = Assert.Single(
+            fake.Tables,
+            candidate => candidate.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        table.Body[0][1] = key;
+        table.Body[0][2] = value;
+
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigGraph.BuildReader(fake).Read());
+    }
+
+    [Fact]
+    public void Read_accepts_a_per_chart_duration_mode_override()
+    {
+        var fake = new ConfigSheetFake();
+        _ = ConfigGraph.BuildWriter(fake).Write();
+        ExcelConfigCatalogueWriter writer = ConfigGraph.BuildWriter(fake);
+        Assert.True(writer.WriteChartSettings(
+            GanttChartId.New(),
+            new Dictionary<string, string?> { ["ChartTitle"] = "Chart B" }).Succeeded);
+        ConfigSheetFake.TableFake table = Assert.Single(
+            fake.Tables,
+            candidate => candidate.CurrentName == GanttCatalogues.ChartSettingsTableName);
+        table.Body[0][1] = GanttDurationModes.SettingKey;
+        table.Body[0][2] = nameof(GanttDurationMode.WorkingDays);
+
+        Assert.True(ConfigGraph.BuildReader(fake).Read().Succeeded);
+    }
+
     [Theory]
     [InlineData("Month", "MM")]
     [InlineData("Month", "MMM")]

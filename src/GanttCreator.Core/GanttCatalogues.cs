@@ -90,9 +90,11 @@ public static class GanttCatalogues
     /// <c>AutoRefreshEnabled</c> key took it to 28 keys reaching row 98, so it
     /// moved again to A100. R8.8's two PNG-export settings took it to 30 keys
     /// reaching row 100, so it moved once more to A102. R8.9's two custom-size
-    /// settings took it to 32 keys reaching row 102, so it moved to A104. The
-    /// blank-row invariant test ties every anchor to the catalogue sizes, so future growth fails
-    /// there first.
+    /// settings took it to 32 keys reaching row 102, so it moved to A104. R11.2
+    /// then retired three keys, leaving four blank rows; R5.25's three settings
+    /// return the table to 32 keys reaching row 102, so A104 keeps its required
+    /// blank row at 103. The blank-row invariant test ties every anchor to the
+    /// catalogue sizes, so future growth fails there first.
     /// </summary>
     public const string ConfigAnchor = "A104";
 
@@ -483,6 +485,23 @@ public static class GanttCatalogues
         // A4 landscape so switching to Custom starts from a familiar page.
         new("SizeWidthCm", "29.7"),
         new("SizeHeightCm", "21.0"),
+
+        // Schema version 33 (R5.25). The `Duration` display mode and the workbook's
+        // working calendar. All three are appended so a version-32 key list is an exact
+        // prefix and the additive repair (ADR-0073) can upgrade the workbook in place.
+        //
+        // `DurationMode` is per chart through the override table, but the default chart
+        // still writes this global row, exactly as it writes every other setting. The
+        // calendar keys are deliberately workbook-global: one working week and one
+        // holiday list are shared by every chart sheet, and the chart-settings validator
+        // refuses them as overrides so two charts cannot disagree about the calendar.
+        //
+        // The calendar is configuration metadata, not schedule data: no activity, date,
+        // or description is stored here, and the VeryHidden sheet remains the only
+        // workbook-scoped home the invariant permits.
+        new(GanttDurationModes.SettingKey, GanttDurationModes.DefaultText),
+        new(WorkingCalendarSettings.WorkingDaysKey, WorkingCalendarSettings.DefaultWorkingDays),
+        new(WorkingCalendarSettings.WorkingHolidaysKey, WorkingCalendarSettings.EmptyHolidays),
     ];
 
     private static readonly Dictionary<string, Func<GanttStylePreset>> _resolvers = new(StringComparer.Ordinal)

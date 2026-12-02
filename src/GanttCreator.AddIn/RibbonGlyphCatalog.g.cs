@@ -99,6 +99,7 @@ internal static class RibbonGlyphCatalog
         ["btnPlotStartCalendar"] = new Entry("calendar", 16),
         ["btnPlotFinishCalendar"] = new Entry("calendar", 16),
         ["btnRefreshSheet"] = new Entry("refresh-chart", 32),
+        ["btnDurationMode"] = new Entry("duration-mode", 32),
         ["btnCopyEditable"] = new Entry("copy-editable", 32),
         ["btnSendToPowerPoint"] = new Entry("send-to-powerpoint", 32),
         ["btnExportPng"] = new Entry("export-png", 32),

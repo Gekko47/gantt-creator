@@ -816,6 +816,19 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
             return ConfigReadRefusalReason.ValueOutOfRange;
         }
 
+        // R5.25. The mode is one closed token and the two calendar keys are read as a
+        // pair: a bad day token, a bad ISO date, a duplicate, an unsorted list, an empty
+        // working week, or an over-cap holiday list is refused rather than defaulted.
+        // Silently falling back to Monday–Friday would change every duration in the
+        // workbook while the configuration still looked healthy.
+        if (!GanttDurationModes.TryParse(map[GanttDurationModes.SettingKey], out _)
+            || !WorkingCalendarSettings.Parse(
+                map[WorkingCalendarSettings.WorkingDaysKey],
+                map[WorkingCalendarSettings.WorkingHolidaysKey]).Succeeded)
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
         settings = map;
         return null;
     }
@@ -887,8 +900,16 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
         // R8.8: the PNG-export target is a closed two-value set. A bad value is refused,
         // never defaulted behind the user's back, so the export never silently changes
         // where the image goes.
-        return expected.Key == GanttPngExport.TargetSettingKey
-            && !GanttPngExport.TryParse(value, out _)
+        if (expected.Key == GanttPngExport.TargetSettingKey
+            && !GanttPngExport.TryParse(value, out _))
+        {
+            return ConfigReadRefusalReason.ValueOutOfRange;
+        }
+
+        // R5.25: the duration mode is likewise a closed token, and a chart override of
+        // it is a normal case because every other ribbon setting is chart-scoped.
+        return expected.Key == GanttDurationModes.SettingKey
+            && !GanttDurationModes.TryParse(value, out _)
             ? ConfigReadRefusalReason.ValueOutOfRange
             : null;
     }
@@ -935,6 +956,13 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
 
             string key = ToText(row[1]);
             if (!approved.TryGetValue(key, out GanttSettingDefinition? definition))
+            {
+                return ConfigReadRefusalReason.CatalogueMismatch;
+            }
+
+            // R5.25: one calendar is shared by every chart sheet, so the working week
+            // and the holiday list may never be overridden per chart.
+            if (WorkingCalendarSettings.IsGlobalOnlyKey(key))
             {
                 return ConfigReadRefusalReason.CatalogueMismatch;
             }

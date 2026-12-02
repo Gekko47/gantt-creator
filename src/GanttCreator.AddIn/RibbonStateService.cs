@@ -1096,6 +1096,196 @@ internal class RibbonStateService
     }
 
     /// <summary>
+    /// Commits the duration display mode (R5.25).
+    /// </summary>
+    /// <param name="mode">The selected mode, or null when the control reported none.</param>
+    /// <remarks>
+    /// The mode is chart presentation, so the write goes through the same chart-scoped
+    /// path every other ribbon setting uses (ADR-0078 D5): a duplicated chart keeps its own
+    /// value and the default chart writes the global row. A refused write restores the
+    /// in-memory value and tells the user; a successful one schedules the coalesced pass,
+    /// so the `Duration` column re-reads in the new mode without a manual Refresh.
+    /// </remarks>
+    internal void SetDurationMode(GanttDurationMode? mode)
+    {
+        if (mode is not GanttDurationMode selected)
+        {
+            return;
+        }
+
+        if (selected == _state.DurationMode)
+        {
+            // Nothing to write, but Excel caches the label and both pressed states from the last
+            // invalidation. A ribbon showing the wrong mode must still be repainted, or the user
+            // cannot re-select the mode the control claims is already active (live defect
+            // 2026-12-02: the working-day mode rendered but the toggles read calendar days).
+            RepaintDurationModeControls();
+            return;
+        }
+
+        GanttDurationMode previous = _state.DurationMode;
+        _state = _state with { DurationMode = selected };
+
+        if (!TryWriteSettings(
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [GanttDurationModes.SettingKey] = selected.ToString(),
+                },
+                "The duration display mode could not be saved."))
+        {
+            // The refusal restored the previous mode, so the three controls must show that value
+            // again rather than the one the user just picked.
+            _state = _state with { DurationMode = previous };
+            RepaintDurationModeControls();
+            return;
+        }
+
+        RepaintDurationModeControls();
+    }
+
+    /// <summary>
+    /// Re-asks the ribbon for the duration split button's label and both toggles' pressed state (R5.25).
+    /// </summary>
+    /// <remarks>
+    /// Excel re-queries <c>getLabel</c> and <c>getPressed</c> only on an invalidation, and a
+    /// <c>toggleButton</c> is independent rather than a radio member, so a click that unpicks it
+    /// leaves the pair visibly inconsistent unless it is repainted. The mode is written from the
+    /// split primary, either toggle and the workbook read, so all three go through this one method
+    /// and cannot drift apart.
+    /// </remarks>
+    internal void RepaintDurationModeControls()
+    {
+        InvalidateControl(RibbonControlIds.DurationModePrimary);
+        InvalidateControl(RibbonControlIds.DurationModeCalendar);
+        InvalidateControl(RibbonControlIds.DurationModeWorking);
+    }
+
+    /// <summary>
+    /// Opens the Work day settings dialog and writes its calendar on OK (R5.25).
+    /// </summary>
+    /// <returns><see langword="true"/> when a calendar was written.</returns>
+    /// <remarks>
+    /// The dialog edits the workbook-global week and holiday list, so both keys go through
+    /// <see cref="WriteSettingsForActiveChart"/> and
+    /// <see cref="GanttWorkbookSettings.WorkbookGlobalKeys"/> routes them to the global rows
+    /// even when a duplicated chart is active. Cancel performs no write and no refresh.
+    /// </remarks>
+    internal bool ShowWorkdaySettingsDialog()
+    {
+        if (_catalogueReader is not { } reader || _catalogueWriter is null)
+        {
+            PresentWarning("The work day settings are unavailable because the workbook configuration is not connected.");
+            return false;
+        }
+
+        // CA1031: this runs from a ribbon callback, where an escaping exception surfaces as
+        // a host error dialog.
+#pragma warning disable CA1031
+        try
+        {
+            ConfigReadOutcome outcome = reader.Read();
+            if (!outcome.Succeeded
+                || !WorkingCalendarSettings.TryResolve(outcome.Settings, out _, out WorkingDayCalendar? calendar)
+                || calendar is null)
+            {
+                PresentWarning("The working calendar could not be read. Repair the configuration, then try again.");
+                return false;
+            }
+
+            // R5.25: the form displays dates through the workbook's own authority, so the
+            // stored setting is passed in rather than the dialog hardcoding a pattern. A
+            // future user-selectable format extends GanttDateFormatting, not this dialog.
+            // ADR-0078 D7: DateDisplayFormat is chart presentation, so a duplicated chart's
+            // override wins over the global row — the same overlay the plot rows read. The
+            // calendar keys stay global, so their resolve below keeps using the global map.
+            GanttChartRef? activeChart = ActiveChart();
+            IReadOnlyDictionary<string, string> displaySettings = activeChart is null
+                ? outcome.Settings
+                : outcome.SettingsFor(activeChart.Id);
+            GanttDateDisplayFormat dateFormat = GanttChartSettings.TryParseDateDisplayFormat(
+                displaySettings.TryGetValue("DateDisplayFormat", out string? formatText)
+                    ? formatText
+                    : null,
+                out GanttDateDisplayFormat parsedFormat)
+                ? parsedFormat
+                : GanttDateDisplayFormat.DdMMMyy;
+
+            // The preview leads with the range the chart is currently plotting, so a pending
+            // week shows its effect on the user's own chart, not only on the fixed examples.
+            DateOnly? chartStart = PlotRangeResolver.TryParsePlotDate(
+                _state.EffectivePlotStartDate, out DateOnly parsedStart)
+                ? parsedStart
+                : null;
+            DateOnly? chartFinish = PlotRangeResolver.TryParsePlotDate(
+                _state.EffectivePlotFinishDate, out DateOnly parsedFinish)
+                ? parsedFinish
+                : null;
+
+            WorkdaySettingsDraft draft = new(calendar.WorkingDays, calendar.Holidays);
+            using WorkdaySettingsForm form = new(draft, dateFormat, chartStart, chartFinish);
+            return ShowWorkdaySettingsDialog(form) == DialogResult.OK
+                && CommitWorkdaySettings(draft, calendar);
+        }
+        catch
+        {
+            PresentWarning("The work day settings dialog could not be opened.");
+            return false;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
+    /// Writes the pending work day settings draft as the two workbook-global keys (R5.25).
+    /// </summary>
+    /// <param name="draft">The pending calendar.</param>
+    /// <param name="stored">The calendar the workbook already holds, when known.</param>
+    /// <returns>
+    /// <see langword="true"/> when the calendar was written, or was already stored unchanged.
+    /// </returns>
+    /// <remarks>
+    /// Extracted from the dialog path so the commit — validation, the exact two keys, the
+    /// global routing and the no-write refusal — is testable without a window. A draft with
+    /// no working day writes nothing.
+    /// <para>
+    /// D7: when <paramref name="stored"/> is supplied and the canonical text matches, nothing
+    /// is written and no refresh is scheduled. The comparison is canonical-to-canonical, so a
+    /// hand-edited but equivalent stored pair also counts as unchanged.
+    /// </para>
+    /// </remarks>
+    internal bool CommitWorkdaySettings(WorkdaySettingsDraft draft, WorkingDayCalendar? stored = null)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (!draft.TryFormat(out string workingDays, out string holidays, out _))
+        {
+            return false;
+        }
+
+        bool unchanged = stored is not null
+            && string.Equals(
+                workingDays,
+                WorkingCalendarSettings.FormatWorkingDays(stored.WorkingDays),
+                StringComparison.Ordinal)
+            && string.Equals(
+                holidays,
+                WorkingCalendarSettings.FormatHolidays(stored.Holidays),
+                StringComparison.Ordinal);
+
+        // Short-circuits before the writer, so an unchanged calendar schedules no refresh.
+        return unchanged || TryWriteSettings(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [WorkingCalendarSettings.WorkingDaysKey] = workingDays,
+                [WorkingCalendarSettings.WorkingHolidaysKey] = holidays,
+            },
+            "The working calendar could not be saved.");
+    }
+
+    /// <summary>Shows the Work day settings dialog. Virtual so a test can bypass the window.</summary>
+    /// <param name="dialog">The dialog.</param>
+    /// <returns>The dialog's result.</returns>
+    protected virtual DialogResult ShowWorkdaySettingsDialog(WorkdaySettingsForm dialog) => dialog.ShowDialog();
+
+    /// <summary>
     /// Commits a user-selected plot margin preset (R5.2). The value is validated
     /// against the closed <see cref="GanttPlotMargin"/> set, so an unknown preset
     /// is refused rather than defaulted. When the preset is
@@ -1298,6 +1488,10 @@ internal class RibbonStateService
     /// </summary>
     /// <returns>The stored scale.</returns>
     internal virtual GanttTimeScale GetTimeScale() => _state.TimeScale;
+
+    /// <summary>Gets the chart's stored duration display mode (R5.25).</summary>
+    /// <returns>The stored mode, defaulting to calendar days before the first read.</returns>
+    internal virtual GanttDurationMode GetDurationMode() => _state.DurationMode;
 
     /// <summary>
     /// Gets the stored period label format. Read alongside
@@ -1668,8 +1862,14 @@ internal class RibbonStateService
     /// Writes one key set and schedules the coalesced automatic pass on success.
     /// </summary>
     /// <param name="values">The keys to write.</param>
+    /// <param name="failureMessage">
+    /// The sentence shown when the write is refused, so a duration or calendar refusal does
+    /// not claim the plot settings failed.
+    /// </param>
     /// <returns>Whether the in-memory state may stand.</returns>
-    private bool TryWriteSettings(Dictionary<string, string> values)
+    private bool TryWriteSettings(
+        Dictionary<string, string> values,
+        string failureMessage = "The plot settings could not be saved.")
     {
         IConfigCatalogueWriter? writer = _catalogueWriter;
         if (writer is null)
@@ -1711,7 +1911,7 @@ internal class RibbonStateService
                 CultureInfo.InvariantCulture,
                 $"gantt.settings persist refused keys={values.Count} reason={outcome.Refusal}"));
         PresentWarning(
-            $"The plot settings could not be saved ({outcome.Refusal}). The previous value has been kept.");
+            $"{failureMessage} ({outcome.Refusal}) The previous value has been kept.");
         return false;
     }
 
@@ -2037,6 +2237,15 @@ internal class RibbonStateService
                 // activation's set (ADR-0065 D5).
                 LoadColumnVisibilityFromWorksheet();
 
+                // R5.25: the duration mode is chart presentation and follows the same
+                // overlay as the scale, so a duplicated chart's own value wins and an
+                // absent key reads as calendar days.
+                GanttDurationMode durationMode = GanttDurationModes.TryParse(
+                    settings.TryGetValue(GanttDurationModes.SettingKey, out string? modeText) ? modeText : null,
+                    out GanttDurationMode parsedMode)
+                    ? parsedMode
+                    : GanttDurationModes.Default;
+
                 _state = _state with
                 {
                     PlotStartAuto = startAuto,
@@ -2045,6 +2254,7 @@ internal class RibbonStateService
                     PlotFinishDate = finishDate,
                     TimeScale = timeScale,
                     PeriodLabelFormat = periodLabelFormat,
+                    DurationMode = durationMode,
                     Margin = margin,
                     MarginCm = marginCm,
                     Preset = preset,

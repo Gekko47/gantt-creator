@@ -68,6 +68,12 @@ $palettes = [ordered]@{
 # Lucide geometry. A string is either a path `d`, `rect:x,y,w,h,rx`, or
 # `circle:cx,cy,r` / `circle:cx,cy,r,fill` for Lucide's filled dots.
 $glyphs = [ordered]@{
+    # R5.25: a clock face reads as "duration" at 32 px without borrowing the date
+    # pickers' calendar glyph (Lucide `clock`).
+    'duration-mode'     = @(
+        'circle:12,12,10'
+        'M12 6v6l4 2'
+    )
     'initialise-sheet'  = @(
         'rect:3,3,18,18,2'
         'M9 8h7'
@@ -337,6 +343,7 @@ $controlGlyphs = [ordered]@{
     btnPlotStartCalendar    = @{ Glyph = 'calendar'; Size = 16 }
     btnPlotFinishCalendar   = @{ Glyph = 'calendar'; Size = 16 }
     btnRefreshSheet         = @{ Glyph = 'refresh-chart'; Size = 32 }
+    btnDurationMode         = @{ Glyph = 'duration-mode'; Size = 32 }
     btnCopyEditable         = @{ Glyph = 'copy-editable'; Size = 32 }
     btnSendToPowerPoint     = @{ Glyph = 'send-to-powerpoint'; Size = 32 }
     btnExportPng            = @{ Glyph = 'export-png'; Size = 32 }

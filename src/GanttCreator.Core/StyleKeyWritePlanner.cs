@@ -27,7 +27,7 @@ public sealed record StyleKeyWritePlan(IReadOnlyList<StyleKeyWrite> Writes)
 /// <para>
 /// <b>Pure and Office-free.</b> It is a function over the validated events, so the
 /// planner is fully testable without a workbook and the Office layer only performs
-/// the write. That mirrors <see cref="DurationCalculator.Plan"/>.
+/// the write. That mirrors <see cref="DurationCalculator"/>.
 /// </para>
 /// <para>
 /// <b>Why only rows that differ.</b> Duration establishes the convention: a sheet

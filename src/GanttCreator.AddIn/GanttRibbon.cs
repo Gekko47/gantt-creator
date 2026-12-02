@@ -1431,6 +1431,90 @@ public class GanttRibbon : ExcelRibbon
         }
     }
 
+#pragma warning disable IDE0060 // The ribbon passes the control to every getter; these answer from shared state.
+
+    /// <summary>Gets the duration split button's label: the chart's current mode (R5.25).</summary>
+    /// <param name="control">The ribbon control.</param>
+    /// <returns><c>Working days</c> or <c>Calendar days</c>.</returns>
+    public string GetDurationModeLabel(IRibbonControl control) =>
+        RibbonStateService.Instance.GetDurationMode() == GanttDurationMode.WorkingDays
+            ? "Working days"
+            : "Calendar days";
+
+    /// <summary>Gets the calendar-day toggle's pressed state (R5.25).</summary>
+    /// <param name="control">The ribbon control.</param>
+    /// <returns><see langword="true"/> when calendar days is the active mode.</returns>
+    public bool GetDurationCalendarPressed(IRibbonControl control) =>
+        RibbonStateService.Instance.GetDurationMode() == GanttDurationMode.CalendarDays;
+
+    /// <summary>Gets the working-day toggle's pressed state (R5.25).</summary>
+    /// <param name="control">The ribbon control.</param>
+    /// <returns><see langword="true"/> when working days is the active mode.</returns>
+    public bool GetDurationWorkingPressed(IRibbonControl control) =>
+        RibbonStateService.Instance.GetDurationMode() == GanttDurationMode.WorkingDays;
+
+#pragma warning restore IDE0060
+
+    /// <summary>
+    /// The duration split button's primary: switch to the other mode (R5.25).
+    /// </summary>
+    /// <param name="control">The ribbon control.</param>
+    public void OnDurationModePrimaryClick(IRibbonControl control) =>
+        CommandBoundary.Instance.Run(
+            () => ResolveCommandName(control, nameof(OnDurationModePrimaryClick)),
+            () => RibbonStateService.Instance.SetDurationMode(
+                RibbonStateService.Instance.GetDurationMode() == GanttDurationMode.WorkingDays
+                    ? GanttDurationMode.CalendarDays
+                    : GanttDurationMode.WorkingDays),
+            nameof(OnDurationModePrimaryClick));
+
+    /// <summary>One of the two mutually exclusive duration mode toggles (R5.25).</summary>
+    /// <param name="control">The ribbon control, whose id names the mode.</param>
+    /// <param name="pressed">The toggle's new pressed state.</param>
+    public void OnDurationModeClick(IRibbonControl control, bool pressed) =>
+        CommandBoundary.Instance.Run(
+            () => ResolveCommandName(control, nameof(OnDurationModeClick)),
+            () => OnDurationModeClick(control?.Id, pressed, RibbonStateService.Instance),
+            nameof(OnDurationModeClick));
+
+    /// <summary>
+    /// Routes a duration mode toggle to the state service. Internal so contract tests can
+    /// exercise the mapping without the session singleton. Never throws.
+    /// </summary>
+    /// <param name="controlId">The clicked control id, or null in tests.</param>
+    /// <param name="pressed">The toggle's new pressed state.</param>
+    /// <param name="stateService">The state service receiving the mode.</param>
+    internal static void OnDurationModeClick(string? controlId, bool pressed, RibbonStateService stateService)
+    {
+        ArgumentNullException.ThrowIfNull(stateService);
+        if (!pressed)
+        {
+            // A toggleButton in a menu is independent, not a radio member: Excel hands us
+            // "unpressed" when the user clicks the mode that is already active. No mode changes
+            // here, because the pair must always name exactly one mode, but the control has to be
+            // repainted or it stays visibly off while the mode it names is still in force.
+            stateService.RepaintDurationModeControls();
+            return;
+        }
+
+        GanttDurationMode? mode = controlId switch
+        {
+            RibbonControlIds.DurationModeCalendar => GanttDurationMode.CalendarDays,
+            RibbonControlIds.DurationModeWorking => GanttDurationMode.WorkingDays,
+            _ => null,
+        };
+
+        stateService.SetDurationMode(mode);
+    }
+
+    /// <summary>Opens the Work day settings dialog (R5.25).</summary>
+    /// <param name="control">The ribbon control.</param>
+    public void OnWorkdaySettingsClick(IRibbonControl control) =>
+        CommandBoundary.Instance.Run(
+            () => ResolveCommandName(control, nameof(OnWorkdaySettingsClick)),
+            () => RibbonStateService.Instance.ShowWorkdaySettingsDialog(),
+            nameof(OnWorkdaySettingsClick));
+
     /// <summary>
     /// Maps the stored scale/format pair to the dropdown's selected index.
     /// This is the exact inverse of <see cref="TryParseTimeScaleSelection"/>

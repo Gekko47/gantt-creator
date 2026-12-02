@@ -518,6 +518,37 @@ public sealed class GanttRefreshOrchestrator(
         GanttValidationOutcome validation = GanttRowValidator.Validate(rows.Rows, config.Styles);
         long validationCompleted = Stopwatch.GetTimestamp();
 
+        // R5.25. Resolve the duration display mode and the workbook calendar once, from
+        // the same merged settings map the rest of the pass reads. The configuration
+        // reader has already validated both values; a failure here means the map was
+        // damaged after that read, so the pass refuses and names the remedy rather than
+        // silently counting against a Monday–Friday week the workbook never chose.
+        if (!WorkingCalendarSettings.TryResolve(
+                settings,
+                out GanttDurationMode durationMode,
+                out WorkingDayCalendar? workingCalendar)
+            || workingCalendar is null)
+        {
+            return Refuse(
+                GanttRefreshRefusal.ConfigurationUnreadable,
+                "The duration mode or working calendar setting could not be read. Repair the configuration, then refresh again.");
+        }
+
+        // The Duration plan is computed BEFORE the validation report so a
+        // zero-working-day warning can join that single highlight pass. It is pure and
+        // reads the rows already in memory, so it adds no COM read; the write itself
+        // still happens at step 7.
+        DurationWritePlan durationPlan = DurationCalculator.Plan(
+            validation.Events,
+            ReadCurrentDurations(rows.Rows),
+            durationMode,
+            workingCalendar);
+
+        validation = validation with
+        {
+            Issues = MergeDurationWarnings(validation.Issues, durationPlan.Warnings),
+        };
+
         // Step 6b. Bring the cell notes into line with what was just found, BEFORE
         // deciding whether to render.
         //
@@ -606,11 +637,9 @@ public sealed class GanttRefreshOrchestrator(
         long outlineCompleted = Stopwatch.GetTimestamp();
 
         // Step 7. Duration. Calculated in Core and written in one bulk pass; an
-        // already-correct column produces no write at all.
-        DurationWritePlan plan = DurationCalculator.Plan(
-            events,
-            ReadCurrentDurations(rows.Rows));
-        DurationWriteOutcome duration = _durationWriter.Write(plan, chart);
+        // already-correct column produces no write at all. The plan was computed before
+        // the validation report so its zero-working-day warnings joined that pass.
+        DurationWriteOutcome duration = _durationWriter.Write(durationPlan, chart);
         if (!duration.Succeeded)
         {
             return Refuse(GanttRefreshRefusal.DurationWriteRefused, "The Duration column could not be written.");
@@ -1461,6 +1490,54 @@ public sealed class GanttRefreshOrchestrator(
         }
 
         return texts;
+    }
+
+    /// <summary>
+    /// Merges the duration plan's zero-working-day warnings into the validator's findings.
+    /// </summary>
+    /// <param name="issues">The validator's findings, already ordered.</param>
+    /// <param name="warnings">The plan's warnings, ordered by row.</param>
+    /// <returns>
+    /// The single finding list, in the validator's own severity, row, field, code order.
+    /// </returns>
+    /// <remarks>
+    /// One list is what makes the amber Duration cell, the Warnings panel and the
+    /// outcome's <c>ValidationIssues</c> agree. Returning the original instance when
+    /// there is nothing to merge keeps a healthy pass allocation-free.
+    /// </remarks>
+    private static IReadOnlyList<GanttValidationIssue> MergeDurationWarnings(
+        IReadOnlyList<GanttValidationIssue> issues,
+        IReadOnlyList<GanttValidationIssue> warnings) =>
+        warnings.Count == 0 ? issues : SortedMerge(issues, warnings);
+
+    /// <summary>Merges and orders two finding lists by the validator's own order.</summary>
+    /// <param name="issues">The validator's findings.</param>
+    /// <param name="warnings">The duration plan's warnings.</param>
+    /// <returns>The ordered merged findings.</returns>
+    private static GanttValidationIssue[] SortedMerge(
+        IReadOnlyList<GanttValidationIssue> issues,
+        IReadOnlyList<GanttValidationIssue> warnings)
+    {
+        GanttValidationIssue[] merged = [.. issues, .. warnings];
+        Array.Sort(merged, static (left, right) =>
+        {
+            int bySeverity = left.Severity.CompareTo(right.Severity);
+            if (bySeverity != 0)
+            {
+                return bySeverity;
+            }
+
+            int byRow = left.RowNumber.CompareTo(right.RowNumber);
+            if (byRow != 0)
+            {
+                return byRow;
+            }
+
+            int byField = string.CompareOrdinal(left.Field, right.Field);
+            return byField != 0 ? byField : string.CompareOrdinal(left.Code, right.Code);
+        });
+
+        return merged;
     }
 
     private static Dictionary<int, string?> ReadCurrentDurations(IReadOnlyList<GanttRowDto> rows)

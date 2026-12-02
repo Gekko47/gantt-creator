@@ -137,6 +137,16 @@ internal sealed class RefreshFakes
     /// </remarks>
     public int DurationCellsWritten { get; set; }
 
+    /// <summary>
+    /// The plan the duration writer most recently received, or null.
+    /// </summary>
+    /// <remarks>
+    /// Captured so an orchestrator test can assert what the pass actually planned —
+    /// the mode it resolved and the text it wrote — rather than re-planning in the test
+    /// and asserting its own arithmetic.
+    /// </remarks>
+    public DurationWritePlan? LastDurationPlan { get; set; }
+
     /// <summary>Whether the outline write refuses.</summary>
     public bool OutlineRefused { get; set; }
 
@@ -667,6 +677,31 @@ internal sealed class RefreshFakes
         }
     }
 
+    /// <summary>
+    /// Adds R5.25's duration settings to a test's own map, without changing any other key.
+    /// </summary>
+    /// <param name="overrides">The values the test supplied.</param>
+    /// <returns>The same values plus the duration mode and the default calendar.</returns>
+    /// <remarks>
+    /// Only the three new keys are added. Filling in every catalogue default would
+    /// silently change what an existing test exercises — the fixture's empty map is
+    /// what several scene tests rely on — while without these three the orchestrator
+    /// cannot resolve the duration mode at all.
+    /// </remarks>
+    private static Dictionary<string, string> WithDurationSettings(
+        IReadOnlyDictionary<string, string> overrides)
+    {
+        Dictionary<string, string> merged = new(overrides, StringComparer.Ordinal);
+        _ = merged.TryAdd(GanttDurationModes.SettingKey, GanttDurationModes.DefaultText);
+        _ = merged.TryAdd(
+            WorkingCalendarSettings.WorkingDaysKey,
+            WorkingCalendarSettings.DefaultWorkingDays);
+        _ = merged.TryAdd(
+            WorkingCalendarSettings.WorkingHolidaysKey,
+            WorkingCalendarSettings.EmptyHolidays);
+        return merged;
+    }
+
     private sealed class FakeConfigReader(RefreshFakes owner) : IConfigCatalogueReader
     {
         public ConfigSchemaObservation? ObserveSchema() => null;
@@ -683,7 +718,7 @@ internal sealed class RefreshFakes
                 // ordering claims are about what happens after composition.
                 : ConfigReadOutcome.Ok(
                     "wb",
-                    owner.Settings,
+                    WithDurationSettings(owner.Settings),
                     new GanttStyleRegistry(
                         [
                             new GanttStyleDefinition(
@@ -826,6 +861,7 @@ internal sealed class RefreshFakes
         {
             owner.Steps.Add("Duration");
             owner.LastPortChart = chart;
+            owner.LastDurationPlan = plan;
             return owner.DurationRefused
                 ? DurationWriteOutcome.Refused(DurationWriteRefusalReason.WriteFailed)
 

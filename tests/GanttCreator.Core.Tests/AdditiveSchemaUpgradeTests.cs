@@ -14,6 +14,31 @@ public sealed class AdditiveSchemaUpgradeTests
         [.. GanttCatalogues.Settings.Select(setting => setting.Key)];
 
     [Fact]
+    public void The_R5_25_version_32_to_33_upgrade_appends_exactly_the_duration_keys()
+    {
+        // The shipped shape: R11.2's 29 keys plus R5.25's three. A version-32 workbook
+        // carries the first 29, so the plan must append exactly the three new keys and
+        // nothing else.
+        string[] approved = ApprovedKeys;
+        string[] stored = [.. approved.Take(approved.Length - 3)];
+
+        AdditiveSchemaUpgradeOutcome outcome = AdditiveSchemaUpgrade.TryPlan(
+            32,
+            stored,
+            33,
+            approved);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(
+            [
+                GanttDurationModes.SettingKey,
+                WorkingCalendarSettings.WorkingDaysKey,
+                WorkingCalendarSettings.WorkingHolidaysKey,
+            ],
+            outcome.Plan!.MissingKeys);
+    }
+
+    [Fact]
     public void A_prefix_of_the_approved_keys_plans_the_appended_rows()
     {
         string[] approved = ApprovedKeys;

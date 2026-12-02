@@ -70,6 +70,12 @@ public static class GanttValidationCodes
     /// </remarks>
     public const string ParentCycle = nameof(ParentCycle);
 
+    /// <summary>
+    /// A span's working-day <c>Duration</c> is zero because the span contains no working
+    /// day. The value is legal; the finding is a non-blocking warning (R5.25).
+    /// </summary>
+    public const string DurationNoWorkingDays = nameof(DurationNoWorkingDays);
+
     /// <summary>A <c>Custom Activity</c> row is missing its required <c>StyleKey</c>.</summary>
     public const string StyleKeyRequired = nameof(StyleKeyRequired);
 

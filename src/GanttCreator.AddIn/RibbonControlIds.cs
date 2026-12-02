@@ -297,6 +297,28 @@ internal static class RibbonControlIds
     internal const string PlotTimeScale = "ddnPlotTimeScale";
 
     /// <summary>
+    /// The Duration display-mode SPLIT BUTTON (R5.25). Its primary shows and toggles the
+    /// current mode; its menu holds the two mutually exclusive mode toggles and the Work day
+    /// settings row.
+    /// </summary>
+    internal const string DurationModeSplit = "spbDurationMode";
+
+    /// <summary>The split button's primary, which names the current mode and toggles it.</summary>
+    internal const string DurationModePrimary = "btnDurationMode";
+
+    /// <summary>The duration mode menu (R5.25).</summary>
+    internal const string DurationModeMenu = "mnuDurationMode";
+
+    /// <summary>The calendar-day mode toggle (R5.25).</summary>
+    internal const string DurationModeCalendar = "btnDurationCalendar";
+
+    /// <summary>The working-day mode toggle (R5.25).</summary>
+    internal const string DurationModeWorking = "btnDurationWorking";
+
+    /// <summary>The Work day settings dialog button (R5.25).</summary>
+    internal const string WorkdaySettings = "btnWorkDaySettings";
+
+    /// <summary>
     /// The Custom item inside the Size dropdown (R8.9).
     /// </summary>
     /// <remarks>

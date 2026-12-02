@@ -373,8 +373,9 @@ public class GanttConfigCatalogueTests
         // SizeHeightCm (schema version 29), taking 30 to 32. R11.2 retired
         // ShowMinorGrid, ShowMajorGrid and MinorGridColour (schema version 30),
         // taking 32 back to 29: the plot draws no interior lines and the controls had
-        // no consumer left.
-        Assert.Equal(29, GanttCatalogues.Settings.Count);
+        // no consumer left. R5.25 added DurationMode, WorkingDays and
+        // WorkingHolidays (schema version 33), taking 29 back to 32.
+        Assert.Equal(32, GanttCatalogues.Settings.Count);
         Assert.Equal(
             SettingsKeys,
             GanttCatalogues.Settings.Select(setting => setting.Key).ToArray());
@@ -412,6 +413,9 @@ public class GanttConfigCatalogueTests
         "LastPngExportFolder",
         "SizeWidthCm",
         "SizeHeightCm",
+        "DurationMode",
+        "WorkingDays",
+        "WorkingHolidays",
     ];
 
     [Fact]
@@ -1000,6 +1004,14 @@ public class GanttConfigCatalogueTests
     /// catalogue rewrite.
     /// </para>
     /// <para>
+    /// <b>Advanced to the R5.25 hash</b>: schema version 33 appends
+    /// <c>DurationMode</c>, <c>WorkingDays</c> and <c>WorkingHolidays</c> to
+    /// <c>tblGanttSettings</c> (ADR-0079). The seed line and the settings body both move,
+    /// so the hash moves. A version-32 workbook carries an exact prefix and upgrades in
+    /// place through <c>AdditiveSchemaUpgrade</c> (ADR-0073); a version-31 or older
+    /// workbook still reports the confirmation-required mismatch.
+    /// </para>
+    /// <para>
     /// <b>Advanced to the R11.2 hash</b>: schema version 30 retires
     /// <c>ShowMinorGrid</c>, <c>ShowMajorGrid</c> and <c>MinorGridColour</c> from
     /// <c>tblGanttSettings</c> and <c>GridLinePt</c> from <c>tblGanttMetrics</c>
@@ -1011,7 +1023,7 @@ public class GanttConfigCatalogueTests
     /// </para>
     /// </remarks>
     private const string PinnedFirstReleaseHash =
-        "176a9d191955467616777b510fc0a552da9b5b44e99458d737ff089798da3c8f";
+        "a21d58e9a5d4f95ba9555b3a06cc49c3b6ae4f1cc7a280baebf95ad4e90095e5";
 
     /// <remarks>
     /// Asserted with the full hash in the failure message rather than through

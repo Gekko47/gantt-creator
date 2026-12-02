@@ -218,6 +218,79 @@ public sealed class GanttRibbonChartTests
         Assert.Equal(GanttTimeScale.Week, service.GetTimeScale());
     }
 
+    [Fact]
+    public void OnDurationModeClick_sets_the_named_mode_and_ignores_a_deactivation()
+    {
+        // R5.25: the menu holds two toggles that must always name exactly one mode. A press
+        // carries that toggle's mode; an unpress carries none, because Excel only reports a
+        // false state for the row the user clicked, not for a radio sibling it deactivated.
+        var service = new RibbonStateService();
+        service.SetCatalogueWriter(null);
+
+        Assert.Equal(GanttDurationMode.CalendarDays, service.GetDurationMode());
+
+        GanttRibbon.OnDurationModeClick(RibbonControlIds.DurationModeWorking, pressed: true, service);
+        Assert.Equal(GanttDurationMode.WorkingDays, service.GetDurationMode());
+
+        GanttRibbon.OnDurationModeClick(RibbonControlIds.DurationModeCalendar, pressed: false, service);
+        Assert.Equal(GanttDurationMode.WorkingDays, service.GetDurationMode());
+
+        GanttRibbon.OnDurationModeClick(RibbonControlIds.DurationModeCalendar, pressed: true, service);
+        Assert.Equal(GanttDurationMode.CalendarDays, service.GetDurationMode());
+
+        GanttRibbon.OnDurationModeClick("spbDurationMode", pressed: true, service);
+        Assert.Equal(GanttDurationMode.CalendarDays, service.GetDurationMode());
+    }
+
+    /// <summary>
+    /// A deactivating toggle click changes no mode, but it must repaint all three controls.
+    /// </summary>
+    /// <remarks>
+    /// A menu <c>toggleButton</c> is independent rather than a radio member, so Excel hands the
+    /// handler "unpressed" when the user clicks the mode that is already active. Without the
+    /// repaint the menu is left showing a pair with no active member (live defect 2026-12-02).
+    /// </remarks>
+    [Fact]
+    public void A_deactivating_duration_toggle_repaints_the_three_controls()
+    {
+        var ribbon = new Mock<IRibbonUI>();
+        RibbonStateService service = Arm(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            ribbon: ribbon.Object);
+        ribbon.Invocations.Clear();
+
+        GanttRibbon.OnDurationModeClick(RibbonControlIds.DurationModeWorking, pressed: false, service);
+
+        ribbon.Verify(r => r.InvalidateControl(RibbonControlIds.DurationModePrimary), Times.Once);
+        ribbon.Verify(r => r.InvalidateControl(RibbonControlIds.DurationModeCalendar), Times.Once);
+        ribbon.Verify(r => r.InvalidateControl(RibbonControlIds.DurationModeWorking), Times.Once);
+        Assert.Equal(GanttDurationMode.CalendarDays, service.GetDurationMode());
+    }
+
+    /// <summary>
+    /// Asking for the mode the chart already shows writes nothing and still repaints.
+    /// </summary>
+    /// <remarks>
+    /// Excel caches <c>getLabel</c> and <c>getPressed</c> from the last invalidation, so a ribbon
+    /// left showing the wrong mode can only recover if the no-op request repaints the trio.
+    /// </remarks>
+    [Fact]
+    public void Asking_for_the_current_duration_mode_repaints_without_a_write()
+    {
+        var ribbon = new Mock<IRibbonUI>();
+        RibbonStateService service = Arm(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            ribbon: ribbon.Object);
+        var writer = new Mock<IConfigCatalogueWriter>(MockBehavior.Strict);
+        service.SetCatalogueWriter(writer.Object);
+        ribbon.Invocations.Clear();
+
+        GanttRibbon.OnDurationModeClick(RibbonControlIds.DurationModeCalendar, pressed: true, service);
+
+        writer.VerifyNoOtherCalls();
+        ribbon.Verify(r => r.InvalidateControl(RibbonControlIds.DurationModePrimary), Times.Once);
+    }
+
     /// <summary>
     /// The two Month rows commit the scale AND the label form together, so one
     /// selection is what reaches storage: the dropdown and the stored setting
