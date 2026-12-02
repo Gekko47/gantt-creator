@@ -101,6 +101,68 @@ public sealed class RibbonStateGateTests : IDisposable
         Assert.False(service.GetEnabled(RibbonControlIds.DuplicateChart));
     }
 
+    /// <summary>
+    /// Owner report 2026-12-02: a disabled Add primary beside a live split arrow let the entity
+    /// menus open with no chart. The container ids now carry their primary's gate, and the PNG
+    /// split and its target toggles carry the Export group's Ready gate.
+    /// </summary>
+    [Fact]
+    public void Entity_and_export_split_containers_are_disabled_when_no_chart_is_ready()
+    {
+        var service = Arm(new TestExcelApplicationAdapter { ActiveWorkbook = true });
+
+        Assert.False(service.GetEnabled(RibbonControlIds.AddActivitySplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.AddMilestoneSplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.AddElementsSplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.ExportPng));
+        Assert.False(service.GetEnabled(RibbonControlIds.ExportPngSplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.ExportPngTargetClipboard));
+        Assert.False(service.GetEnabled(RibbonControlIds.ExportPngTargetFile));
+    }
+
+    /// <summary>
+    /// The other half of the same gate: on a ready chart the containers are enabled, so the fix
+    /// cannot regress to a permanently disabled control.
+    /// </summary>
+    [Fact]
+    public void Entity_and_export_split_containers_are_enabled_on_a_ready_gantt_sheet()
+    {
+        var service = ArmedWithTableRead(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            GanttTableReadOutcome.Ok([Row(1, "As-Planned Activity")], configurationPresent: true));
+
+        Assert.True(service.GetEnabled(RibbonControlIds.AddActivitySplit));
+        Assert.True(service.GetEnabled(RibbonControlIds.AddMilestoneSplit));
+        Assert.True(service.GetEnabled(RibbonControlIds.AddElementsSplit));
+        Assert.True(service.GetEnabled(RibbonControlIds.ExportPng));
+        Assert.True(service.GetEnabled(RibbonControlIds.ExportPngSplit));
+        Assert.True(service.GetEnabled(RibbonControlIds.ExportPngTargetClipboard));
+        Assert.True(service.GetEnabled(RibbonControlIds.ExportPngTargetFile));
+    }
+
+    /// <summary>
+    /// Owner report 2026-12-02: the margin dropdown stayed enabled with no chart because its
+    /// dedicated getter read only the Custom-size fact. The getters now compose the shared chart
+    /// gate, so a non-Gantt sheet disables the margin pair and the width box even in Custom size.
+    /// </summary>
+    [Fact]
+    public void Margin_and_width_gates_are_disabled_when_the_active_sheet_is_not_the_gantt_sheet()
+    {
+        var service = ArmedWithTableRead(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            GanttTableReadOutcome.Ok(
+                [Row(1, "As-Planned Activity")],
+                configurationPresent: true,
+                activeSheetIsGanttSheet: false));
+        service.SetCatalogueWriter(null);
+        service.SetCustomSizeMode();
+
+        Assert.False(service.GetEnabled(RibbonControlIds.Margin));
+        Assert.False(GanttRibbon.GetMarginEnabled(null, service));
+        Assert.False(GanttRibbon.GetMarginCmEnabled(null, service));
+        Assert.False(GanttRibbon.GetSizeWidthCmEnabled(null, service));
+    }
+
     [Fact]
     public void GetEnabled_is_deterministic_and_never_probes_the_state_source()
     {

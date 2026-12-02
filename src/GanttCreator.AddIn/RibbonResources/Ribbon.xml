@@ -14,17 +14,10 @@
         <group id="grpGetStarted" label="Get started" getVisible="GetVisible">
           <button id="btnInitialiseSheet" label="Initialise sheet" size="large" getImage="GetGlyph" keytip="I" screentip="Initialise the Gantt sheet" supertip="Creates the Gantt table, the chart area, and the workbook configuration. Run it once per workbook before adding activities." getEnabled="GetEnabled" onAction="OnInitialiseSheetClick"/>
         </group>
-        <!-- R5.16a: the Data group keeps its owner-tooled five large controls.
-             Only the two labels (Repair, Elements) and the per-control glyphs
-             changed; ids, menus, keytips and actions are unchanged. -->
+        <!-- R5.16a: the Data group keeps its owner-tooled four large controls.
+             Repair moved to the Sheet group (owner request 2026-12-02); ids, menus,
+             keytips and actions are otherwise unchanged. -->
         <group id="grpData" label="Data" getVisible="GetVisible">
-          <splitButton id="spbFix" size="large" getEnabled="GetEnabled">
-            <button id="btnRepairConfig" label="Repair" getImage="GetGlyph" keytip="R" screentip="Repair the configuration" supertip="Checks the hidden configuration sheet and repairs safe damage. A repair that could touch visible schedule rows asks for confirmation first." getEnabled="GetEnabled" onAction="OnRepairConfigClick"/>
-            <menu id="mnuFix">
-              <button id="btnValidateSheet" label="Validate" getImage="GetGlyph" keytip="QV" screentip="Validate the schedule table" supertip="Checks every row and reports errors and warnings as cell notes. Validation never changes your schedule data." getEnabled="GetEnabled" onAction="OnValidateSheetClick"/>
-            </menu>
-          </splitButton>
-
           <!-- R5.18g: the three add primaries label themselves from the catalogue and
                follow the last menu pick, so the button never promises one type and adds
                another. The label text lives in EntityTypeCatalog, not here. -->
@@ -100,20 +93,6 @@
             <button id="btnCollapseAllGroups" label="Collapse all" getImage="GetGlyph" keytip="C" screentip="Collapse every outline group" supertip="Hides every grouped child row using the same row state as Excel's own outline controls." getEnabled="GetEnabled" onAction="OnCollapseAllGroupsClick"/>
           </box>
         </group>
-        <group id="grpLabels" label="Labels" getVisible="GetVisible">
-          <!-- R5.5: dynamic item lists — items are projected from the selected
-               row's Type (EntityTypeCatalog) at query time, so no option list
-               is authored twice. The captions are short because the group label
-               already supplies the context. -->
-          <box id="boxDescriptionLabel" boxStyle="horizontal">
-            <labelControl id="lblDescriptionLabel" label="Description"/>
-            <dropDown id="ddnDescriptionLabel" keytip="DL" screentip="Description label position" supertip="Places the description label for the selected row. The list offers only positions the row's type permits." getEnabled="GetEnabled" getItemCount="GetDescriptionLabelCount" getItemID="GetDescriptionLabelItemID" getItemLabel="GetDescriptionLabelItemLabel" getSelectedItemIndex="GetDescriptionLabelSelectedIndex" onAction="OnDescriptionLabelChange"/>
-          </box>
-          <box id="boxDateLabel" boxStyle="horizontal">
-            <labelControl id="lblDateLabel" label="Date"/>
-            <dropDown id="ddnDateLabel" keytip="DT" screentip="Date label choice" supertip="Chooses which date label the selected row shows. A delineator chooses a label corner instead." getEnabled="GetEnabled" getItemCount="GetDateLabelCount" getItemID="GetDateLabelItemID" getItemLabel="GetDateLabelItemLabel" getSelectedItemIndex="GetDateLabelSelectedIndex" onAction="OnDateLabelChange"/>
-          </box>
-        </group>
         <!-- R5.18h, surface revised 2026-11-14 and R5.22: ONE split button. The primary
              toggles all six columns (none hidden hides all; any hidden shows all) and its
              label states the ACTION, because a split button has no pressed state. The menu
@@ -135,17 +114,34 @@
             </menu>
           </splitButton>
         </group>
+        <group id="grpLabels" label="Labels" getVisible="GetVisible">
+          <!-- Owner request 2026-12-02: the chart title heads the Labels group; it is a
+               chart-wide label, so it sits above the per-row label controls.
+               R5.5: dynamic item lists — items are projected from the selected
+               row's Type (EntityTypeCatalog) at query time, so no option list
+               is authored twice. The captions are short because the group label
+               already supplies the context. -->
+          <button id="btnChartTitle" label="Chart title..." getImage="GetGlyph" keytip="H" screentip="Edit the chart title" supertip="Sets the title shown above the Gantt chart. Clearing the title hides it." getEnabled="GetEnabled" onAction="OnChartTitleClick"/>
+          <box id="boxDescriptionLabel" boxStyle="horizontal">
+            <labelControl id="lblDescriptionLabel" label="Description"/>
+            <dropDown id="ddnDescriptionLabel" keytip="DL" screentip="Description label position" supertip="Places the description label for the selected row. The list offers only positions the row's type permits." getEnabled="GetEnabled" getItemCount="GetDescriptionLabelCount" getItemID="GetDescriptionLabelItemID" getItemLabel="GetDescriptionLabelItemLabel" getSelectedItemIndex="GetDescriptionLabelSelectedIndex" onAction="OnDescriptionLabelChange"/>
+          </box>
+          <box id="boxDateLabel" boxStyle="horizontal">
+            <labelControl id="lblDateLabel" label="Date"/>
+            <dropDown id="ddnDateLabel" keytip="DT" screentip="Date label choice" supertip="Chooses which date label the selected row shows. A delineator chooses a label corner instead." getEnabled="GetEnabled" getItemCount="GetDateLabelCount" getItemID="GetDateLabelItemID" getItemLabel="GetDateLabelItemLabel" getSelectedItemIndex="GetDateLabelSelectedIndex" onAction="OnDateLabelChange"/>
+          </box>
+        </group>
         <group id="grpStyleTheme" label="Style" getVisible="GetVisible">
-          <!-- Surface revision 2026-11-17 (owner ruling): the per-row style selector is a
-               Style subject, not a Labels one, so it heads the Style group. The caption says
-               "Custom style" because the group heading already says Style, and because the two
-               global dialogs that follow do not assign a row's style. -->
-          <box id="boxCustomStyle" boxStyle="horizontal">
-            <labelControl id="lblCustomStyle" label="Custom style"/>
+          <!-- Owner request 2026-12-02: Theme settings heads the group and the per-row
+               selector stacks below its caption. Surface revision 2026-11-17 (owner ruling):
+               the per-row style selector is a Style subject, not a Labels one. The caption says
+               "Custom style" because the group heading already says Style. Chart title moved to
+               the Labels group, where the other labels live. -->
+          <box id="boxCustomStyle" boxStyle="vertical">
+            <button id="btnThemeSettings" label="Theme settings..." getImage="GetGlyph" keytip="T" screentip="Open the theme settings" supertip="Edits entity styles, chart chrome, and custom styles. Changes apply to the chart after they are saved." getEnabled="GetEnabled" onAction="OnThemeSettingsClick"/>
+            <labelControl id="lblCustomStyle" label="Custom style:"/>
             <dropDown id="ddnCustomStyle" keytip="CS" screentip="Custom style for the row" supertip="Assigns a custom style to the selected Custom Activity or Custom Milestone row." getEnabled="GetEnabled" getItemCount="GetCustomStyleCount" getItemID="GetCustomStyleItemID" getItemLabel="GetCustomStyleItemLabel" getSelectedItemIndex="GetCustomStyleSelectedIndex" onAction="OnCustomStyleChange"/>
           </box>
-          <button id="btnThemeSettings" label="Theme settings..." getImage="GetGlyph" keytip="T" screentip="Open the theme settings" supertip="Edits entity styles, chart chrome, and custom styles. Changes apply to the chart after they are saved." getEnabled="GetEnabled" onAction="OnThemeSettingsClick"/>
-          <button id="btnChartTitle" label="Chart title..." getImage="GetGlyph" keytip="H" screentip="Edit the chart title" supertip="Sets the title shown above the Gantt chart. Clearing the title hides it." getEnabled="GetEnabled" onAction="OnChartTitleClick"/>
         </group>
         <!-- R5.16a: Plot Area and Plot Time Scale were one subject split across
              two groups. They are now one "Chart" group with a per-date row.
@@ -215,7 +211,7 @@
                that preset's live width, and in Custom it shows the stored width and
                accepts edits. The H is always the measured height, never a typed one. -->
           <box id="boxPlotDimensions" boxStyle="horizontal">
-            <labelControl id="lblSizeWidth" label="W"/>
+            <labelControl id="lblSizeWidth" label="Width"/>
             <editBox id="edtSizeWidthCm" keytip="SW" screentip="Chart width in centimetres" supertip="The chart width in centimetres. While the size is Custom the box is editable: the data table keeps its column widths and the plot takes the rest, and page presets and margins are ignored. With a preset the box is disabled and shows that preset's width." getText="GetSizeWidthCm" getEnabled="GetSizeWidthCmEnabled" onChange="OnSizeWidthCmChange" sizeString="00.00"/>
             <labelControl id="lblSizeWidthUnit" label="cm"/>
             <labelControl id="lblPlotHeight" getLabel="GetPlotHeightLabel"/>
@@ -223,14 +219,9 @@
         </group>
         <!-- R5.16a: the group previously labelled "Gantt Creator" (id
              grpPlaceholder) is the sheet/chart maintenance group. It is now
-             "Sheet" and laid out as a 2 x 2 grid. -->
+             "Sheet". Owner request 2026-12-02: Repair moved here from Data, so the
+             group holds two large split buttons and one stacked column. -->
         <group id="grpSheet" label="Sheet" getVisible="GetVisible">
-          <!-- R5.18e (owner ruling 2026-11-13): Refresh is the group's primary action, so
-               it is large and the three secondary controls stack beside it in one
-               vertical box, in the order the owner asked for: warnings, cells, chart.
-               R5.20: the primary is the button of a splitButton so the automatic-refresh
-               switch can live in its menu - the switch belongs to the action it governs,
-               and `size` belongs on the splitButton, never on its child button. -->
           <splitButton id="spbRefresh" size="large" getEnabled="GetEnabled">
             <button id="btnRefreshSheet" label="Refresh chart" getImage="GetGlyph" keytip="F" screentip="Refresh the Gantt chart" supertip="Rebuilds the chart from the whole table. Edits and ribbon commands also refresh automatically while automatic refresh is switched on in this button's menu." getEnabled="GetEnabled" onAction="OnRefreshSheetClick"/>
             <menu id="mnuRefresh">
@@ -254,6 +245,20 @@
                  controls rather than in Data. -->
             <button id="btnDuplicateChart" label="Duplicate chart" getImage="GetGlyph" keytip="DC" screentip="Duplicate this Gantt chart sheet" supertip="Copies this Gantt sheet, its table and its data into a new sheet with its own chart identity, so both charts can be edited independently. The copy starts with this chart's own settings and a new data table name." getEnabled="GetEnabled" onAction="OnDuplicateChartClick"/>
           </box>
+          <!-- Owner request 2026-12-02: the Fix split moved here from Data. Repair is a
+               sheet-maintenance action, so it sits with Refresh and the lock toggles.
+               R5.18e (owner ruling 2026-11-13): Refresh is the group's primary action, so
+               it is large and the secondary controls stack beside it in one vertical box,
+               in the order the owner asked for: warnings, cells, chart.
+               R5.20: the primary is the button of a splitButton so the automatic-refresh
+               switch can live in its menu - `size` belongs on the splitButton, never on
+               its child button. -->
+          <splitButton id="spbFix" size="large" getEnabled="GetEnabled">
+            <button id="btnRepairConfig" label="Repair" getImage="GetGlyph" keytip="R" screentip="Repair the configuration" supertip="Checks the hidden configuration sheet and repairs safe damage. A repair that could touch visible schedule rows asks for confirmation first." getEnabled="GetEnabled" onAction="OnRepairConfigClick"/>
+            <menu id="mnuFix">
+              <button id="btnValidateSheet" label="Validate" getImage="GetGlyph" keytip="QV" screentip="Validate the schedule table" supertip="Checks every row and reports errors and warnings as cell notes. Validation never changes your schedule data." getEnabled="GetEnabled" onAction="OnValidateSheetClick"/>
+            </menu>
+          </splitButton>
         </group>
         <!-- R6.8/R7.6/R8.8: the Export group. Copy Editable runs the whole editable-export
              pipeline and reports success only after the clipboard formats are verified;

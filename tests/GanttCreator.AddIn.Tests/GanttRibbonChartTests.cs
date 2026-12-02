@@ -7,6 +7,7 @@ using GanttCreator.Core.Logging;
 using GanttCreator.Office;
 using Moq;
 using static GanttCreator.AddIn.Tests.RibbonTestSupport;
+using static GanttCreator.AddIn.Tests.RibbonStateTestSupport;
 
 namespace GanttCreator.AddIn.Tests;
 
@@ -437,17 +438,28 @@ public sealed class GanttRibbonChartTests
         Assert.Equal(SizePresets.All.Count, GanttRibbon.GetSize(null, service));
     }
 
-    /// <summary>R8.9: the width box is enabled only in Custom mode.</summary>
+    /// <summary>R8.9: the width box is enabled only on a ready chart in Custom mode.</summary>
     [Fact]
     public void Custom_mode_enables_the_width_box()
     {
-        var service = new RibbonStateService();
+        // The 2026-12-02 guard means a bare service (no chart) is disabled even in
+        // Custom mode; arm a ready chart so the Custom-size axis is the only variable.
+        RibbonStateService service = ArmedWithTableRead(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            GanttTableReadOutcome.Ok([Row(1, "As-Planned Activity")], configurationPresent: true));
         service.SetCatalogueWriter(null);
-        Assert.False(GanttRibbon.GetSizeWidthCmEnabled(null, service));
+        try
+        {
+            Assert.False(GanttRibbon.GetSizeWidthCmEnabled(null, service));
 
-        service.SetCustomSizeMode();
+            service.SetCustomSizeMode();
 
-        Assert.True(GanttRibbon.GetSizeWidthCmEnabled(null, service));
+            Assert.True(GanttRibbon.GetSizeWidthCmEnabled(null, service));
+        }
+        finally
+        {
+            RibbonStateService.Reset();
+        }
     }
 
     /// <summary>R8.9: a typed width is clamped to the approved band.</summary>
@@ -463,19 +475,28 @@ public sealed class GanttRibbonChartTests
         Assert.Equal(CustomSizeCm.MaximumCm, service.GetSizeWidthCm());
     }
 
-    /// <summary>R8.9: a custom size disables both margin controls.</summary>
+    /// <summary>R8.9: a custom size disables both margin controls on a ready chart.</summary>
     [Fact]
     public void Custom_mode_disables_the_margin_gates()
     {
-        var service = new RibbonStateService();
+        RibbonStateService service = ArmedWithTableRead(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            GanttTableReadOutcome.Ok([Row(1, "As-Planned Activity")], configurationPresent: true));
         service.SetCatalogueWriter(null);
-        service.SetPreset(SizePresets.A4Portrait);
-        Assert.True(GanttRibbon.GetMarginEnabled(null, service));
+        try
+        {
+            service.SetPreset(SizePresets.A4Portrait);
+            Assert.True(GanttRibbon.GetMarginEnabled(null, service));
 
-        service.SetCustomSizeMode();
+            service.SetCustomSizeMode();
 
-        Assert.False(GanttRibbon.GetMarginEnabled(null, service));
-        Assert.False(GanttRibbon.GetMarginCmEnabled(null, service));
+            Assert.False(GanttRibbon.GetMarginEnabled(null, service));
+            Assert.False(GanttRibbon.GetMarginCmEnabled(null, service));
+        }
+        finally
+        {
+            RibbonStateService.Reset();
+        }
     }
 
     /// <summary>

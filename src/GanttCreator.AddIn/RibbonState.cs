@@ -268,17 +268,31 @@ internal sealed record RibbonState(
         // configuration is missing, where the command would refuse at the configuration read.
         // R11.3e: Duplicate chart is the same kind of explicit chart command and shares the
         // gate — it resolves the active chart and reads both the configuration and the table.
+        // R8.8: the PNG split's primary and both target toggles are chart commands too. The
+        // toggles sit inside the split, so gating the container already closes the menu; they
+        // are named here as well so the truth table never disagrees with the container.
         RibbonControlIds.CopyEditable
             or RibbonControlIds.SendToPowerPoint
-            or RibbonControlIds.DuplicateChart =>
+            or RibbonControlIds.DuplicateChart
+            or RibbonControlIds.ExportPng
+            or RibbonControlIds.ExportPngSplit
+            or RibbonControlIds.ExportPngTargetClipboard
+            or RibbonControlIds.ExportPngTargetFile =>
             Mode == RibbonMode.Ready && ActiveSheetIsGanttSheet,
         RibbonControlIds.Warnings =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        RibbonControlIds.AddActivity =>
+        // The split-button CONTAINER carries its own getEnabled, so it needs the same gate as
+        // its primary. Without the container id the table falls through to its fail-open
+        // default and the arrow stays live beside a disabled primary, opening a menu the chart
+        // cannot serve (owner report 2026-12-02).
+        RibbonControlIds.AddActivity
+            or RibbonControlIds.AddActivitySplit =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        RibbonControlIds.AddMilestone =>
+        RibbonControlIds.AddMilestone
+            or RibbonControlIds.AddMilestoneSplit =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        RibbonControlIds.AddDelineator =>
+        RibbonControlIds.AddDelineator
+            or RibbonControlIds.AddElementsSplit =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
         // R5.16: a Critical Interval must be attached to a parent, so the item is
         // disabled when no row can own one. It stays VISIBLE: the owner asked for

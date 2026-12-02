@@ -26,12 +26,12 @@ public class AddRowRibbonTests
             doc.Descendants(ns + "group"),
             g => g.Attribute("id")?.Value == RibbonControlIds.DataGroup);
 
-        // R5.16: four large split buttons plus the large Remove. Initialise
-        // moved to the first-run Get started group.
+        // R5.16: three large split buttons plus the large Remove. Initialise
+        // moved to the first-run Get started group, and the Fix split moved to
+        // the Sheet group on the owner's 2026-12-02 request.
         XElement[] splits = [.. group.Elements(ns + "splitButton")];
         Assert.Equal(
             [
-                RibbonControlIds.FixSplit,
                 RibbonControlIds.AddActivitySplit,
                 RibbonControlIds.AddMilestoneSplit,
                 RibbonControlIds.AddElementsSplit,
@@ -44,7 +44,6 @@ public class AddRowRibbonTests
         // The primary button carries the default action; the menu holds the rest.
         Assert.Equal(
             [
-                "OnRepairConfigClick",
                 "OnAddActivityClick",
                 "OnAddMilestoneClick",
                 "OnAddDelineatorClick",

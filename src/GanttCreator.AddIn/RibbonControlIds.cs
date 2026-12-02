@@ -53,7 +53,10 @@ internal static class RibbonControlIds
     /// </remarks>
     internal const string DuplicateChart = "btnDuplicateChart";
 
-    /// <summary>The Repair configuration button (<c>getEnabled</c> driven by workbook presence).</summary>
+    /// <summary>
+    /// The Repair configuration button (<c>getEnabled</c> driven by workbook presence). It
+    /// lives in the Sheet group since 2026-12-02, beside Refresh and the lock toggles.
+    /// </summary>
     internal const string RepairConfig = "btnRepairConfig";
 
     /// <summary>The Add activity button (<c>getEnabled</c> driven by workbook presence).</summary>
@@ -348,7 +351,10 @@ internal static class RibbonControlIds
     /// <summary>The first-run group holding the large Initialise sheet button.</summary>
     internal const string GetStartedGroup = "grpGetStarted";
 
-    /// <summary>The Data group: Repair, Add activity, Add milestone, Elements, Remove.</summary>
+    /// <summary>
+    /// The Data group: Add activity, Add milestone, Elements, Remove. Repair moved to the
+    /// Sheet group on the owner's 2026-12-02 request.
+    /// </summary>
     internal const string DataGroup = "grpData";
 
     /// <summary>
@@ -369,7 +375,10 @@ internal static class RibbonControlIds
     /// <summary>The Size group: output size, margin, and the dimension readouts.</summary>
     internal const string PlotSizeGroup = "grpPlotSize";
 
-    /// <summary>The Sheet group: refresh, warnings, and the two lock toggles.</summary>
+    /// <summary>
+    /// The Sheet group: the Fix split (Repair, Validate), refresh, warnings, the two lock
+    /// toggles and Duplicate chart. Repair joined it on the owner's 2026-12-02 request.
+    /// </summary>
     internal const string SheetGroup = "grpSheet";
 
     /// <summary>

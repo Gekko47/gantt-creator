@@ -2215,8 +2215,9 @@ public class GanttRibbon : ExcelRibbon
 
     /// <summary>
     /// Returns whether the custom-margin edit box is enabled. It is
-    /// enabled only while the margin is set to Custom, so the box
-    /// cannot be edited while a fixed preset is selected. Never throws.
+    /// enabled only on a ready chart with the margin set to Custom, so
+    /// the box cannot be edited while a fixed preset is selected or no
+    /// chart is present. Never throws.
     /// </summary>
     /// <param name="control">The ribbon control Excel is asking about.</param>
     public bool GetMarginCmEnabled(IRibbonControl control) => GetMarginCmEnabled(control, RibbonStateService.Instance);
@@ -2228,23 +2229,26 @@ public class GanttRibbon : ExcelRibbon
     /// </summary>
     /// <param name="control">The ribbon control, or null when unavailable.</param>
     /// <param name="stateService">The state service answering from its snapshot.</param>
-    /// <returns>True when the margin is set to Custom.</returns>
+    /// <returns>True on a ready chart with the margin set to Custom.</returns>
     internal static bool GetMarginCmEnabled(IRibbonControl? control, RibbonStateService stateService)
     {
         _ = control;
         ArgumentNullException.ThrowIfNull(stateService);
         return RibbonGetter.Read(
             stateService,
-            s => !s.IsCustomSize() && s.GetMargin() == GanttPlotMargin.Custom,
+            s => s.GetEnabled(RibbonControlIds.Margin)
+                && !s.IsCustomSize()
+                && s.GetMargin() == GanttPlotMargin.Custom,
             false);
     }
 
     /// <summary>
-    /// The margin dropdown's enable gate. Disabled while the size is Custom, where
-    /// a page margin has no meaning (R8.9, ADR-0072). Never throws.
+    /// The margin dropdown's enable gate. Disabled unless the shared chart gate is
+    /// satisfied, and disabled while the size is Custom, where a page margin has no
+    /// meaning (R8.9, ADR-0072). Never throws.
     /// </summary>
     /// <param name="control">The ribbon control Excel is asking about.</param>
-    /// <returns>False while the size is Custom.</returns>
+    /// <returns>False with no ready chart and false while the size is Custom.</returns>
     public bool GetMarginEnabled(IRibbonControl control) => GetMarginEnabled(control, RibbonStateService.Instance);
 
     /// <summary>Runs <see cref="GetMarginEnabled(IRibbonControl)"/> against an injected state service.</summary>
@@ -2252,7 +2256,10 @@ public class GanttRibbon : ExcelRibbon
     {
         _ = control;
         ArgumentNullException.ThrowIfNull(stateService);
-        return RibbonGetter.Read(stateService, s => !s.IsCustomSize(), false);
+        return RibbonGetter.Read(
+            stateService,
+            s => s.GetEnabled(RibbonControlIds.Margin) && !s.IsCustomSize(),
+            false);
     }
 
     /// <summary>
@@ -2423,7 +2430,7 @@ public class GanttRibbon : ExcelRibbon
             CustomSizeCm.DefaultWidthCm.ToString("0.00", CultureInfo.InvariantCulture));
     }
 
-    /// <summary>The custom-width enable gate (Custom size only). Never throws.</summary>
+    /// <summary>The custom-width enable gate (a ready chart in Custom size only). Never throws.</summary>
     public bool GetSizeWidthCmEnabled(IRibbonControl control) =>
         GetSizeWidthCmEnabled(control, RibbonStateService.Instance);
 
@@ -2432,7 +2439,10 @@ public class GanttRibbon : ExcelRibbon
     {
         _ = control;
         ArgumentNullException.ThrowIfNull(stateService);
-        return RibbonGetter.Read(stateService, s => s.IsCustomSize(), false);
+        return RibbonGetter.Read(
+            stateService,
+            s => s.GetEnabled(RibbonControlIds.SizeDropdown) && s.IsCustomSize(),
+            false);
     }
 
     /// <summary>Handles a committed custom width. Never throws.</summary>

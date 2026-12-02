@@ -96,10 +96,10 @@ public sealed class GanttRibbonXmlTests
     public void The_custom_style_selector_lives_in_the_style_group()
     {
         // Owner ruling 2026-11-17: a row's style is a Style subject, not a Labels one.
-        // The selector heads the Style group, so it reads "Custom style [dropdown] |
-        // Theme settings... | Chart title...", and the Labels group keeps only the two
-        // label-position dropdowns. Pinned so a later layout pass cannot move it back
-        // without this fact, its caption and the two entity supertips following.
+        // Owner request 2026-12-02: Theme settings, the caption and the selector share one
+        // vertical box, so the button heads the stack and the selector sits below its
+        // caption. Chart title moved to the Labels group. Pinned so a later layout pass
+        // cannot move either control back without this fact following.
         XDocument doc = XDocument.Parse(Ribbon.GetCustomUI(WorkbookRibbonId)!);
         XNamespace ns = doc.Root!.Name.Namespace;
 
@@ -110,7 +110,20 @@ public sealed class GanttRibbonXmlTests
             doc.Descendants(ns + "group"),
             element => (string?)element.Attribute("id") == RibbonControlIds.LabelsGroup);
 
-        Assert.Equal("boxCustomStyle", (string?)style.Elements().First().Attribute("id"));
+        XElement customStyle = Assert.Single(style.Elements());
+        Assert.Equal("boxCustomStyle", (string?)customStyle.Attribute("id"));
+        Assert.Equal("vertical", (string?)customStyle.Attribute("boxStyle"));
+
+        string?[] boxChildren =
+            [.. customStyle.Elements().Select(element => (string?)element.Attribute("id"))];
+        Assert.Equal(
+            new string?[]
+            {
+                RibbonControlIds.ThemeSettings,
+                "lblCustomStyle",
+                RibbonControlIds.CustomStyle,
+            },
+            boxChildren);
 
         Assert.Single(
             style.Descendants(ns + "dropDown"),
@@ -118,7 +131,15 @@ public sealed class GanttRibbonXmlTests
         XElement caption = Assert.Single(
             style.Descendants(ns + "labelControl"),
             element => (string?)element.Attribute("id") == "lblCustomStyle");
-        Assert.Equal("Custom style", (string?)caption.Attribute("label"));
+        Assert.Equal("Custom style:", (string?)caption.Attribute("label"));
+
+        // The chart title now heads the Labels group and is no longer in Style.
+        Assert.Contains(
+            labels.Elements(ns + "button"),
+            element => (string?)element.Attribute("id") == RibbonControlIds.ChartTitle);
+        Assert.DoesNotContain(
+            style.Descendants(ns + "button"),
+            element => (string?)element.Attribute("id") == RibbonControlIds.ChartTitle);
 
         Assert.DoesNotContain(
             labels.Descendants(ns + "dropDown"),
@@ -126,14 +147,14 @@ public sealed class GanttRibbonXmlTests
     }
 
     [Fact]
-    public void The_sheet_group_puts_a_large_refresh_beside_one_stacked_column()
+    public void The_sheet_group_puts_the_fix_and_refresh_splits_beside_one_stacked_column()
     {
         // R5.18e (owner ruling 2026-11-13): Refresh is the group's primary action, so it
-        // is large and the three secondary controls stack beside it in one vertical box,
-        // in the owner's order: warnings, cells, chart.
-        // R5.20 (owner ruling 2026-11-16): the primary is now a splitButton so the automatic
-        // refresh switch lives in its menu, and `size="large"` belongs on the splitButton —
-        // every other split button in this document puts it there and nowhere else.
+        // is large and the secondary controls stack beside it in one vertical box, in the
+        // owner's order: warnings, cells, chart.
+        // R5.20 (owner ruling 2026-11-16): the primary is a splitButton so the automatic
+        // refresh switch lives in its menu, and `size="large"` belongs on the splitButton.
+        // Owner request 2026-12-02: the Fix split moved here from Data and sits after the stack.
         XDocument doc = XDocument.Parse(Ribbon.GetCustomUI(WorkbookRibbonId)!);
         XNamespace ns = doc.Root!.Name.Namespace;
         XElement group = Assert.Single(
@@ -141,7 +162,7 @@ public sealed class GanttRibbonXmlTests
             element => (string?)element.Attribute("id") == RibbonControlIds.SheetGroup);
 
         XElement[] children = [.. group.Elements()];
-        Assert.Equal(2, children.Length);
+        Assert.Equal(3, children.Length);
 
         XElement split = children[0];
         Assert.Equal("splitButton", split.Name.LocalName);
@@ -171,6 +192,19 @@ public sealed class GanttRibbonXmlTests
                 RibbonControlIds.DuplicateChart,
             },
             stacked);
+
+        // Owner edit 2026-12-02: the Fix split is the group's last child, after the stack.
+        XElement fix = children[2];
+        Assert.Equal("splitButton", fix.Name.LocalName);
+        Assert.Equal(RibbonControlIds.FixSplit, (string?)fix.Attribute("id"));
+        Assert.Equal("large", (string?)fix.Attribute("size"));
+        XElement repair = Assert.Single(fix.Elements(ns + "button"));
+        Assert.Equal(RibbonControlIds.RepairConfig, (string?)repair.Attribute("id"));
+        Assert.Null(repair.Attribute("size"));
+        XElement fixMenu = Assert.Single(fix.Elements(ns + "menu"));
+        Assert.Equal(RibbonControlIds.FixMenu, (string?)fixMenu.Attribute("id"));
+        XElement validate = Assert.Single(fixMenu.Elements(ns + "button"));
+        Assert.Equal(RibbonControlIds.ValidateSheet, (string?)validate.Attribute("id"));
     }
 
     [Fact]
@@ -380,10 +414,8 @@ public sealed class GanttRibbonXmlTests
         Assert.Equal(
             [
                 RibbonControlIds.InitialiseSheet,
-                // R5.16: Validate now sits inside the Fix menu, after the
-                // primary Repair button in document order.
-                RibbonControlIds.RepairConfig,
-                RibbonControlIds.ValidateSheet,
+                // Owner request 2026-12-02: the Fix split moved to the Sheet group, so
+                // Add activity leads the Data group.
                 RibbonControlIds.AddActivity,
                 // R5.16: the Critical Interval item is the only entity menu item
                 // with its own gate, so it appears next in document order.
@@ -399,18 +431,24 @@ public sealed class GanttRibbonXmlTests
                 RibbonControlIds.MoveDown,
                 RibbonControlIds.ExpandAllGroups,
                 RibbonControlIds.CollapseAllGroups,
-                RibbonControlIds.ThemeSettings,
+                // Owner request 2026-12-02: Chart title heads the Labels group, which
+                // precedes Style, so it comes before Theme settings.
                 RibbonControlIds.ChartTitle,
+                RibbonControlIds.ThemeSettings,
                 // R5.1a: each calendar button carries its edit box's exact gate,
                 // so an enabled picker can never sit beside a disabled box.
                 RibbonControlIds.PlotStartCalendar,
                 RibbonControlIds.PlotFinishCalendar,
+                // Owner request 2026-12-02: the Sheet group order is Refresh, then the
+                // stack, then the Fix split the owner placed last.
                 RibbonControlIds.RefreshSheet,
                 RibbonControlIds.Warnings,
                 // R11.3e: Duplicate chart is a button in the Sheet group's stack, gated on the
                 // same Ready + active-Gantt-sheet fact as the Export group's chart commands,
                 // so the query names it here between Warnings and Copy Editable.
                 RibbonControlIds.DuplicateChart,
+                RibbonControlIds.RepairConfig,
+                RibbonControlIds.ValidateSheet,
                 // R6.8: Copy Editable sits in the new Export group, between the Sheet and
                 // Diagnostics groups in document order, and carries the same R5.16b gate.
                 RibbonControlIds.CopyEditable,
@@ -437,8 +475,8 @@ public sealed class GanttRibbonXmlTests
                 RibbonControlIds.ToggleCellLock,
                 RibbonControlIds.ToggleChartLock,
                 // R8.8: the two PNG-export target toggles live in the Export PNG split
-                // button's menu, after the Sheet group in document order. They are gated on
-                // the same facts so the target can always be switched.
+                // button's menu, after the Sheet group in document order. They share the
+                // split's Ready + active-Gantt-sheet gate (owner decision 2026-12-02).
                 RibbonControlIds.ExportPngTargetClipboard,
                 RibbonControlIds.ExportPngTargetFile,
                 // R5.5: the description-label dropdown is the first
