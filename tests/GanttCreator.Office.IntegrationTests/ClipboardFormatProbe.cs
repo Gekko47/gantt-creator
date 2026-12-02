@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace GanttCreator.Office.IntegrationTests;
@@ -123,6 +124,21 @@ internal partial class ClipboardFormatProbe
         "Rich Text Format",
     ];
 
+    /// <summary>
+    /// The spike's open deadline: longer than production's, because this probe measures what the
+    /// host does with the clipboard instead of serving a user command.
+    /// </summary>
+    private static readonly TimeSpan _probeOpenDeadline = TimeSpan.FromSeconds(5);
+
+    /// <summary>The interval between clipboard-open attempts while the owner releases it.</summary>
+    private static readonly TimeSpan _probeOpenRetryInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
+    /// <c>ERROR_ACCESS_DENIED</c>: the clipboard exists but another window holds it, the one open
+    /// failure worth waiting out.
+    /// </summary>
+    private const int _errorAccessDenied = 5;
+
     private Dictionary<uint, string>? _registeredNames;
 
     /// <summary>Opens the clipboard for reading. Virtual so a contract test can force the busy path.</summary>
@@ -174,9 +190,17 @@ internal partial class ClipboardFormatProbe
     /// throwing when the clipboard is busy or unavailable.
     /// </summary>
     /// <returns>The snapshot or the typed failure.</returns>
+    /// <remarks>
+    /// The open is polled, not attempted once: the window that has just filled the clipboard —
+    /// Excel, after <c>Shapes.Copy()</c> — can still hold it for a few milliseconds, and a single
+    /// <c>OpenClipboard</c> then fails with <c>ERROR_ACCESS_DENIED</c> (measured live 2026-12-02;
+    /// the spike read <c>clipboard-unavailable:0x00000005</c> on the delete arm while the control
+    /// arm passed). <see cref="LastOpenAttempts"/> and <see cref="LastOpenElapsedMilliseconds"/>
+    /// record how long the wait was, so an "immediate" observation still says what it cost.
+    /// </remarks>
     internal ClipboardReadResult Read()
     {
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboardWithinDeadline())
         {
             return ClipboardReadResult.ForFailure(
                 DescribeOpenFailure(Marshal.GetLastPInvokeError()));
@@ -197,6 +221,45 @@ internal partial class ClipboardFormatProbe
         finally
         {
             _ = CloseClipboardHandle();
+        }
+    }
+
+    /// <summary>How many <c>OpenClipboard</c> attempts the last <see cref="Read"/> made.</summary>
+    internal int LastOpenAttempts { get; private set; }
+
+    /// <summary>How long the last <see cref="Read"/>'s open waited before succeeding or giving up.</summary>
+    internal long LastOpenElapsedMilliseconds { get; private set; }
+
+    /// <summary>
+    /// Opens the clipboard, polling while another window still holds it.
+    /// </summary>
+    /// <returns><see langword="true"/> when the clipboard was opened.</returns>
+    /// <remarks>
+    /// Only <c>ERROR_ACCESS_DENIED</c> (5) is retried; any other error is the answer. The spike
+    /// waits longer than production (<see cref="ProbeOpenDeadline"/>) because it is measuring what
+    /// the host does with the clipboard, not serving a user command.
+    /// </remarks>
+    private bool TryOpenClipboardWithinDeadline()
+    {
+        LastOpenAttempts = 0;
+        long started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            LastOpenAttempts++;
+            if (TryOpenClipboard())
+            {
+                LastOpenElapsedMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                return true;
+            }
+
+            if (Marshal.GetLastPInvokeError() != _errorAccessDenied
+                || Stopwatch.GetElapsedTime(started) >= _probeOpenDeadline)
+            {
+                LastOpenElapsedMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                return false;
+            }
+
+            _ = SpinWait.SpinUntil(static () => false, _probeOpenRetryInterval);
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -67,6 +68,31 @@ public partial class WindowsClipboardFormatReader : IClipboardFormatReader
     /// <returns><see langword="true"/> when the clipboard was opened.</returns>
     internal virtual bool TryOpenClipboard() => NativeMethods.OpenClipboard(IntPtr.Zero);
 
+    /// <summary>
+    /// How long a refused clipboard open is retried before it becomes a typed failure.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>OpenClipboard</c> fails with <c>ERROR_ACCESS_DENIED</c> (5) while another window holds
+    /// the clipboard, and the window that has just filled it — Excel, after <c>Shapes.Copy()</c>
+    /// returns — can still hold it for a few milliseconds. Treating the first refusal as the
+    /// answer turned a successful copy into <c>gantt.copy refused=CopyRefused</c> with
+    /// <c>clipboard-unavailable:0x00000005</c> (measured live 2026-12-02, twice, on a duplicated
+    /// chart). Ownership is transient, so the named condition — "the clipboard becomes openable" —
+    /// is polled against this deadline instead.
+    /// </para>
+    /// <para>
+    /// Only <c>ERROR_ACCESS_DENIED</c> is retried: any other error is the answer, and polling it
+    /// would only delay the real failure by the deadline.
+    /// </para>
+    /// </remarks>
+    internal virtual TimeSpan OpenRetryDeadline => TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// The interval between clipboard-open attempts while the owner releases it.
+    /// </summary>
+    internal virtual TimeSpan OpenRetryInterval => TimeSpan.FromMilliseconds(25);
+
     /// <summary>Closes a clipboard opened by <see cref="TryOpenClipboard"/>.</summary>
     /// <returns>The Win32 result, ignored by the read but observable to a test seam.</returns>
     internal virtual bool CloseClipboardHandle() => NativeMethods.CloseClipboard();
@@ -83,6 +109,12 @@ public partial class WindowsClipboardFormatReader : IClipboardFormatReader
     /// <summary>Reads the last P/Invoke error. Virtual so a contract test pins the failure token.</summary>
     /// <returns>The Win32 error code, or zero when none was reported.</returns>
     internal virtual int ReadLastPInvokeError() => Marshal.GetLastPInvokeError();
+
+    /// <summary>
+    /// <c>ERROR_ACCESS_DENIED</c>: the clipboard exists but another window holds it, which is the
+    /// one open failure that is worth waiting out (see <see cref="OpenRetryDeadline"/>).
+    /// </summary>
+    private const int _errorAccessDenied = 5;
 
     /// <summary>Registers a format name and returns its identifier, or zero on failure.</summary>
     /// <param name="name">The format name.</param>
@@ -113,7 +145,7 @@ public partial class WindowsClipboardFormatReader : IClipboardFormatReader
     /// <inheritdoc />
     public ClipboardFormatRead Read()
     {
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboardWithinDeadline())
         {
             return ClipboardFormatRead.ForFailure(DescribeOpenFailure(ReadLastPInvokeError()));
         }
@@ -133,6 +165,38 @@ public partial class WindowsClipboardFormatReader : IClipboardFormatReader
         finally
         {
             _ = CloseClipboardHandle();
+        }
+    }
+
+    /// <summary>
+    /// Opens the clipboard, polling while another window still holds it.
+    /// </summary>
+    /// <returns><see langword="true"/> when the clipboard was opened.</returns>
+    /// <remarks>
+    /// The wait between attempts is <see cref="SpinWait"/>'s bounded wait against
+    /// <see cref="OpenRetryInterval"/>, not a hand-rolled delay: the condition the loop polls is
+    /// the observable one ("can the clipboard be opened"), the bound is
+    /// <see cref="OpenRetryDeadline"/>, and the last Win32 error is left for the caller to report
+    /// so the failure token still names it.
+    /// </remarks>
+    private bool TryOpenClipboardWithinDeadline()
+    {
+        long started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            if (TryOpenClipboard())
+            {
+                return true;
+            }
+
+            // ERROR_ACCESS_DENIED is the transient ownership case; anything else is the answer.
+            if (ReadLastPInvokeError() != _errorAccessDenied
+                || Stopwatch.GetElapsedTime(started) >= OpenRetryDeadline)
+            {
+                return false;
+            }
+
+            _ = SpinWait.SpinUntil(static () => false, OpenRetryInterval);
         }
     }
 

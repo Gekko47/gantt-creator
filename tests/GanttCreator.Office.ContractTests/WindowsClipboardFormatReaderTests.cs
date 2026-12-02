@@ -24,6 +24,50 @@ public sealed class WindowsClipboardFormatReaderTests
         Assert.Equal(["open"], reader.Calls);
     }
 
+    /// <summary>
+    /// The live failure this fixes (2026-12-02): the window that has just filled the clipboard —
+    /// Excel, after <c>Shapes.Copy()</c> — still holds it for a few milliseconds, so the first
+    /// <c>OpenClipboard</c> is denied. That is transient ownership, not a refusal: the read polls
+    /// the named condition against its deadline and succeeds on the next attempt.
+    /// </summary>
+    [Fact]
+    public void A_clipboard_released_after_one_refusal_is_read_successfully()
+    {
+        ScriptedReader reader = new()
+        {
+            Opens = new Queue<bool>([false, true]),
+            Error = 5,
+            Deadline = TimeSpan.FromMilliseconds(500),
+            Formats = new Queue<uint>([3]),
+        };
+
+        ClipboardFormatRead read = reader.Read();
+
+        Assert.True(read.Succeeded, read.Failure);
+        Assert.Equal(["open", "open", "close"], reader.Calls);
+    }
+
+    /// <summary>
+    /// Only the transient case is waited out. Any other open failure is the answer, so a refused
+    /// read still costs one attempt and reports the error it actually saw.
+    /// </summary>
+    [Fact]
+    public void A_non_transient_open_failure_is_not_retried()
+    {
+        ScriptedReader reader = new()
+        {
+            Open = false,
+            Error = 6,
+            Deadline = TimeSpan.FromSeconds(30),
+        };
+
+        ClipboardFormatRead read = reader.Read();
+
+        Assert.False(read.Succeeded);
+        Assert.Equal("clipboard-unavailable:0x00000006", read.Failure);
+        Assert.Equal(["open"], reader.Calls);
+    }
+
     [Fact]
     public void Enumeration_resolves_standard_formats_and_closes_the_clipboard()
     {
@@ -86,6 +130,14 @@ public sealed class WindowsClipboardFormatReaderTests
     {
         public bool Open { get; init; } = true;
 
+        /// <summary>Scripted open results, consumed in order before <see cref="Open"/> applies.</summary>
+        public Queue<bool> Opens { get; init; } = new();
+
+        /// <summary>
+        /// The open deadline, kept at zero by default so no fact waits on a clipboard it scripts.
+        /// </summary>
+        public TimeSpan Deadline { get; init; } = TimeSpan.Zero;
+
         public int Error { get; init; }
 
         public uint Sequence { get; init; } = 1;
@@ -98,10 +150,14 @@ public sealed class WindowsClipboardFormatReaderTests
 
         public List<string> Calls { get; } = [];
 
+        internal override TimeSpan OpenRetryDeadline => Deadline;
+
+        internal override TimeSpan OpenRetryInterval => TimeSpan.FromMilliseconds(1);
+
         internal override bool TryOpenClipboard()
         {
             Calls.Add("open");
-            return Open;
+            return Opens.Count > 0 ? Opens.Dequeue() : Open;
         }
 
         internal override bool CloseClipboardHandle()
