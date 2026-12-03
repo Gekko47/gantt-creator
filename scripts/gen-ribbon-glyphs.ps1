@@ -290,6 +290,19 @@ $glyphs = [ordered]@{
         'rect:8,8,14,14,2'
         'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'
     )
+    # R2.11e: Paste activities. Lucide `clipboard-paste` - the clipboard the rows land
+    # on, with an arrow into it; distinct from Copy Editable's two cards.
+    'paste'             = @(
+        'M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z'
+        'M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2'
+        'M12 11v6'
+        'M9 14l3 3 3-3'
+    )
+    # R2.11f: Undo paste. Lucide `undo-2` - the reverse arrow, the standard undo shape.
+    'undo'              = @(
+        'M9 14 4 9l5-5'
+        'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11'
+    )
     # R7.6: Send to PowerPoint. Lucide `presentation` - a board on a stand, the surface
     # the command fills with the verified editable chart group.
     'send-to-powerpoint' = @(
@@ -330,6 +343,8 @@ $controlGlyphs = [ordered]@{
     entDelineator           = @{ Glyph = 'delineator'; Size = 16 }
     entSpacer               = @{ Glyph = 'spacer'; Size = 16 }
     entSplitter             = @{ Glyph = 'splitter'; Size = 16 }
+    btnPasteActivities      = @{ Glyph = 'paste'; Size = 32 }
+    btnUndoPaste            = @{ Glyph = 'undo'; Size = 32 }
     btnRemove               = @{ Glyph = 'remove'; Size = 32 }
     btnPromoteToParent      = @{ Glyph = 'promote'; Size = 16 }
     btnDemoteToChild        = @{ Glyph = 'demote'; Size = 16 }

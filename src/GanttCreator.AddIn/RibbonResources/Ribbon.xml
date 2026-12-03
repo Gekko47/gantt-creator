@@ -70,7 +70,19 @@
             </menu>
           </splitButton>
 
+          <splitButton id="spbPasteActivities" size="large" getEnabled="GetEnabled">
+            <button id="btnPasteActivities" label="Paste activities" getImage="GetGlyph" keytip="PA" screentip="Paste the copied activity list" supertip="Pastes a two-to-four-column list from Excel, a CSV file or a plain-text editor. A header is skipped and blank rows become Spacers. The list is written without a dialog when it is unambiguous; otherwise the preview opens. Open the list to force the preview." getEnabled="GetEnabled" onAction="OnPasteActivitiesClick"/>
+            <menu id="mnuPasteActivities">
+              <button id="btnPasteWithPreview" label="Paste with preview..." keytip="PP" screentip="Preview the pasted list" supertip="Opens the preview even when the list looks unambiguous, so you can change the profile and the blank, footer and WBS handling before anything is written." onAction="OnPasteWithPreviewClick"/>
+            </menu>
+          </splitButton>
+
           <button id="btnRemove" label="Remove" size="large" getImage="GetGlyph" keytip="X" screentip="Remove the selected row" supertip="Deletes the selected row and re-homes its children. A confirmation is shown unless you opted out this session." getEnabled="GetEnabled" onAction="OnRemoveClick"/>
+
+          <!-- R2.11f: Undo paste is enabled only while the session still holds the ids the
+               last paste wrote on this chart. It deletes nothing unless those rows are still
+               present as one unchanged, child-free block. -->
+          <button id="btnUndoPaste" label="Undo paste" getImage="GetGlyph" keytip="UP" screentip="Undo the last pasted list" supertip="Deletes the rows the last paste wrote. It runs only while those rows are still present as one unchanged block; otherwise nothing is deleted." getEnabled="GetUndoPasteEnabled" onAction="OnUndoPasteClick"/>
         </group>
         <!-- R5.16a: Ordering and Outline are one group. Promote and Demote are
              Excel's own outline group/ungroup operations, and Up/Down reorder

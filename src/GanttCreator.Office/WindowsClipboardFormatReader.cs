@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace GanttCreator.Office;
 
@@ -36,7 +37,7 @@ namespace GanttCreator.Office;
 /// window-station resource, released by <c>CloseClipboard</c> in a <c>finally</c>.
 /// </para>
 /// </remarks>
-public partial class WindowsClipboardFormatReader : IClipboardFormatReader
+public partial class WindowsClipboardFormatReader : IClipboardFormatReader, IClipboardPayloadReader
 {
     /// <summary>
     /// Candidate registered format names the reader resolves to identifiers for its fallback
@@ -168,6 +169,159 @@ public partial class WindowsClipboardFormatReader : IClipboardFormatReader
         }
     }
 
+    /// <summary>The standard <c>CF_UNICODETEXT</c> format identifier.</summary>
+    private const uint _cfUnicodeText = 13;
+
+    /// <summary>Reads one clipboard format's raw bytes. Virtual so a contract test can script it.</summary>
+    /// <param name="format">The clipboard format identifier.</param>
+    /// <param name="failure">A stable token when the data handle cannot be read.</param>
+    /// <returns>The bytes, or <see langword="null"/> when absent.</returns>
+    /// <remarks>
+    /// A zero handle is reported as <c>clipboard-format-unavailable:0x…</c>, never as silence.
+    /// The distinction matters: a format Excel has already discarded mid-command looks exactly
+    /// like "no such format" at this layer, and folding both into <c>clipboard-empty</c> told
+    /// the user their clipboard was empty when it had held a copied range (live 2026-12-03).
+    /// </remarks>
+    internal virtual byte[]? ReadFormatBytes(uint format, out string? failure)
+    {
+        failure = null;
+        IntPtr handle = GetClipboardDataHandle(format);
+        if (handle == IntPtr.Zero)
+        {
+            failure = DescribeFormatUnavailable(format);
+            return null;
+        }
+
+        nuint size = GetGlobalSize(handle);
+        if (size is 0 or > int.MaxValue)
+        {
+            return null;
+        }
+
+        IntPtr pointer = LockGlobal(handle);
+        if (pointer == IntPtr.Zero)
+        {
+            failure = "clipboard-data-unavailable";
+            return null;
+        }
+
+        try
+        {
+            byte[] bytes = new byte[(int)size];
+            Marshal.Copy(pointer, bytes, 0, bytes.Length);
+            return bytes;
+        }
+        finally
+        {
+            _ = UnlockGlobal(handle);
+        }
+    }
+
+    /// <summary>Gets the data handle for a format. Virtual for contract tests.</summary>
+    /// <param name="format">The clipboard format identifier.</param>
+    /// <returns>The handle, or zero.</returns>
+    internal virtual IntPtr GetClipboardDataHandle(uint format) => NativeMethods.GetClipboardData(format);
+
+    /// <summary>
+    /// Counts the formats the open clipboard offers. Virtual so a contract test can script the
+    /// empty and no-text cases without a real clipboard.
+    /// </summary>
+    /// <returns>The number of formats, zero when the clipboard holds none.</returns>
+    internal virtual int CountFormats()
+    {
+        int count = 0;
+        uint current = 0;
+        uint next;
+        while ((next = EnumerateFormats(current)) != 0)
+        {
+            count++;
+            current = next;
+        }
+
+        return count;
+    }
+
+    /// <summary>Locks a global memory handle. Virtual for contract tests.</summary>
+    /// <param name="handle">The handle.</param>
+    /// <returns>The pointer, or zero.</returns>
+    internal virtual IntPtr LockGlobal(IntPtr handle) => NativeMethods.GlobalLock(handle);
+
+    /// <summary>Reads a global memory block's size. Virtual for contract tests.</summary>
+    /// <param name="handle">The handle.</param>
+    /// <returns>The byte size.</returns>
+    internal virtual nuint GetGlobalSize(IntPtr handle) => NativeMethods.GlobalSize(handle);
+
+    /// <summary>Unlocks a global memory handle. Virtual for contract tests.</summary>
+    /// <param name="handle">The handle.</param>
+    /// <returns>The Win32 result.</returns>
+    internal virtual bool UnlockGlobal(IntPtr handle) => NativeMethods.GlobalUnlock(handle);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The failure token is chosen from what the clipboard actually held, not from the mere
+    /// absence of a decoded string: no formats at all is <c>clipboard-empty</c>, formats but no
+    /// text is <c>clipboard-no-text-formats</c>, and a format the host refused to hand over keeps
+    /// its own <c>clipboard-format-unavailable:0x…</c> token. A caller can then tell "nothing was
+    /// copied" from "the copy could not be read", which the single <c>clipboard-empty</c> token
+    /// could not (live 2026-12-03, where a copied Excel range had already been discarded).
+    /// </remarks>
+    public ClipboardPayloadRead ReadPayload()
+    {
+        if (!TryOpenClipboardWithinDeadline())
+        {
+            return ClipboardPayloadRead.ForFailure(DescribeOpenFailure(ReadLastPInvokeError()));
+        }
+
+        try
+        {
+            int formatCount = CountFormats();
+            byte[]? textBytes = ReadFormatBytes(_cfUnicodeText, out string? textFailure);
+            string? text = textBytes is null ? null : DecodeUnicodeText(textBytes);
+
+            string? html = null;
+            string? htmlFailure = null;
+            uint htmlFormat = RegisterFormat("HTML Format");
+            if (htmlFormat != 0)
+            {
+                byte[]? htmlBytes = ReadFormatBytes(htmlFormat, out htmlFailure);
+                if (htmlBytes is not null
+                    && ClipboardHtmlPayload.TryExtractFragment(htmlBytes, out string fragment, out _))
+                {
+                    html = fragment;
+                }
+                else if (htmlBytes is not null)
+                {
+                    htmlFailure = "clipboard-html-unreadable";
+                }
+            }
+
+            return string.IsNullOrEmpty(text) && string.IsNullOrEmpty(html)
+                ? ClipboardPayloadRead.ForFailure(DescribeEmptyRead(formatCount, textFailure, htmlFailure))
+                : ClipboardPayloadRead.ForSuccess(text, html);
+        }
+        finally
+        {
+            _ = CloseClipboardHandle();
+        }
+    }
+
+    private static string? DecodeUnicodeText(byte[] bytes)
+    {
+        if (bytes.Length < 2)
+        {
+            return null;
+        }
+
+        string text = Encoding.Unicode.GetString(bytes);
+        int terminator = text.IndexOf('\0', StringComparison.Ordinal);
+        if (terminator >= 0)
+        {
+            text = text[..terminator];
+        }
+
+        return text.Length == 0 ? null : text;
+    }
+
     /// <summary>
     /// Opens the clipboard, polling while another window still holds it.
     /// </summary>
@@ -266,6 +420,26 @@ public partial class WindowsClipboardFormatReader : IClipboardFormatReader
         ? "clipboard-open-failed-without-error"
         : string.Create(CultureInfo.InvariantCulture, $"clipboard-unavailable:0x{win32Error:X8}");
 
+    /// <summary>
+    /// A stable diagnostic token for a format whose data handle the host did not return.
+    /// </summary>
+    /// <param name="format">The clipboard format identifier.</param>
+    /// <returns>The token, naming the format so one log line identifies it.</returns>
+    internal static string DescribeFormatUnavailable(uint format) =>
+        string.Create(CultureInfo.InvariantCulture, $"clipboard-format-unavailable:0x{format:X4}");
+
+    /// <summary>
+    /// Names why a read that opened the clipboard produced neither text nor HTML.
+    /// </summary>
+    /// <param name="formatCount">The number of formats the clipboard offered.</param>
+    /// <param name="textFailure">The format-specific failure from the text read, or null.</param>
+    /// <param name="htmlFailure">The format-specific failure from the HTML read, or null.</param>
+    /// <returns>The most specific stable token.</returns>
+    internal static string DescribeEmptyRead(int formatCount, string? textFailure, string? htmlFailure) =>
+        textFailure
+        ?? htmlFailure
+        ?? (formatCount == 0 ? "clipboard-empty" : "clipboard-no-text-formats");
+
     private Dictionary<uint, string> BuildRegisteredNames()
     {
         Dictionary<uint, string> names = [];
@@ -308,5 +482,24 @@ public partial class WindowsClipboardFormatReader : IClipboardFormatReader
         [LibraryImport("user32.dll", EntryPoint = "RegisterClipboardFormatW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static partial uint RegisterClipboardFormat(string lpszFormat);
+
+#pragma warning disable IDE0060 // Win32 ABI signatures; LibraryImport marshals these parameters.
+        [LibraryImport("user32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static partial IntPtr GetClipboardData(uint uFormat);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static partial IntPtr GlobalLock(IntPtr hMem);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static partial nuint GlobalSize(IntPtr hMem);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool GlobalUnlock(IntPtr hMem);
+#pragma warning restore IDE0060
     }
 }

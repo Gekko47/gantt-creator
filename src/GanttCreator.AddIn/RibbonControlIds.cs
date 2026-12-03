@@ -68,6 +68,24 @@ internal static class RibbonControlIds
     /// <summary>The Add delineator button (<c>getEnabled</c> driven by workbook presence).</summary>
     internal const string AddDelineator = "btnAddDelineator";
 
+    /// <summary>The Paste activities split-button primary.</summary>
+    internal const string PasteActivities = "btnPasteActivities";
+
+    /// <summary>The Paste activities split-button container.</summary>
+    internal const string PasteActivitiesSplit = "spbPasteActivities";
+
+    /// <summary>The forced-preview menu item.</summary>
+    internal const string PasteWithPreview = "btnPasteWithPreview";
+
+    /// <summary>The Paste activities menu.</summary>
+    internal const string PasteActivitiesMenu = "mnuPasteActivities";
+
+    /// <summary>
+    /// The Undo paste button. It is enabled only while <see cref="PasteUndoSession.Current"/>
+    /// still holds the ids the last paste wrote on the active chart.
+    /// </summary>
+    internal const string UndoPaste = "btnUndoPaste";
+
     // R5.16: the four Data-group split buttons and their menus. The primary
     // button of each pair keeps its own id above, so the state truth table and
     // the pinned gated-control contract keep naming the control the user clicks.

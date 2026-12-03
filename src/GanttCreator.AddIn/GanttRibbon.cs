@@ -600,6 +600,57 @@ public class GanttRibbon : ExcelRibbon
             () => AddRowCommand.RunForExcel(PrimaryAddType(RibbonStateService.AddEntityFamily.Element)),
             NotifyRibbonStateChanged);
 
+    /// <summary>Runs the identity-checked undo of the last paste.</summary>
+    /// <param name="control">The ribbon control that raised the event.</param>
+    public void OnUndoPasteClick(IRibbonControl control)
+        => OnUndoPasteClick(
+            control,
+            CommandBoundary.Instance,
+            UndoPasteCommand.RunForExcel,
+            NotifyRibbonStateChanged);
+
+    /// <summary>Runs one undo-paste callback through the command boundary.</summary>
+    /// <param name="control">The ribbon control.</param>
+    /// <param name="boundary">The command error boundary.</param>
+    /// <param name="command">The undo command to run.</param>
+    /// <param name="onCompleted">The post-command state hook.</param>
+    internal static void OnUndoPasteClick(
+        IRibbonControl? control,
+        CommandBoundary boundary,
+        Action command,
+        Action? onCompleted = null)
+        => OnAddRowClick(control, boundary, command, nameof(OnUndoPasteClick), onCompleted);
+
+    /// <summary>Runs the silent paste path.</summary>
+    /// <param name="control">The ribbon control that raised the event.</param>
+    public void OnPasteActivitiesClick(IRibbonControl control)
+        => OnPasteActivitiesClick(
+            control,
+            CommandBoundary.Instance,
+            () => PasteActivitiesCommand.RunForExcel(forcePreview: false),
+            NotifyRibbonStateChanged);
+
+    /// <summary>Runs the paste command with the preview forced.</summary>
+    /// <param name="control">The ribbon control that raised the event.</param>
+    public void OnPasteWithPreviewClick(IRibbonControl control)
+        => OnPasteActivitiesClick(
+            control,
+            CommandBoundary.Instance,
+            () => PasteActivitiesCommand.RunForExcel(forcePreview: true),
+            NotifyRibbonStateChanged);
+
+    /// <summary>Runs one paste callback through the command boundary.</summary>
+    /// <param name="control">The ribbon control.</param>
+    /// <param name="boundary">The command error boundary.</param>
+    /// <param name="command">The paste command to run.</param>
+    /// <param name="onCompleted">The post-command state hook.</param>
+    internal static void OnPasteActivitiesClick(
+        IRibbonControl? control,
+        CommandBoundary boundary,
+        Action command,
+        Action? onCompleted = null)
+        => OnAddRowClick(control, boundary, command, nameof(OnPasteActivitiesClick), onCompleted);
+
     /// <summary>
     /// The entity a family's primary button adds right now (R5.18g).
     /// </summary>
@@ -950,6 +1001,21 @@ public class GanttRibbon : ExcelRibbon
     /// </summary>
     /// <param name="control">The ribbon control Excel is asking about.</param>
     public bool GetEnabled(IRibbonControl control) => GetEnabled(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Reports whether the last paste can still be undone. Unlike the shared truth table this
+    /// reads the session, so it is fail-closed: no armed block on this chart means disabled.
+    /// </summary>
+    /// <param name="control">The ribbon control Excel is asking about.</param>
+    /// <returns><see langword="true"/> while the armed ids belong to the active chart.</returns>
+    public bool GetUndoPasteEnabled(IRibbonControl control) =>
+        GetUndoPasteEnabled(TryReadControlId(control));
+
+    /// <summary>Reports whether the given control id may undo the armed paste.</summary>
+    /// <param name="controlId">The control id, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> only for the Undo paste button while a session is armed.</returns>
+    internal static bool GetUndoPasteEnabled(string? controlId) =>
+        controlId == RibbonControlIds.UndoPaste && PasteUndoSession.Current.IsAvailable;
 
     /// <summary>
     /// Reports whether the CHART lock toggle is pressed, which is the chart's lock state.

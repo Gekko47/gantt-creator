@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using GanttCreator.Core;
+using Microsoft.CSharp.RuntimeBinder;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace GanttCreator.Office;
@@ -16,7 +17,7 @@ public class ExcelGanttRowInserter(
     ITypeOptionsMaterialiser? typeOptionsMaterialiser = null,
     IRowHeightNormalisationPort? rowHeightNormaliser = null,
     IOutlineGroupPort? outlineGroups = null,
-    Action<string>? trace = null) : IGanttRowInserter, ITableWalkSeams
+    Action<string>? trace = null) : IGanttRowInserter, IGanttRowBatchAppender, ITableWalkSeams
 {
     private readonly Excel.Application? _application = application as Excel.Application;
 
@@ -414,6 +415,466 @@ public class ExcelGanttRowInserter(
             reservedRowsNormalised);
     }
 
+    /// <inheritdoc />
+    public GanttRowBatchOutcome InsertMany(
+        IReadOnlyList<GanttRowDto> rows,
+        GanttChartRef? chart = null)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+        {
+            return GanttRowBatchOutcome.Refused(GanttRowBatchRefusalReason.NoRows);
+        }
+
+        // ADR-0008 D4: protection is the first operation, before any table access.
+        ProtectionGuardOutcome protection = _protectionGuard.Query();
+        if (protection != ProtectionGuardOutcome.NotProtected)
+        {
+            return GanttRowBatchOutcome.Refused(
+                protection == ProtectionGuardOutcome.NoActiveWorkbook
+                    ? GanttRowBatchRefusalReason.NoActiveWorkbook
+                    : GanttRowBatchRefusalReason.TargetProtected);
+        }
+
+        Excel.Application? application = _application;
+        Excel.Workbook? workbook = application?.ActiveWorkbook;
+        if (workbook is null)
+        {
+            return GanttRowBatchOutcome.Refused(GanttRowBatchRefusalReason.NoActiveWorkbook);
+        }
+
+        Excel.Sheets sheets = workbook.Sheets;
+        if (!TryFindTable(sheets, chart, out Excel.Worksheet? worksheet, out Excel.ListObject? table)
+            || worksheet is null
+            || table is null
+            || !TryBuildColumnMap(table, out int[]? columnMap)
+            || columnMap is null)
+        {
+            return GanttRowBatchOutcome.Refused(GanttRowBatchRefusalReason.TableMissing);
+        }
+
+        ProtectionGuardOutcome targetProtection = _protectionGuard.QueryTarget(worksheet);
+        if (targetProtection != ProtectionGuardOutcome.NotProtected)
+        {
+            return GanttRowBatchOutcome.Refused(
+                targetProtection == ProtectionGuardOutcome.NoActiveWorkbook
+                    ? GanttRowBatchRefusalReason.NoActiveWorkbook
+                    : GanttRowBatchRefusalReason.TargetProtected);
+        }
+
+        Excel.ListRows listRows = GetListRows(table);
+        int existingRows = GetListRowCount(listRows);
+
+        // A table created from a header plus one blank row reports one ListRow, not zero (Step 0
+        // probe Q7), so a one-row table is still an empty table here: reusing its blank row keeps
+        // the pasted block flush with the header instead of leaving a blank row above it.
+        Excel.Range? reusableRow = MayReuseInitialBlankRow(existingRows)
+            ? GetReusableInitialBlankRow(table)
+            : null;
+        Excel.Range originalRange = GetTableRange(table);
+        int worksheetInsertCount = reusableRow is null ? rows.Count : rows.Count - 1;
+        int? position = reusableRow is null
+            ? GetInsertionPosition(application!, table, listRows)
+            : null;
+        bool appending = position is null;
+
+        bool insertedWorksheetRows = false;
+        if (worksheetInsertCount > 0)
+        {
+            int anchorRow = position is int bodyPosition
+                ? GetRangeRow(originalRange) + bodyPosition
+                : GetRangeRow(originalRange) + originalRange.Rows.Count;
+
+            insertedWorksheetRows = InsertWorksheetRows(table, anchorRow, worksheetInsertCount);
+            if (!insertedWorksheetRows)
+            {
+                return GanttRowBatchOutcome.Refused(GanttRowBatchRefusalReason.RowInsertRefused);
+            }
+        }
+
+        bool grewTable = false;
+        if (appending && worksheetInsertCount > 0)
+        {
+            Excel.Range grown = ResizeRange(
+                originalRange,
+                originalRange.Rows.Count + worksheetInsertCount,
+                originalRange.Columns.Count);
+            ResizeTable(table, grown);
+            grewTable = true;
+        }
+
+        int firstBodyRow = reusableRow is not null
+            ? 1
+            : position ?? (existingRows + 1);
+
+        Excel.Range firstRowRange = GetRowRange(GetListRowAt(listRows, firstBodyRow));
+        int liveWidth = GetRangeColumnCount(firstRowRange);
+        Excel.Range target = ResizeRange(firstRowRange, rows.Count, liveWidth);
+        object[,] matrix = BuildMatrix(rows, columnMap, liveWidth);
+
+        try
+        {
+            WriteMatrix(target, matrix);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or RuntimeBinderException)
+        {
+            return GanttRowBatchOutcome.Refused(GanttRowBatchRefusalReason.RowWriteRefused);
+        }
+
+        try
+        {
+            ClearRowFill(target);
+            EnsureTableBorderColour(table);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or RuntimeBinderException)
+        {
+            // Cosmetic passes; the rows are already written.
+        }
+
+        ITypeOptionsMaterialiser materialiser =
+            _typeOptionsMaterialiser ?? new ExcelTypeOptionsMaterialiser(_application, chart: chart);
+        TypeOptionsMaterialiseOutcome? typeOptions = null;
+        try
+        {
+            typeOptions = materialiser.EnsureCurrent();
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or RuntimeBinderException)
+        {
+            typeOptions = null;
+        }
+
+        if (typeOptions is null || !typeOptions.Succeeded)
+        {
+            if (grewTable)
+            {
+                ResizeTable(table, originalRange);
+            }
+
+            if (insertedWorksheetRows)
+            {
+                DeleteRows(target);
+            }
+            else if (reusableRow is not null)
+            {
+                ClearRange(reusableRow);
+            }
+
+            return GanttRowBatchOutcome.Refused(
+                GanttRowBatchRefusalReason.TypeOptionsUnavailable,
+                typeOptionsRefusal: typeOptions?.Refusal);
+        }
+
+        bool normalised;
+        try
+        {
+            normalised = _rowHeightNormaliser.Normalise(
+                GanttCatalogues.MetricDefault("GanttRowHeightPt"),
+                GanttCatalogues.MetricDefault("SplitterHeightPt"),
+                GanttCatalogues.MetricDefault("SpacerHeightPt"),
+                GanttCatalogues.MetricDefault("PeriodBandHeightPt"),
+                GanttCatalogues.MetricDefault("YearBandHeightPt"),
+                GanttCatalogues.MetricDefault("ChartPaddingRowHeightPt"),
+                GanttCatalogues.MetricDefault("ChartAnchorRowHeightPt"),
+                ProjectTypeTexts(rows),
+                chart).Succeeded;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or RuntimeBinderException)
+        {
+            normalised = false;
+        }
+
+        RegroupOutline(table, columnMap, firstBodyRow, chart);
+
+        // Plan §6.4: success is never reported from a non-throwing COM call. Re-read
+        // the block and compare it with the matrix that was written.
+        List<object?[]> readBack = ReadBody(table);
+        string? mismatch = CompareBatch(readBack, firstBodyRow - 1, rows, columnMap);
+        if (mismatch is not null)
+        {
+            _trace?.Invoke("gantt.paste verify refused: " + mismatch);
+            return GanttRowBatchOutcome.Refused(
+                GanttRowBatchRefusalReason.PartialWrite,
+                LandedIds(readBack, firstBodyRow - 1, rows, columnMap));
+        }
+
+        bool paddingReserved = IsPaddingRowAtTokenHeight(worksheet, table);
+        return GanttRowBatchOutcome.Ok(
+            rows.Count,
+            firstBodyRow,
+            paddingReserved,
+            normalised,
+            [.. rows.Select(static row => row.Id ?? string.Empty)]);
+    }
+
+    /// <summary>
+    /// Compares the re-read block with the rows the matrix wrote (plan §6.4).
+    /// </summary>
+    /// <param name="body">The table body after the write, in body order.</param>
+    /// <param name="firstBodyIndex">The zero-based body index of the first written row.</param>
+    /// <param name="rows">The rows that were written.</param>
+    /// <param name="columnMap">The schema-column to table-column index map.</param>
+    /// <returns>The first mismatch as a diagnostic sentence, or <see langword="null"/>.</returns>
+    internal static string? CompareBatch(
+        IReadOnlyList<object?[]> body,
+        int firstBodyIndex,
+        IReadOnlyList<GanttRowDto> rows,
+        int[] columnMap)
+    {
+        if (firstBodyIndex < 0 || body.Count < firstBodyIndex + rows.Count)
+        {
+            return "Fewer rows were written than requested.";
+        }
+
+        HashSet<string> ids = new(StringComparer.Ordinal);
+        for (int index = 0; index < rows.Count; index++)
+        {
+            object?[] row = body[firstBodyIndex + index];
+            GanttRowDto expected = rows[index];
+
+            string idText = ExcelGanttRowProjection.CellText(row, columnMap, "Id");
+            if (expected.Id is not null
+                && !string.Equals(idText, expected.Id, StringComparison.Ordinal))
+            {
+                return $"Row {index + 1} has an unexpected Id.";
+            }
+
+            if (!GanttRowId.TryParse(idText, out GanttRowId? id)
+                || id is null
+                || !ids.Add(id.Value))
+            {
+                return $"Row {index + 1} has a missing, malformed or repeated Id.";
+            }
+
+            if (!string.Equals(
+                    ExcelGanttRowProjection.CellText(row, columnMap, "Type"),
+                    expected.TypeText,
+                    StringComparison.Ordinal))
+            {
+                return $"Row {index + 1} has an unexpected Type.";
+            }
+
+            if (!string.Equals(
+                    ExcelGanttRowProjection.CellText(row, columnMap, "Description"),
+                    expected.Description ?? string.Empty,
+                    StringComparison.Ordinal))
+            {
+                return $"Row {index + 1} has an unexpected Description.";
+            }
+
+            if (!string.Equals(
+                    ExcelGanttRowProjection.CellText(row, columnMap, "Activity ID"),
+                    expected.ActivityId ?? string.Empty,
+                    StringComparison.Ordinal))
+            {
+                return $"Row {index + 1} has an unexpected Activity ID.";
+            }
+
+            if (!DateMatches(row, columnMap, "Start", expected.Start)
+                || !DateMatches(row, columnMap, "Finish", expected.Finish))
+            {
+                return $"Row {index + 1} has an unexpected date.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Reads and compares one date cell. Blank expected values must read blank.</summary>
+    private static bool DateMatches(
+        object?[] row,
+        int[] columnMap,
+        string columnName,
+        DateOnly? expected)
+    {
+        int tableIndex = columnMap[ExcelGanttRowProjection.SchemaIndexOf(columnName)];
+        object? cell = tableIndex >= 1 && tableIndex <= row.Length ? row[tableIndex - 1] : null;
+        bool read = ExcelCellConverter.TryConvertDate(cell, out DateOnly? actual);
+        return expected is null
+            ? !read || actual is null
+            : read && actual == expected;
+    }
+
+    /// <summary>Returns the ids that round-tripped at their expected positions.</summary>
+    private static List<string> LandedIds(
+        List<object?[]> body,
+        int firstBodyIndex,
+        IReadOnlyList<GanttRowDto> rows,
+        int[] columnMap)
+    {
+        List<string> landed = [];
+        for (int index = 0;
+            index < rows.Count && firstBodyIndex + index >= 0 && firstBodyIndex + index < body.Count;
+            index++)
+        {
+            string idText = ExcelGanttRowProjection.CellText(body[firstBodyIndex + index], columnMap, "Id");
+            if (rows[index].Id is string expected
+                && string.Equals(idText, expected, StringComparison.Ordinal))
+            {
+                landed.Add(expected);
+            }
+        }
+
+        return landed;
+    }
+
+    /// <summary>Whether the chart's 6pt padding row still sits below the table at its token height.</summary>
+    private bool IsPaddingRowAtTokenHeight(Excel.Worksheet worksheet, Excel.ListObject table)
+    {
+        Excel.Range tableRange = GetTableRange(table);
+        int lastTableRow =
+            GetRangeRow(tableRange) + GetRangeRowCount(GetRangeRows(tableRange)) - 1;
+        double expected = GanttCatalogues.MetricDefault("ChartPaddingRowHeightPt");
+        return Math.Abs(GetWorksheetRowHeight(worksheet, lastTableRow + 1) - expected) <= 0.5;
+    }
+
+    /// <summary>Reads one worksheet row's height. Test seam over <c>Range.RowHeight</c>.</summary>
+    /// <param name="worksheet">The worksheet.</param>
+    /// <param name="worksheetRow">The one-based worksheet row.</param>
+    /// <returns>The row height in points.</returns>
+    internal virtual double GetWorksheetRowHeight(Excel.Worksheet worksheet, int worksheetRow)
+    {
+        ArgumentNullException.ThrowIfNull(worksheet);
+        Excel.Range rowRange = worksheet.Rows[worksheetRow];
+        return rowRange.RowHeight;
+    }
+
+    private static string?[] ProjectTypeTexts(IReadOnlyList<GanttRowDto> rows)
+    {
+        string?[] texts = new string?[rows.Count];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            texts[i] = rows[i].TypeText;
+        }
+
+        return texts;
+    }
+
+#pragma warning disable CA1814 // Excel Range.Value2 requires a rectangular SAFEARRAY.
+    internal static object[,] BuildMatrix(
+        IReadOnlyList<GanttRowDto> rows,
+        int[] columnMap,
+        int liveWidth)
+    {
+        object[,] matrix = new object[rows.Count, liveWidth];
+        for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+        {
+            GanttRowDto row = rows[rowIndex];
+            for (int schemaIndex = 0; schemaIndex < columnMap.Length; schemaIndex++)
+            {
+                int tableIndex = columnMap[schemaIndex];
+                if (tableIndex < 1 || tableIndex > liveWidth)
+                {
+                    continue;
+                }
+
+                string columnName = GanttTableSchema.Default.Columns[schemaIndex].Name;
+                matrix[rowIndex, tableIndex - 1] = ValueFor(row, columnName) ?? string.Empty;
+            }
+        }
+
+        return matrix;
+    }
+
+    private static object? ValueFor(GanttRowDto row, string columnName) => columnName switch
+    {
+        "Type" => row.TypeText,
+        "Activity ID" => row.ActivityId,
+        "Description" => row.Description,
+        "Start" => row.Start is { } start ? start.ToDateTime(TimeOnly.MinValue) : null,
+        "Finish" => row.Finish is { } finish ? finish.ToDateTime(TimeOnly.MinValue) : null,
+        "Duration" => row.Duration,
+        "Id" => row.Id,
+        "LaneId" => row.LaneId,
+        "StackIndex" => row.StackIndex,
+        "ParentId" => row.ParentId,
+        "SiblingOrder" => row.SiblingOrder,
+        "StyleKey" => row.StyleKey,
+        "LabelPosition" => row.LabelPositionText,
+        "DateLabelPosition" => row.DateLabelPositionText,
+        "FillColour" => row.FillColourText,
+        "StrokeColour" => row.StrokeColourText,
+        "Visible" => row.Visible,
+        "SortOrder" => row.SortOrder,
+        _ => null,
+    };
+
+    /// <summary>Inserts <paramref name="count"/> worksheet rows at one anchor. Test seam.</summary>
+    /// <param name="table">The Gantt table.</param>
+    /// <param name="worksheetRow">The one-based worksheet row to insert at.</param>
+    /// <param name="count">The number of rows to insert.</param>
+    /// <returns><see langword="true"/> when the insert succeeded.</returns>
+    internal virtual bool InsertWorksheetRows(Excel.ListObject table, int worksheetRow, int count)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentOutOfRangeException.ThrowIfLessThan(worksheetRow, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+
+#pragma warning disable CA1031
+        try
+        {
+            if (table.Parent is not Excel.Worksheet worksheet || worksheet.Rows is not { } rows)
+            {
+                return false;
+            }
+
+            // Hold the indexed row in a statically typed local. `Worksheet.Rows` is
+            // dynamic in the Excel-DNA interop, and a member call chained onto the
+            // indexer binds through the runtime binder, which then looks for the PIA
+            // accessor name (`get_Resize`) on the COM object and fails live with
+            // RuntimeBinderException (operation GC-20261203-085920-309-01). The typed
+            // local makes the accessor a static interface call.
+            Excel.Range rowRange = rows[worksheetRow];
+            Excel.Range target = ResizeRowRange(rowRange, count);
+            target.Insert(_excelShiftDown, _excelFormatFromRightOrBelow);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException or ArgumentException or RuntimeBinderException)
+        {
+            _ = ex;
+            return false;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>Resizes a range. Test seam over <c>Range.get_Resize</c>.</summary>
+    /// <param name="range">The source range.</param>
+    /// <param name="rowCount">The new row count.</param>
+    /// <param name="columnCount">The new column count.</param>
+    /// <returns>The resized range.</returns>
+    internal virtual Excel.Range ResizeRange(Excel.Range range, int rowCount, int columnCount) =>
+        range.get_Resize(rowCount, columnCount);
+
+    /// <summary>
+    /// Resizes a one-row range to <paramref name="rowCount"/> rows while keeping its
+    /// columns. Test seam over <c>Range.get_Resize</c>.
+    /// </summary>
+    /// <param name="range">The one-row source range.</param>
+    /// <param name="rowCount">The new row count.</param>
+    /// <returns>The resized range.</returns>
+    internal virtual Excel.Range ResizeRowRange(Excel.Range range, int rowCount) =>
+        range.get_Resize(rowCount, Type.Missing);
+
+    /// <summary>Reads a range's live column count. Test seam.</summary>
+    /// <param name="range">The range.</param>
+    /// <returns>The column count.</returns>
+    internal virtual int GetRangeColumnCount(Excel.Range range) => range.Columns.Count;
+
+    /// <summary>Grows the table to the supplied range. Test seam over <c>ListObject.Resize</c>.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="range">The new table range.</param>
+    internal virtual void ResizeTable(Excel.ListObject table, Excel.Range range) => table.Resize(range);
+
+    /// <summary>Writes one Value2 matrix. Test seam over <c>Range.Value2</c>.</summary>
+    /// <param name="range">The target range.</param>
+    /// <param name="matrix">The matrix.</param>
+#pragma warning disable CA1814 // Excel Range.Value2 requires a rectangular SAFEARRAY.
+    internal virtual void WriteMatrix(Excel.Range range, object[,] matrix) => range.Value2 = matrix;
+#pragma warning restore CA1814
+
+    /// <summary>Deletes whole rows. Test seam over <c>Range.Delete</c>.</summary>
+    /// <param name="range">The rows to delete.</param>
+    internal virtual void DeleteRows(Excel.Range range) => range.EntireRow.Delete(Type.Missing);
+
     /// <summary>
     /// Resolves where the new row goes, from the active cell (ADR-0035 D3).
     /// </summary>
@@ -581,10 +1042,12 @@ public class ExcelGanttRowInserter(
                 return false;
             }
 
-            rows[worksheetRow].Insert(_excelShiftDown, _excelFormatFromRightOrBelow);
+            // Typed local for the same dynamic-interop reason as InsertWorksheetRows.
+            Excel.Range rowRange = rows[worksheetRow];
+            rowRange.Insert(_excelShiftDown, _excelFormatFromRightOrBelow);
             return true;
         }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException or ArgumentException)
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException or ArgumentException or RuntimeBinderException)
         {
             // Reported as "not reserved" rather than thrown; see the remarks.
             _ = ex;
@@ -598,6 +1061,23 @@ public class ExcelGanttRowInserter(
         || value is Missing
         || value is DBNull
         || (value is string text && string.IsNullOrWhiteSpace(text));
+
+    /// <summary>
+    /// Whether the batch may reuse the table's trailing blank body row instead of inserting a new
+    /// one.
+    /// </summary>
+    /// <param name="existingBodyRows">The table's live body-row count.</param>
+    /// <returns>
+    /// <see langword="true"/> for a table with no body rows and for the single blank row a freshly
+    /// initialised table reports; <see langword="false"/> once the table holds a real row.
+    /// </returns>
+    /// <remarks>
+    /// The Step 0 probe measured that a table created from a header plus one blank row reports
+    /// <c>ListRows == 1</c>, so a gate on zero alone never reached
+    /// <see cref="GetReusableInitialBlankRow"/> on the shape a new chart actually has. The row is
+    /// still only reused when its cells are blank, so a one-row table with real data is untouched.
+    /// </remarks>
+    internal static bool MayReuseInitialBlankRow(int existingBodyRows) => existingBodyRows <= 1;
 
     private Excel.Range? GetReusableInitialBlankRow(Excel.ListObject table)
     {

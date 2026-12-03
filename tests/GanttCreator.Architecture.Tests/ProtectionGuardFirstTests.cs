@@ -168,6 +168,11 @@ public sealed class ProtectionGuardFirstTests
         new("src/GanttCreator.Office/ExcelChartSheetDuplicator.cs", "Duplicate"),
         new("src/GanttCreator.Office/ExcelGanttChartIdentityRepairer.cs", "Repair"),
         new("src/GanttCreator.Office/ExcelOrphanChartSettingsPruner.cs", "Prune"),
+        // R2.11f: the undo adapter deletes the recorded rows from the user's VISIBLE table
+        // in one worksheet-row delete, so it is a data mutation under ADR-0008 D4. Listed at
+        // "RemoveRows", whose first host check is the shared guard's Query/QueryTarget before
+        // any workbook, table or range access.
+        new("src/GanttCreator.Office/ExcelRowBatchDeleter.cs", "RemoveRows"),
     ];
 
     /// <summary>
@@ -341,6 +346,19 @@ public sealed class ProtectionGuardFirstTests
         // R6.6: the Win32 clipboard reader. It observes the clipboard (open, enumerate,
         // close) and touches no workbook or COM proxy at all.
         "src/GanttCreator.Office/WindowsClipboardFormatReader.cs",
+        // R2.11c: the payload port and its record. Declarations only, no interop proxy and
+        // nothing to guard.
+        "src/GanttCreator.Office/IClipboardPayloadReader.cs",
+        // R2.11c: the CF_HTML header/fragment parser. Pure byte-array work; it names no
+        // workbook, worksheet or COM object and writes nothing.
+        "src/GanttCreator.Office/ClipboardHtmlPayload.cs",
+        // R2.11d: the batch port and its typed outcome. Declarations and records; the
+        // implementation is the already-classified ExcelGanttRowInserter.
+        "src/GanttCreator.Office/IGanttRowBatchAppender.cs",
+        "src/GanttCreator.Office/GanttRowBatchOutcome.cs",
+        // R2.11f: the undo port and its typed outcome. Declarations and records; the
+        // implementation is registered in MutatingAdapters above.
+        "src/GanttCreator.Office/IRowBatchDeleter.cs",
         // R6.6: the verified copy stage. Like the composer and the grouper it holds no COM
         // proxy and performs no direct mutation: the copy goes through the injected
         // IShapeCopyPort, whose registered implementation performs the guard-first
@@ -578,6 +596,11 @@ public sealed class ProtectionGuardFirstTests
         // pattern is the member call, so `definedName.Delete()` matches it and a shape's Delete does
         // not.
         "Name.Delete(",
+        // R2.11f: deleting a worksheet row removes user-visible table data as surely as writing
+        // it. `Delete(Type.Missing)` is the row-range delete shape (a `ListRow.Delete()` or a
+        // shape delete carries no argument), and the only two producers are the already-
+        // classified ExcelGanttRowInserter and the ExcelRowBatchDeleter registered above.
+        ".Delete(Type.Missing)",
         "_catalogueWriter.Write(",
         // ADR-0055: applying and removing worksheet protection changes workbook state just as
         // surely as a cell write, so the discovery rule must see it. Adding the shape here is

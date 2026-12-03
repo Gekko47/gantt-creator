@@ -301,6 +301,10 @@ internal sealed record RibbonState(
         RibbonControlIds.AddDelineator
             or RibbonControlIds.AddElementsSplit =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
+        RibbonControlIds.PasteActivities
+            or RibbonControlIds.PasteActivitiesSplit
+            or RibbonControlIds.PasteWithPreview =>
+            HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
         // R5.16: a Critical Interval must be attached to a parent, so the item is
         // disabled when no row can own one. It stays VISIBLE: the owner asked for
         // a constraint that is explained in place, not a hidden action.

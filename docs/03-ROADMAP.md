@@ -121,6 +121,16 @@ Goal: create/read the visible single-sheet data model without rendering.
 | R2.8 | Add add-activity, add-milestone, and add-delineator row commands | Command/contract tests for defaults, IDs, and insertion position | Required: invoke all three Ribbon commands and inspect the resulting visible rows |
 | R2.9 | Materialise the central Type catalogue and apply its named-range dropdown | Catalogue uniqueness/hash, type/style/date/capability mapping, defined-name, and validation tests | Required: full-name dropdown appears on existing/new rows and resolves only through `_GanttCreatorConfig` |
 | R2.10 | Add VeryHidden configuration integrity, migration, and safe-repair workflow | Missing/corrupt/wrong-visibility/version/hash tests preserve valid custom styles or require confirmation | Required: damage/copy/remove configuration in synthetic workbooks and verify detection, repair, and the preserved-original-sheet-or-Gantt-Data visible sheet rule |
+| R2.11 | Paste a two-to-four-column activity list into `tblGanttData` through a silent high-confidence path or the forced preview, then undo the batch | Core parser/date/classification tests; clipboard contract tests; AddIn command tests; ADR-0080 probe gate | Required: paste TSV/CSV/P6 text and inspect rows, classified types, Spacers, refresh and undo |
+| R2.11a | Core paste parser: one quoted-field scanner for tab/comma/semicolon, column-wide trimming, profile/header/preamble, blank/footer/P6-WBS row kinds | Core unit tests | None |
+| R2.11b | Core date normaliser (pinned 2029 pivot, wider patterns, time drop, serial/range guard), P6 `A` marker, activity/milestone classification, draft-only validation | Core tests; positive validator tests | None |
+| R2.11c | Clipboard payload capability (`CF_UNICODETEXT`, validated CF_HTML) on the existing Win32 seam | Office contract tests | None |
+| R2.11d | Step 0 bulk-insert probe, ADR-0080, `InsertMany`, read-back verification | probe evidence; Office contract/integration; architecture tests | Required: live probe matrix at N = 1/10/100/1,000 |
+| R2.11e | Silent paste command, preview form, split button, status, selection and one refresh | AddIn tests; Office host gate | Required: paste with and without the preview |
+| R2.11f | Identity-based undo session and batch-delete port | AddIn tests; live undo gate | Required: undo removes exactly the pasted rows; a second undo is a no-op |
+| R2.11g | Evidence, `docs/STATUS.md`, `docs/REPO-MAP.md`, entity-guide note if table behaviour changed | `verify-quick`, `verify`, link checks | None |
+| R2.11h | P6/format fixtures and the 1/10/100/1,000 performance probe | Core fixtures; probe evidence | None |
+| R2.11i | Architecture-contract checks for scene-first, chart scoping, build traceability and ribbon wiring | architecture tests | None |
 
 > **Phase 2 notes (revision 5):**
 > - **R2.1a** pins the durable enum identity separately from persisted display labels; it adds no Type and no localisation.
@@ -132,6 +142,7 @@ Goal: create/read the visible single-sheet data model without rendering.
 > - **R2.8** adds row insertion with catalogue defaults only. The delineator dialog, edit, delete, and ignored-field warnings are **R5.7**.
 > - **R2.9** picks up the R2.5 deferrals: style-registry existence checks and the `Custom Activity` label/colour capability gates, now made representable by R2.7b.
 > - **R2.10** picks up the R2.2 plot-anchor and R2.3 identity-repair deferrals. ADR-0010 moves it after R4.9; it remains mandatory and still requires its own approved safe-repair ADR before code.
+> - **R2.11** is the paste capability. R2.11d cannot land the bulk insert before the Step 0 probe and ADR-0080 are approved; until then the silent path, preview, command and undo are not shipped.
 
 Exit demonstration: initialise a blank workbook, enter representative data, use the full-name Type dropdown, validate it, and save/reopen it. Prove there is exactly one visible Gantt worksheet and one valid `_GanttCreatorConfig` worksheet with `xlSheetVeryHidden` visibility and no schedule data.
 

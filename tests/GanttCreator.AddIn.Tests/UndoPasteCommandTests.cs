@@ -1,0 +1,163 @@
+using GanttCreator.Core;
+using GanttCreator.Office;
+
+namespace GanttCreator.AddIn.Tests;
+
+public sealed class UndoPasteCommandTests
+{
+    private static readonly GanttChartRef _chart = new(
+        GanttChartId.Default,
+        "Gantt Data",
+        GanttTableSchema.TableName);
+
+    [Fact]
+    public void A_successful_undo_deletes_clears_the_session_and_refreshes()
+    {
+        PasteUndoSession session = new();
+        GanttRowId first = GanttRowId.New();
+        GanttRowId second = GanttRowId.New();
+        session.Arm(_chart, [first, second]);
+        FakeDeleter deleter = new(RowBatchDeleteOutcome.Ok(2, 3));
+        FakeSelector selector = new();
+        List<string> statuses = [];
+        int refreshes = 0;
+        int ribbons = 0;
+
+        UndoPasteCommand.Run(
+            session,
+            deleter,
+            selector,
+            _chart,
+            _ => { },
+            statuses.Add,
+            () => refreshes++,
+            () => ribbons++);
+
+        Assert.Equal<GanttRowId>([first, second], deleter.LastIds);
+        Assert.False(session.IsAvailable);
+        _ = Assert.Single(statuses);
+        Assert.Equal(1, refreshes);
+        Assert.Equal(1, ribbons);
+        Assert.Equal(2, selector.LastBodyIndex);
+    }
+
+    [Fact]
+    public void An_empty_session_refuses_without_deleting()
+    {
+        PasteUndoSession session = new();
+        FakeDeleter deleter = new(RowBatchDeleteOutcome.Ok(1, 1));
+        List<string> presented = [];
+        int refreshes = 0;
+
+        UndoPasteCommand.Run(
+            session,
+            deleter,
+            null,
+            _chart,
+            presented.Add,
+            _ => { },
+            () => refreshes++);
+
+        Assert.Empty(deleter.Calls);
+        Assert.Contains(
+            presented,
+            message => message == UndoPasteCommand.UndoUnavailableMessage);
+        Assert.Equal(0, refreshes);
+    }
+
+    [Fact]
+    public void A_chart_mismatch_refuses_and_keeps_the_session_armed()
+    {
+        PasteUndoSession session = new();
+        session.Arm(_chart, [GanttRowId.New()]);
+        FakeDeleter deleter = new(RowBatchDeleteOutcome.Ok(1, 1));
+        List<string> presented = [];
+        GanttChartRef other = new(
+            GanttChartId.New(),
+            "Gantt Data (2)",
+            GanttTableSchema.TableName + "_2");
+
+        UndoPasteCommand.Run(
+            session,
+            deleter,
+            null,
+            other,
+            presented.Add,
+            _ => { },
+            () => { });
+
+        Assert.Empty(deleter.Calls);
+        Assert.True(session.IsAvailable);
+        Assert.Contains(
+            presented,
+            message => message == UndoPasteCommand.UndoUnavailableMessage);
+    }
+
+    [Fact]
+    public void A_refused_delete_reports_the_reason_and_keeps_the_session_armed()
+    {
+        PasteUndoSession session = new();
+        session.Arm(_chart, [GanttRowId.New()]);
+        FakeDeleter deleter = new(
+            RowBatchDeleteOutcome.Refused(RowBatchDeleteRefusalReason.RowsMoved));
+        List<string> presented = [];
+        int refreshes = 0;
+
+        UndoPasteCommand.Run(
+            session,
+            deleter,
+            null,
+            _chart,
+            presented.Add,
+            _ => { },
+            () => refreshes++);
+
+        Assert.True(session.IsAvailable);
+        Assert.Equal(0, refreshes);
+        Assert.Contains(
+            presented,
+            message => message == UndoPasteCommand.Translate(deleter.Outcome));
+    }
+
+    [Fact]
+    public void Every_refusal_reason_has_a_sentence()
+    {
+        foreach (RowBatchDeleteRefusalReason reason in Enum.GetValues<RowBatchDeleteRefusalReason>())
+        {
+            string sentence = UndoPasteCommand.Translate(
+                RowBatchDeleteOutcome.Refused(reason));
+
+            Assert.False(string.IsNullOrWhiteSpace(sentence));
+            Assert.EndsWith(".", sentence, StringComparison.Ordinal);
+        }
+    }
+
+    private sealed class FakeDeleter(RowBatchDeleteOutcome outcome) : IRowBatchDeleter
+    {
+        public List<string> Calls { get; } = [];
+
+        public IReadOnlyList<GanttRowId> LastIds { get; private set; } = [];
+
+        public RowBatchDeleteOutcome Outcome { get; } = outcome;
+
+        public RowBatchDeleteOutcome RemoveRows(
+            IReadOnlyList<GanttRowId> ids,
+            GanttChartRef? chart = null)
+        {
+            Calls.Add("delete");
+            LastIds = ids;
+            return Outcome;
+        }
+    }
+
+    private sealed class FakeSelector : IInsertedRowSelector
+    {
+        public int? LastBodyIndex { get; private set; }
+
+        public void SelectBodyRow(int bodyIndex, GanttChartRef? chart = null) =>
+            LastBodyIndex = bodyIndex;
+
+        public void SelectBodyCell(int bodyIndex, GanttChartRef? chart = null) =>
+            LastBodyIndex = bodyIndex;
+    }
+}

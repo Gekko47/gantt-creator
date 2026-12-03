@@ -1,0 +1,107 @@
+[
+  {
+    "Question": "Q1 body anchor",
+    "Count": 1,
+    "Before": 3,
+    "After": 4,
+    "Padding": 6.0,
+    "Ms": 12.1
+  },
+  {
+    "Question": "Q2 header anchor",
+    "Count": 1,
+    "Before": 3,
+    "After": 4,
+    "Padding": 6.0,
+    "Ms": 0
+  },
+  {
+    "Question": "Q1 body anchor",
+    "Count": 10,
+    "Before": 3,
+    "After": 13,
+    "Padding": 6.0,
+    "Ms": 4.0
+  },
+  {
+    "Question": "Q2 header anchor",
+    "Count": 10,
+    "Before": 3,
+    "After": 13,
+    "Padding": 6.0,
+    "Ms": 0
+  },
+  {
+    "Question": "Q1 body anchor",
+    "Count": 100,
+    "Before": 3,
+    "After": 103,
+    "Padding": 6.0,
+    "Ms": 4.2
+  },
+  {
+    "Question": "Q2 header anchor",
+    "Count": 100,
+    "Before": 3,
+    "After": 103,
+    "Padding": 6.0,
+    "Ms": 0
+  },
+  {
+    "Question": "Q1 body anchor",
+    "Count": 1000,
+    "Before": 3,
+    "After": 1003,
+    "Padding": 6.0,
+    "Ms": 4.4
+  },
+  {
+    "Question": "Q2 header anchor",
+    "Count": 1000,
+    "Before": 3,
+    "After": 1003,
+    "Padding": 6.0,
+    "Ms": 0
+  },
+  {
+    "Question": "Q3 append + Resize",
+    "Count": 10,
+    "Before": 3,
+    "After": 13,
+    "Padding": 6.0,
+    "Ms": 19.0
+  },
+  {
+    "Question": "Q4 ListRows.Add loop",
+    "Count": 10,
+    "Before": 3,
+    "After": 13,
+    "Padding": 15.0,
+    "Ms": 28.7
+  },
+  {
+    "Question": "Q5 Value2 matrix",
+    "Count": 10,
+    "Before": 0,
+    "After": 13,
+    "Padding": 15.0,
+    "Ms": 0,
+    "Status": "refused: Unable to cast object of type 'System.Object[,]' to type 'System.String'."
+  },
+  {
+    "Question": "Q7 empty body",
+    "Count": 0,
+    "Before": 1,
+    "After": true,
+    "Padding": 15.0,
+    "Ms": 0
+  },
+  {
+    "Question": "Q8 heights",
+    "Count": 2,
+    "Before": 9.0,
+    "After": 9.0,
+    "Padding": 18.0,
+    "Ms": 0
+  }
+]

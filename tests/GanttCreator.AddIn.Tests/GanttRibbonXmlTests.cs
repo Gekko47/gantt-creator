@@ -401,13 +401,18 @@ public sealed class GanttRibbonXmlTests
         // R5.18h's column control became a `menu` (owner ruling 2026-11-14), so menus
         // join the query between dropdowns and edit boxes; a gated menu dropped or added
         // without this pin noticing is exactly what the pin exists to stop.
+        // R2.11f gives Undo paste its own dedicated getter: its availability is session
+        // state, not a RibbonState fact. It is excluded here like the read-only plot
+        // dimensions and pinned separately below, so the shared truth table keeps meaning
+        // exactly the controls RibbonState.IsEnabled answers.
         var gatedIds = doc.Descendants(ns + "button")
             .Concat(doc.Descendants(ns + "toggleButton"))
             .Concat(doc.Descendants(ns + "dropDown"))
             .Concat(doc.Descendants(ns + "menu"))
             .Concat(doc.Descendants(ns + "editBox"))
             .Where(button => button.Attribute("getEnabled") is not null
-                && button.Attribute("getEnabled")?.Value != "GetPlotDimensionsEnabled")
+                && button.Attribute("getEnabled")?.Value
+                    is not ("GetPlotDimensionsEnabled" or "GetUndoPasteEnabled"))
             .Select(button => button.Attribute("id")?.Value)
             .ToList();
 
@@ -422,6 +427,7 @@ public sealed class GanttRibbonXmlTests
                 RibbonControlIds.CriticalIntervalMenuItem,
                 RibbonControlIds.AddMilestone,
                 RibbonControlIds.AddDelineator,
+                RibbonControlIds.PasteActivities,
                 RibbonControlIds.Remove,
                 // R5.16a: the merged Outline group. Promote/Demote then Up/Down
                 // then Expand/Collapse, in document order.
@@ -519,6 +525,24 @@ public sealed class GanttRibbonXmlTests
                 RibbonControlIds.SizeWidthCm,
             ],
             gatedIds);
+    }
+
+    [Fact]
+    public void Undo_paste_is_gated_by_its_session_getter()
+    {
+        // R2.11f: the undo button is enabled only while PasteUndoSession holds the ids
+        // the last paste wrote on the active chart, so it names its own getter and is
+        // deliberately absent from the shared RibbonState truth table.
+        string xml = Ribbon.GetCustomUI(WorkbookRibbonId)!;
+        XDocument doc = XDocument.Parse(xml);
+        XNamespace ns = NamespaceCustomUI2010;
+
+        XElement undo = Assert.Single(
+            doc.Descendants(ns + "button"),
+            button => button.Attribute("id")?.Value == RibbonControlIds.UndoPaste);
+
+        Assert.Equal("GetUndoPasteEnabled", undo.Attribute("getEnabled")?.Value);
+        Assert.Equal("OnUndoPasteClick", undo.Attribute("onAction")?.Value);
     }
 
     /// <summary>
@@ -833,6 +857,7 @@ public sealed class GanttRibbonXmlTests
                      RibbonControlIds.RepairConfig,
                      RibbonControlIds.ValidateSheet,
                      RibbonControlIds.Remove,
+                     RibbonControlIds.UndoPaste,
                      RibbonControlIds.PromoteToParent,
                      RibbonControlIds.DemoteToChild,
                      RibbonControlIds.MoveUp,

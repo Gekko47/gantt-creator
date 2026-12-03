@@ -86,6 +86,8 @@ internal static class RibbonGlyphCatalog
         ["entDelineator"] = new Entry("delineator", 16),
         ["entSpacer"] = new Entry("spacer", 16),
         ["entSplitter"] = new Entry("splitter", 16),
+        ["btnPasteActivities"] = new Entry("paste", 32),
+        ["btnUndoPaste"] = new Entry("undo", 32),
         ["btnRemove"] = new Entry("remove", 32),
         ["btnPromoteToParent"] = new Entry("promote", 16),
         ["btnDemoteToChild"] = new Entry("demote", 16),
