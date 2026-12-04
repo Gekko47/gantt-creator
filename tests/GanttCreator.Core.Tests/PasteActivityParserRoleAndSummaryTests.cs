@@ -119,6 +119,30 @@ public sealed class PasteActivityParserRoleAndSummaryTests
     }
 
     [Fact]
+    public void Parse_runs_the_quick_path_for_a_generic_header_with_p6_markers()
+    {
+        // The owner's P6 export: three generic columns and terminal actual markers. The marker is
+        // the P6 signal, so this is a full match and must not open the preview.
+        PasteParseResult result = ActivityPasteParser.Parse(
+            Text(
+                ["Activity Name", "Start", "Finish"],
+                ["fff1", "10-Jan-25", "10-Aug-25"],
+                ["fff2", "10-May-25", ""],
+                ["fff3", "", "10-Jun-25"],
+                ["fff4", "10-Jan-25 A", "10-Sep-25"],
+                ["fff5", "10-Jan-25 A", "10-Sep-25 A"],
+                ["fff6", "10 apr 25 A", ""],
+                ["fff7", "", "10 aug 25 A"]));
+
+        Assert.Equal(PasteProfile.P6, result.Profile);
+        Assert.Empty(result.PreviewReasons);
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+        Assert.Equal(7, result.Summary.RowsToWrite);
+        Assert.Equal(new DateOnly(2025, 1, 10), Row(result, 1).Start);
+        Assert.Equal(new DateOnly(2025, 8, 10), Row(result, 1).Finish);
+    }
+
+    [Fact]
     public void Parse_selects_the_p6_profile_for_an_actual_marker_without_p6_headers()
     {
         PasteParseResult result = ActivityPasteParser.Parse(
@@ -127,7 +151,7 @@ public sealed class PasteActivityParserRoleAndSummaryTests
                 ["Design", "2024-01-01 A"]));
 
         Assert.Equal(PasteProfile.P6, result.Profile);
-        Assert.Contains("A P6 actual marker appears without P6 headers.", result.PreviewReasons);
+        Assert.DoesNotContain("A P6 actual marker appears without P6 headers.", result.PreviewReasons);
     }
 
     [Fact]

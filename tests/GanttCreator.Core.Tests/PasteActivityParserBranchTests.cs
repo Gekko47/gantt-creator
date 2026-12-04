@@ -40,14 +40,14 @@ public sealed class PasteActivityParserBranchTests
     }
 
     [Fact]
-    public void An_actual_marker_without_p6_headers_selects_p6_and_opens_the_preview()
+    public void An_actual_marker_without_p6_headers_selects_p6_and_keeps_the_quick_path()
     {
         const string text = "Description\tStart\nDesign\t2024-01-01 A";
 
         PasteParseResult result = ActivityPasteParser.Parse(text);
 
         Assert.Equal(PasteProfile.P6, result.Profile);
-        Assert.False(result.IsHighConfidence);
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
     }
 
     [Fact]

@@ -137,14 +137,15 @@ public sealed class PasteActivityParserMessageTests
     }
 
     [Fact]
-    public void An_actual_marker_without_p6_headers_adds_its_preview_reason()
+    public void An_actual_marker_without_p6_headers_adds_no_preview_reason()
     {
         PasteParseResult result = ActivityPasteParser.Parse(
             "Description\tStart\nDesign\t2024-01-01 A");
 
-        Assert.Contains(
+        Assert.DoesNotContain(
             result.PreviewReasons,
             static reason => reason == "A P6 actual marker appears without P6 headers.");
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
     }
 
     [Fact]

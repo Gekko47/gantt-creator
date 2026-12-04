@@ -56,11 +56,6 @@ public static class ActivityPasteParser
             previewReasons.Add("More than one candidate header row.");
         }
 
-        if (hasMarker && !hasP6HeaderSignal && effective.ProfileOverride is null)
-        {
-            previewReasons.Add("A P6 actual marker appears without P6 headers.");
-        }
-
         if (effective.ProfileOverride is null && !hasP6HeaderSignal && !hasMarker)
         {
             profile = PasteProfile.Generic;
