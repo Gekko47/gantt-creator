@@ -91,15 +91,18 @@ public sealed class PasteActivityParserRoleAndSummaryTests
     }
 
     [Fact]
-    public void Parse_keeps_the_generic_profile_when_the_header_has_no_description()
+    public void Parse_pastes_a_generic_header_with_no_description()
     {
+        // Owner ruling 2026-12-04: only a date is required, so a description-less header is a
+        // complete payload rather than a refusal.
         PasteParseResult result = ActivityPasteParser.Parse(
             Text(
                 ["Id", "Start"],
                 ["A1", "2024-01-01"]));
 
         Assert.Equal(PasteProfile.Generic, result.Profile);
-        Assert.Equal("The header has no description column.", result.RefusalMessage);
+        Assert.Null(result.RefusalMessage);
+        Assert.Equal(1, result.Summary.RowsToWrite);
     }
 
     [Theory]
@@ -115,7 +118,29 @@ public sealed class PasteActivityParserRoleAndSummaryTests
                 ["A1", "2024-01-01", "2024-01-01"]));
 
         Assert.Equal(PasteProfile.P6, result.Profile);
-        Assert.Equal("The header has no description column.", result.RefusalMessage);
+        Assert.Null(result.RefusalMessage);
+        Assert.True(result.Summary.RowsToWrite > 0, string.Join("|", result.PreviewReasons));
+    }
+
+    [Fact]
+    public void Parse_pastes_a_start_and_finish_pair_with_blank_descriptions()
+    {
+        // The owner's second clip: two columns, no description at all. Every row must be written
+        // with its dates and a blank description, and the quick path must be taken.
+        PasteParseResult result = ActivityPasteParser.Parse(
+            Text(
+                ["Start", "Finish"],
+                ["10-Jan-25", "10-Aug-25"],
+                ["10-May-25", ""],
+                ["", "10-Jun-25"]));
+
+        Assert.Null(result.Refusal);
+        Assert.Empty(result.PreviewReasons);
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+        Assert.Equal(3, result.Summary.RowsToWrite);
+        Assert.All(result.IncludedRows, static row => Assert.Null(row.Dto?.Description));
+        Assert.Equal(new DateOnly(2025, 1, 10), Row(result, 1).Start);
+        Assert.Equal(new DateOnly(2025, 8, 10), Row(result, 1).Finish);
     }
 
     [Fact]

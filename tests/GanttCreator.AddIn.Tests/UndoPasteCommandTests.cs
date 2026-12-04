@@ -1,3 +1,4 @@
+using System.Reflection;
 using GanttCreator.Core;
 using GanttCreator.Office;
 
@@ -9,6 +10,20 @@ public sealed class UndoPasteCommandTests
         GanttChartId.Default,
         "Gantt Data",
         GanttTableSchema.TableName);
+
+    [Fact]
+    public void The_ctrl_z_macro_name_matches_its_attributed_method()
+    {
+        // Excel resolves a macro by its registered procedure name, so the constant the probe (and
+        // any future OnUndo registration) names must be the attributed method itself.
+        Assert.Equal(CtrlZUndoPasteMacro.ProcedureName, nameof(CtrlZUndoPasteMacro.UndoPaste));
+
+        MethodInfo? method = typeof(CtrlZUndoPasteMacro).GetMethod(
+            CtrlZUndoPasteMacro.ProcedureName,
+            BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        Assert.Empty(method.GetParameters());
+    }
 
     [Fact]
     public void A_successful_undo_deletes_clears_the_session_and_refreshes()

@@ -128,7 +128,11 @@ public static class ActivityPasteParser
                 continue;
             }
 
-            bool dataShaped = IsDataShaped(line.Fields, roles);
+            // A row is data-shaped when it carries a date. The description was required here until
+            // the optional-description ruling (2026-12-04); keeping it would refuse every row of a
+            // Start/Finish export, and making it the sole test would turn a description-only
+            // footer line into data, so the date is the discriminator.
+            bool dataShaped = HasAnyDate(line.Fields, roles);
             bool dataFollows = HasDataAtOrAfter(lines, i + 1, roles, profile);
 
             if (!dataShaped && !dataFollows)
@@ -419,7 +423,7 @@ public static class ActivityPasteParser
         }
 
         int? activityId = null;
-        int description = -1;
+        int? description = null;
         int? genericStart = null;
         int? genericFinish = null;
         int? plannedStart = null;
@@ -509,12 +513,10 @@ public static class ActivityPasteParser
             return null;
         }
 
-        if (description < 0)
-        {
-            problem = "The header has no description column.";
-            return null;
-        }
-
+        // Owner ruling 2026-12-04: a description column is optional when a date pair is mapped, so
+        // a two-column Start/Finish export pastes instead of being refused. GanttRowValidator has
+        // always documented Description as optional for every type, so no schema rule moves; the
+        // only requirement left is a date, because a row without one has no geometry.
         if (start is null && finish is null)
         {
             problem = "The header has no start or finish column.";
@@ -575,21 +577,6 @@ public static class ActivityPasteParser
         return new RoleMap(activityId, description, start, finish, wbs, activityType);
     }
 
-    // TrimColumns pads every row to one width and the roles are read from that same header row,
-    // so a role index is always in range without a per-access bound.
-    private static bool IsDataShaped(string[] fields, RoleMap roles)
-    {
-        if (string.IsNullOrWhiteSpace(fields[roles.Description]))
-        {
-            return false;
-        }
-
-        bool hasStart = roles.Start is int start
-            && !string.IsNullOrWhiteSpace(fields[start]);
-        bool hasFinish = roles.Finish is int finish
-            && !string.IsNullOrWhiteSpace(fields[finish]);
-        return hasStart || hasFinish;
-    }
 
     private static bool HasDataAtOrAfter(
         IReadOnlyList<ScannedLine> lines,
@@ -609,7 +596,7 @@ public static class ActivityPasteParser
                 return true;
             }
 
-            if (IsDataShaped(lines[i].Fields, roles))
+            if (HasAnyDate(lines[i].Fields, roles))
             {
                 return true;
             }
@@ -652,7 +639,9 @@ public static class ActivityPasteParser
         PasteParseOptions options,
         List<string> previewReasons)
     {
-        bool dated = IsDataShaped(line.Fields, roles);
+        // "Dated" means the row carries a date, not that it is data-shaped: with the description
+        // now optional, a WBS summary row carrying only text must stay a structural row.
+        bool dated = HasAnyDate(line.Fields, roles);
         return options.WbsRows switch
         {
             PasteWbsRowHandling.Ignore => new PasteDraftRow
@@ -680,7 +669,9 @@ public static class ActivityPasteParser
         PasteParseOptions options,
         List<string> previewReasons)
     {
-        string description = PasteTableShape.NormalizeDescription(line.Fields[roles.Description]);
+        string description = roles.Description is int descriptionIndex
+            ? PasteTableShape.NormalizeDescription(line.Fields[descriptionIndex])
+            : string.Empty;
         string? activityId = roles.ActivityId is int id
             ? line.Fields[id].Replace('\u00A0', ' ').Trim()
             : null;
@@ -750,7 +741,10 @@ public static class ActivityPasteParser
             warnings.Add("A lone finish date was moved to Start.");
         }
 
-        if (description.Length == 0)
+        // A blank description CELL in a table that has a description column is still a malformed
+        // row, so a half-copied list cannot slip through. A table with no description column is a
+        // supported payload (owner ruling 2026-12-04) and its rows are complete without one.
+        if (roles.Description is not null && description.Length == 0)
         {
             return new PasteDraftRow
             {
@@ -1004,7 +998,7 @@ public static class ActivityPasteParser
 
     private sealed record RoleMap(
         int? ActivityId,
-        int Description,
+        int? Description,
         int? Start,
         int? Finish,
         int? Wbs,

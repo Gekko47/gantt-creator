@@ -861,10 +861,19 @@ Excel's native undo cannot be relied on (`docs/03-ROADMAP.md:131`). Design:
 - A paste that partially wrote records the `Id`s of the rows that actually landed, so undo
   never orphans them.
 - Optional enhancement, after a spike: register `Application.OnUndo("Undo Gantt paste", ...)`
-  so Ctrl+Z reaches the same command. The PIA exposes `OnUndo(string, string)`, and Excel-DNA
-  1.9.0 names `ExcelCommandAttribute`, but the add-in registers no macro command today and an
-  XLL procedure name for `OnUndo` is unproven. `OnUndo` is also application-global and is
-  replaced by the next undoable action, so it is never the only route.
+so Ctrl+Z reaches the same command. The PIA exposes `OnUndo(string, string)`, and Excel-DNA
+1.9.0 names `ExcelCommandAttribute`, but the add-in registers no macro command today and an
+XLL procedure name for `OnUndo` is unproven. `OnUndo` is also application-global and is
+replaced by the next undoable action, so it is never the only route.
+
+  **Amendment 2026-12-04.** The precondition is met and the spike is written, not yet run. An
+  `OnUndo` registration can only name a macro, so [`CtrlZUndoPasteMacro`](../src/GanttCreator.AddIn/CtrlZUndoPasteMacro.cs)
+  now carries an `[ExcelCommand]` attribute (`ExcelCommandAttribute` confirmed present in the
+  installed Excel-DNA 1.9.0 metadata), records `gantt.undo.ctrlz invoked=true` and delegates to
+  `UndoPasteCommand.RunForExcel`. [`probe-ctrl-z-undo.ps1`](../scripts/probe-ctrl-z-undo.ps1)
+  measures the three acceptance facts — `OnUndo` accepted the name, `Application.Run` resolved the
+  XLL macro, `Application.Undo` invoked it. Production still registers nothing; a failed spike keeps
+  the ribbon button as the only route, exactly as the acceptance below requires.
 
 **Acceptance (OnUndo spike).** On the reference host, after a paste, `Application.OnUndo`
 must resolve the Excel-DNA command and Ctrl+Z must invoke the same identity-based undo; the

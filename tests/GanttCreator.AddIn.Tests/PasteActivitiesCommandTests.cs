@@ -286,17 +286,29 @@ public sealed class PasteActivitiesCommandTests
     }
 
     [Fact]
-    public void A_date_only_clip_reports_the_missing_description_column()
+    public void A_date_only_clip_runs_the_quick_path()
     {
-        // Live 2026-12-04: pasting a two-column Start/Finish clip showed the generic
-        // "two-to-four-column activity list" sentence, which the user read as a column-count
-        // complaint. The parser's own sentence names the cause and is now presented instead.
+        // Live 2026-12-04: a two-column Start/Finish clip was refused with the generic
+        // "two-to-four-column activity list" sentence. The description is optional when dates are
+        // mapped (owner ruling), so the clip is a complete payload and never reaches the dialog.
         PasteParseResult result = ActivityPasteParser.Parse("Start\tFinish\n2025-01-10\t2025-08-10");
 
+        Assert.Null(result.Refusal);
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+        Assert.Equal(1, result.Summary.RowsToWrite);
+    }
+
+    [Fact]
+    public void A_clip_without_dates_still_names_the_missing_date_column()
+    {
+        // The parser's own sentence is what the dialog shows, so a refusal the user can act on is
+        // never replaced by the generic column-count wording.
+        PasteParseResult result = ActivityPasteParser.Parse("Description\tActivity ID\nDesign\tA-1");
+
         Assert.Equal(PasteRefusalKind.UnsupportedFormat, result.Refusal);
-        Assert.Equal("The header has no description column.", result.RefusalMessage);
+        Assert.Equal("The header has no start or finish column.", result.RefusalMessage);
         Assert.Equal(
-            "The header has no description column.",
+            "The header has no start or finish column.",
             PasteActivitiesCommand.TranslateRefusal(result));
     }
 

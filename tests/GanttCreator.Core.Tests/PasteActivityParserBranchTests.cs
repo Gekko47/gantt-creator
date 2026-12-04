@@ -121,13 +121,17 @@ public sealed class PasteActivityParserBranchTests
     }
 
     [Fact]
-    public void A_header_with_no_description_is_refused()
+    public void A_header_with_no_description_pastes_its_dates()
     {
+        // Owner ruling 2026-12-04: a description column is optional when a date pair is mapped, so
+        // a Start/Finish export is a complete payload and runs the quick path.
         const string text = "Start\tFinish\n2024-01-01\t2024-01-05";
 
         PasteParseResult result = ActivityPasteParser.Parse(text);
 
-        Assert.Equal(PasteRefusalKind.UnsupportedFormat, result.Refusal);
+        Assert.Null(result.Refusal);
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+        Assert.Equal(1, result.Summary.RowsToWrite);
     }
 
     [Fact]

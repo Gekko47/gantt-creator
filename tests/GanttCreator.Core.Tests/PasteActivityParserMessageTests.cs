@@ -37,11 +37,14 @@ public sealed class PasteActivityParserMessageTests
     }
 
     [Fact]
-    public void A_header_without_a_description_is_refused_with_its_message()
+    public void A_header_without_a_description_has_no_refusal_message()
     {
+        // The description is optional when dates are mapped (owner ruling 2026-12-04), so this
+        // payload must reach the writer instead of producing a message.
         PasteParseResult result = ActivityPasteParser.Parse("Start\tFinish\n2024-01-01\t2024-01-05");
 
-        Assert.Equal("The header has no description column.", result.RefusalMessage);
+        Assert.Null(result.Refusal);
+        Assert.Null(result.RefusalMessage);
     }
 
     [Fact]
