@@ -613,9 +613,16 @@ public class ExcelGanttRowInserter(
 
         RegroupOutline(table, columnMap, firstBodyRow, chart);
 
-        // Plan §6.4: success is never reported from a non-throwing COM call. Re-read
-        // the block and compare it with the matrix that was written.
-        List<object?[]> readBack = ReadBody(table);
+        // Plan §6.4: success is never reported from a non-throwing COM call. Compare the matrix
+        // with the block that was written — read from the written range itself.
+        //
+        // Live 2026-12-04 20:33:14 proved the two reads disagree on this workbook:
+        // `cellAfterWrite=present` (target.Cells[1, 2]) with `readActivityId=blank`
+        // (DataBodyRange.Value2) on the same row, column and table, while Id, Type and Description
+        // round-tripped, and `repaired=0` because the repair's read agreed with the direct cell
+        // read. The written range is the surface the matrix was applied to, so it is the surface
+        // the verification reads; the bulk body read stays for the trace only.
+        List<object?[]> readBack = ReadWrittenBlock(target, rows.Count, liveWidth);
         Excel.Range? bodyRange = GetDataBodyRange(table);
 
         // The refusal "Row 1 has an unexpected Activity ID: expected '111', read ''" fired on a
@@ -633,8 +640,8 @@ public class ExcelGanttRowInserter(
                     ? "present"
                     : "blank";
         string readActivityId =
-            firstBodyRow - 1 < readBack.Count
-            && ExcelGanttRowProjection.CellText(readBack[firstBodyRow - 1], columnMap, "Activity ID").Length > 0
+            readBack.Count > 0
+            && ExcelGanttRowProjection.CellText(readBack[0], columnMap, "Activity ID").Length > 0
                 ? "present"
                 : "blank";
         _trace?.Invoke(string.Create(
@@ -659,6 +666,47 @@ public class ExcelGanttRowInserter(
             paddingReserved,
             normalised,
             [.. rows.Select(static row => row.Id ?? string.Empty)]);
+    }
+
+    /// <summary>
+    /// Builds the verification block from the written range, one cell at a time, in the same
+    /// one-based row and table-column basis the block write used.
+    /// </summary>
+    /// <param name="target">The range the matrix was written to.</param>
+    /// <param name="rowCount">The number of written rows.</param>
+    /// <param name="columnCount">The written width.</param>
+    /// <returns>One array per written row, in block order.</returns>
+    private List<object?[]> ReadWrittenBlock(Excel.Range target, int rowCount, int columnCount) =>
+        BuildBlock(rowCount, columnCount, (row, column) => GetCellValue(target, row, column));
+
+    /// <summary>
+    /// Reads a block cell by cell into row arrays. Separated from COM so the mapping the
+    /// verification depends on is testable without a host.
+    /// </summary>
+    /// <param name="rowCount">The number of rows.</param>
+    /// <param name="columnCount">The number of columns.</param>
+    /// <param name="readCell">Reads one cell by one-based row and column.</param>
+    /// <returns>One array per row, in block order.</returns>
+    internal static List<object?[]> BuildBlock(
+        int rowCount,
+        int columnCount,
+        Func<int, int, object?> readCell)
+    {
+        ArgumentNullException.ThrowIfNull(readCell);
+
+        List<object?[]> block = new(rowCount);
+        for (int row = 1; row <= rowCount; row++)
+        {
+            object?[] values = new object?[columnCount];
+            for (int column = 1; column <= columnCount; column++)
+            {
+                values[column - 1] = readCell(row, column);
+            }
+
+            block.Add(values);
+        }
+
+        return block;
     }
 
     /// <summary>

@@ -187,6 +187,22 @@ public sealed class GanttRowBatchMatrixTests
     }
 
 #pragma warning restore CA1814
+    [Fact]
+    public void The_verification_block_reads_the_written_cells_row_by_row()
+    {
+        // The verification compares the matrix with the WRITTEN RANGE, cell by cell, because the
+        // bulk DataBodyRange read returned blank for a cell the written range reported present
+        // (live 2026-12-04 20:33:14). This pins the cell-to-block mapping that read depends on.
+        List<object?[]> block = ExcelGanttRowInserter.BuildBlock(
+            2,
+            3,
+            (row, column) => $"{row}:{column}");
+
+        Assert.Equal(2, block.Count);
+        Assert.Equal<object?>(["1:1", "1:2", "1:3"], block[0]);
+        Assert.Equal<object?>(["2:1", "2:2", "2:3"], block[1]);
+    }
+
     private static int[] NewMap()
     {
         int[] map = new int[GanttTableSchema.Default.Columns.Count];
