@@ -125,11 +125,6 @@ public static class PasteDateParser
             text = withoutMarker;
         }
 
-        if (text.Length == 0)
-        {
-            return new PasteDateParseResult(PasteDateStatus.Malformed, null, false, false, false, false);
-        }
-
         if (TryUnambiguous(text, out DateOnly unambiguous))
         {
             return new PasteDateParseResult(
@@ -232,12 +227,12 @@ public static class PasteDateParser
                 serial,
                 ExcelDateSystemKind.Windows1900,
                 out DateOnly? converted)
-            || converted is null)
+            || converted is not DateOnly convertedDate)
         {
             return false;
         }
 
-        date = converted.Value;
+        date = convertedDate;
         return true;
     }
 

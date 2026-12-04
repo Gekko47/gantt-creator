@@ -438,7 +438,6 @@ public static class ActivityPasteParser
                     activityIdCount++;
                     activityId = i;
                     bareId |= headerFields is not null
-                        && i < headerFields.Length
                         && PasteTableShape.IsBareIdHeader(headerFields[i]);
                     break;
                 case PasteColumnRole.Description:
@@ -562,19 +561,18 @@ public static class ActivityPasteParser
         return new RoleMap(activityId, description, start, finish, wbs, activityType);
     }
 
+    // TrimColumns pads every row to one width and the roles are read from that same header row,
+    // so a role index is always in range without a per-access bound.
     private static bool IsDataShaped(string[] fields, RoleMap roles)
     {
-        if (roles.Description >= fields.Length
-            || string.IsNullOrWhiteSpace(fields[roles.Description]))
+        if (string.IsNullOrWhiteSpace(fields[roles.Description]))
         {
             return false;
         }
 
         bool hasStart = roles.Start is int start
-            && start < fields.Length
             && !string.IsNullOrWhiteSpace(fields[start]);
         bool hasFinish = roles.Finish is int finish
-            && finish < fields.Length
             && !string.IsNullOrWhiteSpace(fields[finish]);
         return hasStart || hasFinish;
     }
@@ -614,13 +612,10 @@ public static class ActivityPasteParser
         }
 
         bool hasWbsCell = roles.Wbs is int wbs
-            && wbs < fields.Length
             && !string.IsNullOrWhiteSpace(fields[wbs]);
         bool hasWbsType = roles.ActivityType is int activityType
-            && activityType < fields.Length
             && PasteTableShape.IsWbsActivityType(fields[activityType]);
         bool hasHierarchicalId = roles.ActivityId is int id
-            && id < fields.Length
             && PasteTableShape.IsWbsCode(fields[id]);
         bool dated = HasAnyDate(fields, roles);
 
@@ -631,10 +626,8 @@ public static class ActivityPasteParser
     private static bool HasAnyDate(string[] fields, RoleMap roles)
     {
         bool hasStart = roles.Start is int start
-            && start < fields.Length
             && !string.IsNullOrWhiteSpace(fields[start]);
         bool hasFinish = roles.Finish is int finish
-            && finish < fields.Length
             && !string.IsNullOrWhiteSpace(fields[finish]);
         return hasStart || hasFinish;
     }
@@ -673,9 +666,8 @@ public static class ActivityPasteParser
         PasteParseOptions options,
         List<string> previewReasons)
     {
-        string description = PasteTableShape.NormalizeDescription(
-            roles.Description < line.Fields.Length ? line.Fields[roles.Description] : string.Empty);
-        string? activityId = roles.ActivityId is int id && id < line.Fields.Length
+        string description = PasteTableShape.NormalizeDescription(line.Fields[roles.Description]);
+        string? activityId = roles.ActivityId is int id
             ? line.Fields[id].Replace('\u00A0', ' ').Trim()
             : null;
         if (activityId is { Length: 0 })
@@ -683,10 +675,10 @@ public static class ActivityPasteParser
             activityId = null;
         }
 
-        string startRaw = roles.Start is int startIndex && startIndex < line.Fields.Length
+        string startRaw = roles.Start is int startIndex
             ? line.Fields[startIndex]
             : string.Empty;
-        string finishRaw = roles.Finish is int finishIndex && finishIndex < line.Fields.Length
+        string finishRaw = roles.Finish is int finishIndex
             ? line.Fields[finishIndex]
             : string.Empty;
 

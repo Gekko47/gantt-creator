@@ -87,11 +87,6 @@ internal static class PasteTableShape
                 return false;
             }
 
-            if (LooksLikeDate(fields[i]))
-            {
-                return false;
-            }
-
             roles[i] = role;
         }
 
@@ -198,16 +193,6 @@ internal static class PasteTableShape
             fields,
             ["PROJECT", "REPORT", "DATE", "PAGE", "FILTER", "GENERATED", "PRINTED", "USER"]);
 
-    /// <summary>
-    /// The named §4.9 footer-token rule. The parser's trailing non-data rule subsumes it
-    /// (a token row that has no data after it is already non-data), so the method is kept
-    /// as the explicit contract rather than as a second detection path.
-    /// </summary>
-    internal static bool IsFooterLine(IReadOnlyList<string> fields) =>
-        MatchesFirstToken(
-            fields,
-            ["TOTAL", "REPORT", "PAGE", "GENERATED", "PRINTED", "DATE", "FILTER"]);
-
     internal static bool IsWbsCode(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -272,9 +257,6 @@ internal static class PasteTableShape
         string.IsNullOrWhiteSpace(text)
             ? string.Empty
             : CollapseWhitespace(text.Replace('\u00A0', ' ')).Trim();
-
-    internal static bool LooksLikeDate(string text) =>
-        PasteDateParser.Parse(text, PasteDateGrouping.DayFirst, groupingIsExplicit: true).Succeeded;
 
     private static string CollapseWhitespace(string text)
     {
