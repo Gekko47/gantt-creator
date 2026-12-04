@@ -509,7 +509,14 @@ public class ExcelGanttRowInserter(
             : position ?? (existingRows + 1);
 
         Excel.Range firstRowRange = GetRowRange(GetListRowAt(listRows, firstBodyRow));
-        int liveWidth = GetRangeColumnCount(firstRowRange);
+
+        // BuildMatrix skips a schema column whose table index exceeds the write width, so the width
+        // must cover the whole table: a row range narrower than the table silently dropped the last
+        // mapped columns (live defect 2026-12-04, Activity ID read back blank while Id, Type and
+        // Description matched).
+        Excel.ListColumns listColumns = table.ListColumns;
+        int tableWidth = listColumns.Count;
+        int liveWidth = Math.Max(GetRangeColumnCount(firstRowRange), tableWidth);
         Excel.Range target = ResizeRange(firstRowRange, rows.Count, liveWidth);
         object[,] matrix = BuildMatrix(rows, columnMap, liveWidth);
 
@@ -592,7 +599,7 @@ public class ExcelGanttRowInserter(
         Excel.Range? bodyRange = GetDataBodyRange(table);
         _trace?.Invoke(string.Create(
             CultureInfo.InvariantCulture,
-            $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCount={readBack.Count} rows={rows.Count}"));
+            $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCount={readBack.Count} rows={rows.Count} width={liveWidth} tableWidth={tableWidth}"));
         string? mismatch = CompareBatch(readBack, firstBodyRow - 1, rows, columnMap);
         if (mismatch is not null)
         {
