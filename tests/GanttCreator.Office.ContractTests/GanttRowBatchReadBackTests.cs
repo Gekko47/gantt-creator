@@ -32,6 +32,35 @@ public sealed class GanttRowBatchReadBackTests
     }
 
     [Fact]
+    public void A_written_block_is_compared_from_its_own_first_row()
+    {
+        // ReadWrittenBlock returns the written rows only, so the block's first row is index 0. Live
+        // 2026-12-04 22:29-22:30 passed firstBodyRow - 1 here, so every paste that did not start at
+        // body row 1 reported "Fewer rows were written than requested." despite a complete write.
+        GanttRowDto activity = Activity(
+            "G-0123456789abcdef0123456789abcdef",
+            "Design",
+            new DateOnly(2024, 1, 1),
+            new DateOnly(2024, 1, 5),
+            "A-1");
+        GanttRowDto spacer = Spacer("G-0123456789abcdef0123456789abcdee");
+
+        Assert.Null(ExcelGanttRowInserter.CompareBatch(
+            [Row(activity), Row(spacer)],
+            0,
+            [activity, spacer],
+            _columnMap));
+
+        Assert.Equal(
+            "Fewer rows were written than requested.",
+            ExcelGanttRowInserter.CompareBatch(
+                [Row(activity), Row(spacer)],
+                3,
+                [activity, spacer],
+                _columnMap));
+    }
+
+    [Fact]
     public void A_serial_date_round_trips()
     {
         GanttRowDto row = Activity(

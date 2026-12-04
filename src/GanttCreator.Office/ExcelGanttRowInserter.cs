@@ -647,7 +647,10 @@ public class ExcelGanttRowInserter(
         _trace?.Invoke(string.Create(
             CultureInfo.InvariantCulture,
             $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} targetCol={GetRangeColumn(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCol={(bodyRange is null ? 0 : GetRangeColumn(bodyRange))} bodyCount={readBack.Count} rows={rows.Count} width={liveWidth} tableWidth={tableWidth} table={table.Name} activityIdCol={activityIdTableIndex} matrixActivityId={matrixActivityId} cellAfterWrite={cellAfterWrite} repaired={repaired} readActivityId={readActivityId}"));
-        string? mismatch = CompareBatch(readBack, firstBodyRow - 1, rows, columnMap);
+        // The block IS the written rows, so the first written row is index 0. Passing the body
+        // index here made every paste that did not start at body row 1 refuse with "Fewer rows were
+        // written than requested." (live 2026-12-04 22:29-22:30, bodyCount=7, firstBodyRow=4).
+        string? mismatch = CompareBatch(readBack, 0, rows, columnMap);
         if (mismatch is not null)
         {
             List<string> landed = LandedIds(readBack, rows, columnMap);
