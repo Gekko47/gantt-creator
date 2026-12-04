@@ -591,10 +591,13 @@ public class ExcelGanttRowInserter(
         string? mismatch = CompareBatch(readBack, firstBodyRow - 1, rows, columnMap);
         if (mismatch is not null)
         {
-            _trace?.Invoke("gantt.paste verify refused: " + mismatch);
+            List<string> landed = LandedIds(readBack, rows, columnMap);
+            _trace?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.paste verify refused: {mismatch} (landed {landed.Count} of {rows.Count})"));
             return GanttRowBatchOutcome.Refused(
                 GanttRowBatchRefusalReason.PartialWrite,
-                LandedIds(readBack, firstBodyRow - 1, rows, columnMap));
+                landed);
         }
 
         bool paddingReserved = IsPaddingRowAtTokenHeight(worksheet, table);
@@ -661,12 +664,12 @@ public class ExcelGanttRowInserter(
                 return $"Row {index + 1} has an unexpected Description.";
             }
 
-            if (!string.Equals(
-                    ExcelGanttRowProjection.CellText(row, columnMap, "Activity ID"),
-                    expected.ActivityId ?? string.Empty,
-                    StringComparison.Ordinal))
+            string activityIdText = ExcelGanttRowProjection.CellText(row, columnMap, "Activity ID");
+            if (!string.Equals(activityIdText, expected.ActivityId ?? string.Empty, StringComparison.Ordinal))
             {
-                return $"Row {index + 1} has an unexpected Activity ID.";
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Row {index + 1} has an unexpected Activity ID: expected '{expected.ActivityId ?? string.Empty}', read '{activityIdText}' at body index {firstBodyIndex + index} of {body.Count}.");
             }
 
             if (!DateMatches(row, columnMap, "Start", expected.Start)
@@ -694,21 +697,30 @@ public class ExcelGanttRowInserter(
             : read && actual == expected;
     }
 
-    /// <summary>Returns the ids that round-tripped at their expected positions.</summary>
-    private static List<string> LandedIds(
-        List<object?[]> body,
-        int firstBodyIndex,
+    /// <summary>
+    /// Returns the ids that round-tripped anywhere in the re-read block. Undo must reverse every
+    /// row that actually landed, so a position shift in the comparison must never leave a pasted
+    /// row behind.
+    /// </summary>
+    internal static List<string> LandedIds(
+        IReadOnlyList<object?[]> body,
         IReadOnlyList<GanttRowDto> rows,
         int[] columnMap)
     {
-        List<string> landed = [];
-        for (int index = 0;
-            index < rows.Count && firstBodyIndex + index >= 0 && firstBodyIndex + index < body.Count;
-            index++)
+        HashSet<string> present = new(StringComparer.Ordinal);
+        foreach (object?[] bodyRow in body)
         {
-            string idText = ExcelGanttRowProjection.CellText(body[firstBodyIndex + index], columnMap, "Id");
-            if (rows[index].Id is string expected
-                && string.Equals(idText, expected, StringComparison.Ordinal))
+            string idText = ExcelGanttRowProjection.CellText(bodyRow, columnMap, "Id");
+            if (idText.Length > 0)
+            {
+                _ = present.Add(idText);
+            }
+        }
+
+        List<string> landed = [];
+        foreach (GanttRowDto row in rows)
+        {
+            if (row.Id is string expected && present.Contains(expected))
             {
                 landed.Add(expected);
             }

@@ -194,10 +194,12 @@ public static class ActivityPasteParser
             previewReasons.Add("No row can be written.");
         }
 
+        // A header-mapped table names every column, so its width is not a guess: the silent path
+        // is gated by the preview reasons instead (an unrecognised label, an ambiguity, a refusal).
         bool highConfidence = refusal is null
             && previewReasons.Count == 0
             && candidate.Consistent
-            && candidate.Width is >= 2 and <= 4;
+            && (headerRoles is not null || candidate.Width is >= 2 and <= 4);
 
         return Finish(
             profile,
@@ -246,6 +248,11 @@ public static class ActivityPasteParser
         + (candidate.Width is >= 2 and <= 4 ? 100 : 0)
         + Math.Min(candidate.CountedLines, 99);
 
+    /// <summary>
+    /// Measures one candidate: <c>consistent</c> means every content line has the same column
+    /// count. The two-to-four column rule is a candidate *preference*, not part of consistency,
+    /// so a header-mapped five-column table can still reach the quick path.
+    /// </summary>
     private static bool TryMeasure(
         IReadOnlyList<ScannedLine> lines,
         out int width,
@@ -266,12 +273,13 @@ public static class ActivityPasteParser
             width = Math.Max(width, line.Fields.Length);
         }
 
-        consistent = counted > 0 && width is >= 2 and <= 4;
-        if (!consistent)
+        if (counted == 0)
         {
-            return counted > 0;
+            consistent = false;
+            return false;
         }
 
+        consistent = true;
         foreach (ScannedLine line in lines)
         {
             if (PasteTableShape.IsAllEmpty(line.Fields)
@@ -523,6 +531,22 @@ public static class ActivityPasteParser
             activityId = null;
         }
 
+        int unknownLabels = 0;
+        for (int i = 0; i < headerRoles.Length; i++)
+        {
+            if (headerRoles[i] == PasteColumnRole.Ignore
+                && headerFields is not null
+                && !string.IsNullOrWhiteSpace(headerFields[i]))
+            {
+                unknownLabels++;
+            }
+        }
+
+        if (unknownLabels > 0)
+        {
+            previewReasons.Add("A column label is not recognised and is skipped.");
+        }
+
         if (hasBothDateSets && options.DateRole == PasteDateRole.Auto)
         {
             previewReasons.Add("Both planned and actual date sets are mapped.");
@@ -541,11 +565,6 @@ public static class ActivityPasteParser
         if (hasEarlyLate)
         {
             previewReasons.Add("Early or late date columns open the preview.");
-        }
-
-        if (width >= 5)
-        {
-            previewReasons.Add("Five or more columns open the preview.");
         }
 
         if (width == 4 && activityId is null)

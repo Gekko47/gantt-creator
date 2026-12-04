@@ -31,13 +31,43 @@ public sealed class PasteActivityParserLimitAndPreviewTests
     }
 
     [Fact]
-    public void Parse_keeps_a_five_column_table_out_of_the_high_confidence_path()
+    public void Parse_treats_a_recognised_five_column_table_as_high_confidence()
     {
         PasteParseResult result = ActivityPasteParser.Parse(
-            "Id\tDescription\tStart\tFinish\tWBS\nA1\tDesign\t2024-01-01\t2024-01-05\tA");
+            "Activity ID\tDescription\tStart\tFinish\tWBS\nA1\tDesign\t2024-01-01\t2024-01-05\tA");
 
+        Assert.Empty(result.PreviewReasons);
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+    }
+
+    [Fact]
+    public void Parse_previews_a_header_mapped_table_with_an_unrecognised_column()
+    {
+        PasteParseResult result = ActivityPasteParser.Parse(
+            "Activity ID\tDescription\tStart\tFinish\tActivity Status\nA1\tDesign\t2024-01-01\t2024-01-05\tActive");
+
+        Assert.Contains("A column label is not recognised and is skipped.", result.PreviewReasons);
         Assert.False(result.IsHighConfidence);
-        Assert.Contains("Five or more columns open the preview.", result.PreviewReasons);
+    }
+
+    [Fact]
+    public void Parse_previews_a_headerless_five_column_table()
+    {
+        PasteParseResult result = ActivityPasteParser.Parse(
+            "A1\tDesign\t2024-01-01\t2024-01-05\tExtra");
+
+        Assert.Contains("Four or more columns without a header open the preview.", result.PreviewReasons);
+        Assert.False(result.IsHighConfidence);
+    }
+
+    [Fact]
+    public void Parse_keeps_the_quick_path_when_rows_only_carry_informational_warnings()
+    {
+        PasteParseResult result = ActivityPasteParser.Parse(
+            "Activity ID\tDescription\tStart\tFinish\nA1\tDesign\t\t2024-01-05\nA2\tBuild\t2024-01-06\t2024-01-10");
+
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+        Assert.Contains(result.IncludedRows, row => row.Warnings.Count > 0);
     }
 
     [Fact]

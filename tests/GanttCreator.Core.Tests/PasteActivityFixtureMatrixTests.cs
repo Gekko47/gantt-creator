@@ -50,7 +50,7 @@ public class PasteActivityFixtureMatrixTests
     }
 
     [Fact]
-    public void A_wide_P6_export_keeps_its_mapping_but_opens_the_preview()
+    public void A_wide_P6_export_keeps_its_mapping_and_runs_the_quick_path()
     {
         const string text =
             "Activity ID\tActivity Name\tActivity Type\tStart\tFinish\tWBS\n"
@@ -60,8 +60,9 @@ public class PasteActivityFixtureMatrixTests
 
         PasteParseResult result = ActivityPasteParser.Parse(text);
 
-        Assert.False(result.IsHighConfidence);
-        Assert.Contains(
+        // Every column is named, so the width is not a guess: the quick path runs.
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+        Assert.DoesNotContain(
             result.PreviewReasons,
             reason => reason.Contains("Five or more columns", StringComparison.Ordinal));
         Assert.Equal(

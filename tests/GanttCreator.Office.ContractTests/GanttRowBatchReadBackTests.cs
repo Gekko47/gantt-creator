@@ -51,6 +51,40 @@ public sealed class GanttRowBatchReadBackTests
     }
 
     [Fact]
+    public void A_shifted_block_still_reports_every_row_that_landed()
+    {
+        GanttRowDto first = Activity(
+            "G-0123456789abcdef0123456789abcdef", "Design", null, null, "A-1");
+        GanttRowDto second = Activity(
+            "G-0123456789abcdef0123456789abcdee", "Build", null, null, "A-2");
+
+        List<string> landed = ExcelGanttRowInserter.LandedIds(
+            [Row(Spacer("G-0123456789abcdef0123456789abcdef0")), Row(first), Row(second)],
+            [first, second],
+            _columnMap);
+
+        Assert.Equal<string>(
+            ["G-0123456789abcdef0123456789abcdef", "G-0123456789abcdef0123456789abcdee"],
+            landed);
+    }
+
+    [Fact]
+    public void A_row_that_did_not_land_is_not_reported_for_undo()
+    {
+        GanttRowDto first = Activity(
+            "G-0123456789abcdef0123456789abcdef", "Design", null, null, "A-1");
+        GanttRowDto missing = Activity(
+            "G-0123456789abcdef0123456789abcdee", "Build", null, null, "A-2");
+
+        List<string> landed = ExcelGanttRowInserter.LandedIds(
+            [Row(first)],
+            [first, missing],
+            _columnMap);
+
+        Assert.Equal<string>(["G-0123456789abcdef0123456789abcdef"], landed);
+    }
+
+    [Fact]
     public void A_wrong_type_is_a_mismatch()
     {
         GanttRowDto row = Activity(

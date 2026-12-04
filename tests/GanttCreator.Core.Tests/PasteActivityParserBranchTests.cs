@@ -181,7 +181,7 @@ public sealed class PasteActivityParserBranchTests
     }
 
     [Fact]
-    public void A_five_column_header_opens_the_preview_but_still_parses()
+    public void A_five_column_header_with_recognised_labels_stays_on_the_quick_path()
     {
         const string text =
             "Description\tStart\tFinish\tActivity ID\tWBS\n"
@@ -189,7 +189,7 @@ public sealed class PasteActivityParserBranchTests
 
         PasteParseResult result = ActivityPasteParser.Parse(text);
 
-        Assert.False(result.IsHighConfidence);
+        Assert.True(result.IsHighConfidence);
         Assert.Equal("Design", Assert.Single(result.IncludedRows).Description);
     }
 

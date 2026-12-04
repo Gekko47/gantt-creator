@@ -60,7 +60,8 @@ internal static class PasteActivitiesCommand
             RibbonStateService.WriteStatusBar,
             RibbonStateService.Instance.ScheduleAutomaticRefresh,
             ShowPreview,
-            ids => PasteUndoSession.Current.Arm(chart, ids));
+            ids => PasteUndoSession.Current.Arm(chart, ids),
+            CommandBoundary.Instance.WriteTechnicalRecord);
     }
 
     /// <summary>Runs an injected paste command.</summary>
@@ -74,6 +75,7 @@ internal static class PasteActivitiesCommand
     /// <param name="refresh">Schedules one refresh.</param>
     /// <param name="preview">Shows the preview and returns its result, or <see langword="null"/> when cancelled.</param>
     /// <param name="armUndo">Optional hook that arms the undo session with the ids that actually landed.</param>
+    /// <param name="trace">Optional technical-record sink for the quick-path decision.</param>
     internal static void Run(
         IClipboardPayloadReader clipboard,
         IGanttRowBatchAppender appender,
@@ -84,7 +86,8 @@ internal static class PasteActivitiesCommand
         Action<string> status,
         Action refresh,
         Func<PasteParseResult, string, Func<string, PasteParseOptions, PasteParseResult>, IReadOnlyList<GanttRowDto>?> preview,
-        Action<IReadOnlyList<GanttRowId>>? armUndo = null)
+        Action<IReadOnlyList<GanttRowId>>? armUndo = null,
+        Action<string>? trace = null)
     {
         ArgumentNullException.ThrowIfNull(clipboard);
         ArgumentNullException.ThrowIfNull(appender);
@@ -117,8 +120,13 @@ internal static class PasteActivitiesCommand
             return;
         }
 
+        bool needsPreview = forcePreview || !result.IsHighConfidence;
+        trace?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"gantt.paste decision={(needsPreview ? "preview" : "silent")} forced={forcePreview} high={result.IsHighConfidence} profile={result.Profile} reasons=\"{string.Join("|", result.PreviewReasons)}\" rows={result.Rows.Count} write={result.Summary.RowsToWrite}"));
+
         IReadOnlyList<GanttRowDto> rows;
-        if (forcePreview || !result.IsHighConfidence)
+        if (needsPreview)
         {
             IReadOnlyList<GanttRowDto>? chosen = preview(
                 result, text, ActivityPasteParser.Parse);

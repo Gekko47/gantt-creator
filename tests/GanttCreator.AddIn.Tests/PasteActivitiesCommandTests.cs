@@ -306,6 +306,51 @@ public sealed class PasteActivitiesCommandTests
         Assert.Same(payload, reader.ReadPayload());
     }
 
+    [Fact]
+    public void The_quick_path_decision_is_traced_with_its_reasons()
+    {
+        List<string> traced = [];
+
+        PasteActivitiesCommand.Run(
+            new FakeClipboard(ClipboardPayloadRead.ForSuccess("Design\t2024-01-01\t2024-01-05", null)),
+            new FakeAppender(),
+            new FakeSelector(),
+            forcePreview: false,
+            chart: null,
+            _ => { },
+            _ => { },
+            () => { },
+            (_, _, _) => null,
+            armUndo: null,
+            traced.Add);
+
+        string record = Assert.Single(traced);
+        Assert.Contains("gantt.paste decision=silent", record, StringComparison.Ordinal);
+        Assert.Contains("high=True", record, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_forced_preview_is_traced_as_forced()
+    {
+        List<string> traced = [];
+
+        PasteActivitiesCommand.Run(
+            new FakeClipboard(ClipboardPayloadRead.ForSuccess("Design\t2024-01-01\t2024-01-05", null)),
+            new FakeAppender(),
+            new FakeSelector(),
+            forcePreview: true,
+            chart: null,
+            _ => { },
+            _ => { },
+            () => { },
+            (_, _, _) => null,
+            armUndo: null,
+            traced.Add);
+
+        string record = Assert.Single(traced);
+        Assert.Contains("decision=preview forced=True", record, StringComparison.Ordinal);
+    }
+
     private sealed class FakeClipboard(ClipboardPayloadRead read) : IClipboardPayloadReader
     {
         public ClipboardPayloadRead ReadPayload() => read;

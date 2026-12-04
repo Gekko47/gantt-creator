@@ -103,15 +103,15 @@ public sealed class PasteActivityParserMessageTests
     }
 
     [Fact]
-    public void A_five_column_header_adds_its_preview_reason()
+    public void An_unrecognised_header_label_adds_its_preview_reason()
     {
         PasteParseResult result = ActivityPasteParser.Parse(
-            "Description\tStart\tFinish\tActivity ID\tWBS\n"
-            + "Design\t2024-01-01\t2024-01-05\tA-1\t1.2");
+            "Description\tStart\tFinish\tActivity ID\tNotes\n"
+            + "Design\t2024-01-01\t2024-01-05\tA-1\tnone");
 
         Assert.Contains(
             result.PreviewReasons,
-            static reason => reason == "Five or more columns open the preview.");
+            static reason => reason == "A column label is not recognised and is skipped.");
     }
 
     [Fact]
