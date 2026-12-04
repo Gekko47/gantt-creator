@@ -68,10 +68,15 @@ internal static class PasteTableShape
         return trimmed;
     }
 
+    /// <summary>
+    /// Reads a header row the way an import wizard does: labels are matched against the alias
+    /// table, an unrecognised label becomes an ignored column instead of invalidating the row,
+    /// and a row holding a date is data rather than a header.
+    /// </summary>
     internal static bool TryReadHeader(string[] fields, out PasteColumnRole[] roles)
     {
         roles = new PasteColumnRole[fields.Length];
-        int nonEmpty = 0;
+        int mapped = 0;
 
         for (int i = 0; i < fields.Length; i++)
         {
@@ -81,21 +86,27 @@ internal static class PasteTableShape
                 continue;
             }
 
-            nonEmpty++;
-            if (!TryMapRole(NormalizeToken(fields[i]), out PasteColumnRole role))
+            if (LooksLikeDate(fields[i]))
             {
                 return false;
             }
 
+            if (!TryMapRole(NormalizeToken(fields[i]), out PasteColumnRole role))
+            {
+                roles[i] = PasteColumnRole.Ignore;
+                continue;
+            }
+
             roles[i] = role;
+            mapped++;
         }
 
-        return nonEmpty >= 2;
+        return mapped >= 2;
     }
 
     internal static bool TryMapRole(string token, out PasteColumnRole role)
     {
-        switch (token)
+        switch (LabelKey(token))
         {
             case "ACTIVITY ID":
             case "ACTIVITYID":
@@ -257,6 +268,29 @@ internal static class PasteTableShape
         string.IsNullOrWhiteSpace(text)
             ? string.Empty
             : CollapseWhitespace(text.Replace('\u00A0', ' ')).Trim();
+
+    internal static bool LooksLikeDate(string text) =>
+        PasteDateParser.Parse(text, PasteDateGrouping.DayFirst, groupingIsExplicit: true).Succeeded;
+
+    /// <summary>
+    /// Strips the decoration export tools add to a label — <c>Start *</c>,
+    /// <c>Start (required)</c>, <c>Finish [h]</c>, a trailing colon, dot or hash — so the alias
+    /// switch sees the bare label.
+    /// </summary>
+    private static string LabelKey(string token)
+    {
+        string key = token;
+        if (key.Length > 2 && (key.EndsWith(')') || key.EndsWith(']')))
+        {
+            int open = key.LastIndexOfAny(['(', '[']);
+            if (open > 0)
+            {
+                key = key[..open].TrimEnd();
+            }
+        }
+
+        return key.TrimEnd('*', ':', '.', '#', ' ');
+    }
 
     private static string CollapseWhitespace(string text)
     {
