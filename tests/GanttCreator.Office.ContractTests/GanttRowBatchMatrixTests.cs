@@ -87,6 +87,106 @@ public sealed class GanttRowBatchMatrixTests
         Assert.Equal(string.Empty, matrix[0, 1]);
     }
 
+#pragma warning disable CA1814 // The repair consumes the Excel Range.Value2 matrix shape.
+    [Fact]
+    public void A_cell_the_block_write_did_not_take_is_written_back()
+    {
+        // Live 2026-12-04: the block Value2 write returned without throwing while one mapped cell
+        // stayed blank, so Id, Type and Description round-tripped and Activity ID did not. The
+        // repair confirms each mapped cell and writes back only the ones the block did not take.
+        object[,] matrix = { { "As-Planned Activity", "A-1", "Design" } };
+        int[] map = NewMap();
+        map[SchemaIndex("Type")] = 1;
+        map[SchemaIndex("Activity ID")] = 2;
+        map[SchemaIndex("Description")] = 3;
+
+        Dictionary<(int Row, int Column), object?> cells = new()
+        {
+            [(1, 1)] = "As-Planned Activity",
+            [(1, 2)] = null,
+            [(1, 3)] = "Design",
+        };
+        List<(int Row, int Column, object? Value)> writes = [];
+
+        int repaired = ExcelGanttRowInserter.RepairUnwrittenCells(
+            matrix,
+            map,
+            liveWidth: 3,
+            (row, column) => cells[(row, column)],
+            (row, column, value) =>
+            {
+                cells[(row, column)] = value;
+                writes.Add((row, column, value));
+            });
+
+        Assert.Equal(1, repaired);
+        Assert.Equal((1, 2, (object?)"A-1"), writes[0]);
+        Assert.Equal("A-1", cells[(1, 2)]);
+    }
+
+    [Fact]
+    public void A_cell_that_already_holds_a_value_is_not_rewritten()
+    {
+        object[,] matrix = { { "As-Planned Activity", "A-1" } };
+        int[] map = NewMap();
+        map[SchemaIndex("Type")] = 1;
+        map[SchemaIndex("Activity ID")] = 2;
+
+        int writes = 0;
+        int repaired = ExcelGanttRowInserter.RepairUnwrittenCells(
+            matrix,
+            map,
+            liveWidth: 2,
+            (_, _) => "landed",
+            (_, _, _) => writes++);
+
+        Assert.Equal(0, repaired);
+        Assert.Equal(0, writes);
+    }
+
+    [Fact]
+    public void An_unmapped_or_out_of_width_column_is_never_read_or_written()
+    {
+        object[,] matrix = { { "As-Planned Activity", string.Empty } };
+        int[] map = NewMap();
+        map[SchemaIndex("Type")] = 1;
+        map[SchemaIndex("Activity ID")] = -1;
+        map[SchemaIndex("Description")] = 9;
+
+        int reads = 0;
+        int writes = 0;
+        int repaired = ExcelGanttRowInserter.RepairUnwrittenCells(
+            matrix,
+            map,
+            liveWidth: 2,
+            (_, column) =>
+            {
+                reads++;
+                Assert.Equal(1, column);
+                return "landed";
+            },
+            (_, _, _) => writes++);
+
+        Assert.Equal(0, repaired);
+        Assert.Equal(0, writes);
+        Assert.Equal(1, reads);
+
+        // An expected blank is skipped as well: mapping Activity ID to a live column whose matrix
+        // value is the empty string must not trigger a write, even though that cell reads blank.
+        map[SchemaIndex("Activity ID")] = 2;
+        writes = 0;
+        repaired = ExcelGanttRowInserter.RepairUnwrittenCells(
+            matrix,
+            map,
+            liveWidth: 2,
+            (_, column) => column == 1 ? "landed" : null,
+            (_, _, _) => writes++);
+
+        Assert.Equal(0, repaired);
+        Assert.Equal(0, writes);
+    }
+
+#pragma warning restore CA1814
     private static int[] NewMap()
     {
         int[] map = new int[GanttTableSchema.Default.Columns.Count];

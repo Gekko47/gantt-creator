@@ -116,7 +116,14 @@ internal static class PasteActivitiesCommand
 
         if (result.Refusal is not null and not PasteRefusalKind.NoDataRows)
         {
-            CommandBoundary.SafePresent(present, TranslateRefusal(result));
+            // A refusal never reached the technical record, so a live report such as "the column
+            // count is incorrect" could not be matched to its kind or its sentence (live
+            // 2026-12-04). The kind and the exact user-facing sentence are now recorded.
+            string refusalMessage = TranslateRefusal(result);
+            trace?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.paste refused kind={result.Refusal} message=\"{refusalMessage}\" rows={result.Rows.Count} reasons=\"{string.Join("|", result.PreviewReasons)}\""));
+            CommandBoundary.SafePresent(present, refusalMessage);
             return;
         }
 
@@ -149,6 +156,7 @@ internal static class PasteActivitiesCommand
 
         if (rows.Count == 0)
         {
+            trace?.Invoke("gantt.paste refused kind=NoRows");
             CommandBoundary.SafePresent(present, NoRowsMessage);
             return;
         }
@@ -257,6 +265,12 @@ internal static class PasteActivitiesCommand
     /// <returns>The sentence.</returns>
     internal static string TranslateRefusal(PasteParseResult result) => result.Refusal switch
     {
+        // The parser's own sentence names the actual cause ("The header has no description
+        // column.") and the generic one hides it behind a column count the user cannot act on
+        // (live 2026-12-04: a Start/Finish clip reported "does not contain a two-to-four-column
+        // activity list" when the real reason was the missing description column).
+        PasteRefusalKind.UnsupportedFormat when !string.IsNullOrWhiteSpace(result.RefusalMessage) =>
+            result.RefusalMessage,
         PasteRefusalKind.TooManyRows =>
             $"The list has more than {PasteLimits.MaxRows} rows. Paste it in smaller batches.",
         PasteRefusalKind.UnsupportedFormat =>

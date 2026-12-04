@@ -519,10 +519,30 @@ public class ExcelGanttRowInserter(
         int liveWidth = Math.Max(GetRangeColumnCount(firstRowRange), tableWidth);
         Excel.Range target = ResizeRange(firstRowRange, rows.Count, liveWidth);
         object[,] matrix = BuildMatrix(rows, columnMap, liveWidth);
+        int activityIdTableIndex = columnMap[ExcelGanttRowProjection.SchemaIndexOf("Activity ID")];
 
+        // A block Value2 write can leave an individual mapped cell unwritten while its neighbours
+        // land: twice live (2026-12-04 15:38:45 and 17:10:21) Id, Type and Description round-tripped
+        // on identical coordinates that verified a paste fifteen seconds earlier, and only
+        // Activity ID read blank. Rather than guess which side is wrong, every mapped cell is
+        // confirmed against the matrix using the SAME coordinate basis as the write and written back
+        // when it did not take; the read-back verify below still decides success, so a genuine
+        // mismatch can never be reported as a success. `cellAfterWrite` records the pre-repair state
+        // and `repaired` the cells the block write dropped.
+        string cellAfterWrite = "not-read";
+        int repaired = 0;
         try
         {
             WriteMatrix(target, matrix);
+            cellAfterWrite = activityIdTableIndex < 1
+                ? "unmapped"
+                : GetCellValue(target, 1, activityIdTableIndex) is not (null or "") ? "present" : "blank";
+            repaired = RepairUnwrittenCells(
+                matrix,
+                columnMap,
+                liveWidth,
+                (row, column) => GetCellValue(target, row, column),
+                (row, column, value) => WriteCell(target, row, column, value));
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or RuntimeBinderException)
         {
@@ -597,9 +617,29 @@ public class ExcelGanttRowInserter(
         // the block and compare it with the matrix that was written.
         List<object?[]> readBack = ReadBody(table);
         Excel.Range? bodyRange = GetDataBodyRange(table);
+
+        // The refusal "Row 1 has an unexpected Activity ID: expected '111', read ''" fired on a
+        // write whose coordinates and width were identical to a write that verified (live
+        // 2026-12-04 15:38:30 versus 15:38:45), so the deciding fact is not in the existing line.
+        // `activityIdCol` -1 means TryBuildColumnMap could not find the column in the located
+        // table at all (BuildMatrix then skips it and the write blanks the cell);
+        // `matrixActivityId` present with `readActivityId` blank means the value was written and
+        // lost afterwards. `table` names which table was actually located.
+        string matrixActivityId = activityIdTableIndex < 1
+            ? "unmapped"
+            : activityIdTableIndex > liveWidth
+                ? "outside-width"
+                : matrix[0, activityIdTableIndex - 1] is string written && written.Length > 0
+                    ? "present"
+                    : "blank";
+        string readActivityId =
+            firstBodyRow - 1 < readBack.Count
+            && ExcelGanttRowProjection.CellText(readBack[firstBodyRow - 1], columnMap, "Activity ID").Length > 0
+                ? "present"
+                : "blank";
         _trace?.Invoke(string.Create(
             CultureInfo.InvariantCulture,
-            $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCount={readBack.Count} rows={rows.Count} width={liveWidth} tableWidth={tableWidth}"));
+            $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} targetCol={GetRangeColumn(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCol={(bodyRange is null ? 0 : GetRangeColumn(bodyRange))} bodyCount={readBack.Count} rows={rows.Count} width={liveWidth} tableWidth={tableWidth} table={table.Name} activityIdCol={activityIdTableIndex} matrixActivityId={matrixActivityId} cellAfterWrite={cellAfterWrite} repaired={repaired} readActivityId={readActivityId}"));
         string? mismatch = CompareBatch(readBack, firstBodyRow - 1, rows, columnMap);
         if (mismatch is not null)
         {
@@ -882,6 +922,89 @@ public class ExcelGanttRowInserter(
     /// <param name="range">The range.</param>
     /// <returns>The column count.</returns>
     internal virtual int GetRangeColumnCount(Excel.Range range) => range.Columns.Count;
+
+    /// <summary>Reads a range's first worksheet column number. Test seam.</summary>
+    /// <param name="range">The range.</param>
+    /// <returns>The one-based worksheet column.</returns>
+    internal virtual int GetRangeColumn(Excel.Range range) => range.Column;
+
+    /// <summary>Reads one cell's raw value from a range. Test seam over <c>Range.Cells</c>.</summary>
+    /// <param name="range">The range to read.</param>
+    /// <param name="row">The one-based row index within the range.</param>
+    /// <param name="column">The one-based column index within the range.</param>
+    /// <returns>The cell's <c>Value2</c>.</returns>
+    internal virtual object? GetCellValue(Excel.Range range, int row, int column)
+    {
+        Excel.Range cell = range.Cells[row, column];
+        return cell.Value2;
+    }
+
+    /// <summary>Writes one cell of a range. Test seam over <c>Range.Cells</c>.</summary>
+    /// <param name="range">The range to write into.</param>
+    /// <param name="row">The one-based row index within the range.</param>
+    /// <param name="column">The one-based column index within the range.</param>
+    /// <param name="value">The value to write.</param>
+    internal virtual void WriteCell(Excel.Range range, int row, int column, object? value)
+    {
+        Excel.Range cell = range.Cells[row, column];
+        cell.Value2 = value;
+    }
+
+#pragma warning disable CA1814 // The matrix is the Excel Range.Value2 SAFEARRAY shape.
+    /// <summary>
+    /// Writes back every mapped cell of a written block whose value Excel did not take.
+    /// </summary>
+    /// <remarks>
+    /// A block <c>Value2</c> write is a single COM call, so a cell it skips cannot be detected from
+    /// the call's outcome. This pass confirms each mapped cell through the same coordinate basis the
+    /// block write used — one-based block row and table column — and rewrites only the cells that
+    /// read back blank with a non-blank value expected, so it can never overwrite a value that
+    /// landed. The caller's read-back verify still decides success.
+    /// </remarks>
+    /// <param name="matrix">The matrix that was written.</param>
+    /// <param name="columnMap">The schema-column to table-column index map.</param>
+    /// <param name="liveWidth">The width the matrix was built for.</param>
+    /// <param name="readCell">Reads one cell by one-based block row and table column.</param>
+    /// <param name="writeCell">Writes one cell by one-based block row and table column.</param>
+    /// <returns>The number of cells written back.</returns>
+    internal static int RepairUnwrittenCells(
+        object[,] matrix,
+        int[] columnMap,
+        int liveWidth,
+        Func<int, int, object?> readCell,
+        Action<int, int, object?> writeCell)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
+        ArgumentNullException.ThrowIfNull(columnMap);
+        ArgumentNullException.ThrowIfNull(readCell);
+        ArgumentNullException.ThrowIfNull(writeCell);
+
+        int repaired = 0;
+        int rowCount = matrix.GetLength(0);
+        for (int schemaIndex = 0; schemaIndex < columnMap.Length; schemaIndex++)
+        {
+            int tableIndex = columnMap[schemaIndex];
+            if (tableIndex < 1 || tableIndex > liveWidth)
+            {
+                continue;
+            }
+
+            for (int row = 1; row <= rowCount; row++)
+            {
+                object? expected = matrix[row - 1, tableIndex - 1];
+                if (expected is null or "" || readCell(row, tableIndex) is not (null or ""))
+                {
+                    continue;
+                }
+
+                writeCell(row, tableIndex, expected);
+                repaired++;
+            }
+        }
+
+        return repaired;
+    }
+#pragma warning restore CA1814
 
     /// <summary>Grows the table to the supplied range. Test seam over <c>ListObject.Resize</c>.</summary>
     /// <param name="table">The table.</param>

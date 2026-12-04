@@ -286,6 +286,21 @@ public sealed class PasteActivitiesCommandTests
     }
 
     [Fact]
+    public void A_date_only_clip_reports_the_missing_description_column()
+    {
+        // Live 2026-12-04: pasting a two-column Start/Finish clip showed the generic
+        // "two-to-four-column activity list" sentence, which the user read as a column-count
+        // complaint. The parser's own sentence names the cause and is now presented instead.
+        PasteParseResult result = ActivityPasteParser.Parse("Start\tFinish\n2025-01-10\t2025-08-10");
+
+        Assert.Equal(PasteRefusalKind.UnsupportedFormat, result.Refusal);
+        Assert.Equal("The header has no description column.", result.RefusalMessage);
+        Assert.Equal(
+            "The header has no description column.",
+            PasteActivitiesCommand.TranslateRefusal(result));
+    }
+
+    [Fact]
     public void An_unreadable_format_is_not_reported_as_an_empty_clipboard()
     {
         string message = PasteActivitiesCommand.TranslateClipboardFailure(
