@@ -92,7 +92,7 @@ public class ExcelRowBatchDeleter(
                 "The table has no body.");
         }
 
-        int firstWorksheetRow = GetRangeRow(bodyRange) + firstBodyIndex;
+        int firstWorksheetRow = WorksheetRowFor(GetRangeRow(bodyRange), firstBodyIndex);
         int count = ids.Count;
 
         try
@@ -119,6 +119,24 @@ public class ExcelRowBatchDeleter(
         return RowBatchDeleteOutcome.Ok(count, firstBodyIndex);
     }
 
+    /// <summary>
+    /// Converts a one-based body index into the worksheet row that holds it.
+    /// </summary>
+    /// <param name="firstBodyRow">The one-based worksheet row of the table's first body row.</param>
+    /// <param name="bodyIndex">The one-based body index, as <see cref="TryResolveBlock"/> returns it.</param>
+    /// <returns>The one-based worksheet row.</returns>
+    internal static int WorksheetRowFor(int firstBodyRow, int bodyIndex) =>
+        firstBodyRow + bodyIndex - 1;
+
+    /// <summary>
+    /// Resolves the recorded ids to the one-based body index of the block's first row.
+    /// </summary>
+    /// <param name="body">The table body, in body order.</param>
+    /// <param name="ids">The recorded row ids.</param>
+    /// <param name="columnMap">The schema-column to table-column index map.</param>
+    /// <param name="firstBodyIndex">The one-based body index of the first recorded row.</param>
+    /// <param name="problem">The refusal sentence, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the ids form one contiguous, child-free block.</returns>
     internal static bool TryResolveBlock(
         IReadOnlyList<object?[]> body,
         IReadOnlyList<GanttRowId> ids,

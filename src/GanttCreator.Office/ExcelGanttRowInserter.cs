@@ -479,9 +479,10 @@ public class ExcelGanttRowInserter(
         bool appending = position is null;
 
         bool insertedWorksheetRows = false;
+        int anchorRow = 0;
         if (worksheetInsertCount > 0)
         {
-            int anchorRow = position is int bodyPosition
+            anchorRow = position is int bodyPosition
                 ? GetRangeRow(originalRange) + bodyPosition
                 : GetRangeRow(originalRange) + originalRange.Rows.Count;
 
@@ -588,6 +589,10 @@ public class ExcelGanttRowInserter(
         // Plan §6.4: success is never reported from a non-throwing COM call. Re-read
         // the block and compare it with the matrix that was written.
         List<object?[]> readBack = ReadBody(table);
+        Excel.Range? bodyRange = GetDataBodyRange(table);
+        _trace?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCount={readBack.Count} rows={rows.Count}"));
         string? mismatch = CompareBatch(readBack, firstBodyRow - 1, rows, columnMap);
         if (mismatch is not null)
         {

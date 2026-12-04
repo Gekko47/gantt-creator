@@ -39,6 +39,17 @@ public sealed class RowBatchDeleterBlockTests
         Assert.Equal(2, firstBodyIndex);
     }
 
+    [Theory]
+    [InlineData(9, 1, 9)]
+    [InlineData(9, 2, 10)]
+    [InlineData(9, 7, 15)]
+    [InlineData(20, 4, 23)]
+    public void A_one_based_body_index_maps_to_its_worksheet_row(
+        int firstBodyRow,
+        int bodyIndex,
+        int expected) =>
+        Assert.Equal(expected, ExcelRowBatchDeleter.WorksheetRowFor(firstBodyRow, bodyIndex));
+
     [Fact]
     public void A_missing_row_is_refused()
     {
