@@ -4,6 +4,9 @@ using GanttCreator.Office;
 
 namespace GanttCreator.AddIn.Tests;
 
+// This file names GanttRibbon (the Undo paste enable table), which can reach the process-wide
+// diagnostics singletons, so the ribbon-collection guard requires the serialised collection.
+[Collection("diagnostics-service")]
 public sealed class UndoPasteCommandTests
 {
     private static readonly GanttChartRef _chart = new(
