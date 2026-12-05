@@ -88,6 +88,15 @@ public static class ActivityPasteParser
             }
         }
 
+        // Owner ruling 2026-12-05: the header is kept, but a mapped column whose values contradict
+        // it — or that is empty throughout — is dropped, and the rest of the table pastes. Only
+        // when no date column survives does the result need the preview. The check reads the rows
+        // under the header, which is why it cannot live in ResolveRoles.
+        if (headerRoles is not null)
+        {
+            roles = RefineAgainstData(roles, lines, dataStart, effective, previewReasons);
+        }
+
         List<PasteDraftRow> rows = [];
         for (int i = 0; i < dataStart; i++)
         {
@@ -389,6 +398,91 @@ public static class ActivityPasteParser
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Drops header-mapped columns whose values contradict the header, and columns that are empty
+    /// throughout, keeping the rest of the mapping.
+    /// </summary>
+    /// <remarks>
+    /// A description column holding only dates, a date column holding no date at all, or any mapped
+    /// column with no value in the whole table is not a column of that kind. Dropping it is silent:
+    /// the remaining columns are what the user pasted. When the drop leaves no date column, a
+    /// preview reason is added so the quick path cannot run on a mapping that cannot place a row.
+    /// </remarks>
+    /// <param name="roles">The roles read from the header.</param>
+    /// <param name="lines">The scanned lines.</param>
+    /// <param name="dataStart">The index of the first row under the header.</param>
+    /// <param name="options">The parse options, for the date grouping the values were read with.</param>
+    /// <param name="previewReasons">The reason list a dropped date column reports into.</param>
+    /// <returns>The refined roles.</returns>
+    private static RoleMap RefineAgainstData(
+        RoleMap roles,
+        IReadOnlyList<ScannedLine> lines,
+        int dataStart,
+        PasteParseOptions options,
+        List<string> previewReasons)
+    {
+        RoleMap refined = roles with
+        {
+            ActivityId = Keep(roles.ActivityId, static _ => true),
+            Description = Keep(roles.Description, static _ => true),
+            Start = KeepDate(roles.Start),
+            Finish = KeepDate(roles.Finish),
+            Wbs = Keep(roles.Wbs, static _ => true),
+            ActivityType = Keep(roles.ActivityType, static _ => true),
+        };
+
+        if (refined.Start is null && refined.Finish is null)
+        {
+            previewReasons.Add("The header's date columns do not match the rows beneath them.");
+        }
+
+        return refined;
+
+        // A column survives when it holds at least one value, and — for a date column — at least one
+        // value that parses. A column with no value anywhere is the owner's "a column says
+        // description but values are empty" discard case, and it holds for every role: an
+        // all-empty column is not a column of that kind.
+        //
+        // A contradiction needs more than one witness: with a single row, "a text column labelled
+        // Start" and "a typo in the only date" are the same input, and dropping the column would
+        // replace an actionable malformed-row reason with silence. So a date column is dropped only
+        // when at least two values were seen and none of them is a date.
+        int? Keep(int? index, Func<string, bool> matches)
+        {
+            if (index is not int column)
+            {
+                return null;
+            }
+
+            int seen = 0;
+            bool anyMatch = false;
+            for (int i = dataStart; i < lines.Count; i++)
+            {
+                string cell = column < lines[i].Fields.Length ? lines[i].Fields[column] : string.Empty;
+                if (string.IsNullOrWhiteSpace(cell))
+                {
+                    continue;
+                }
+
+                seen++;
+                anyMatch |= matches(cell);
+            }
+
+            return seen > 0 && (anyMatch || seen < 2) ? index : null;
+        }
+
+        int? KeepDate(int? index)
+        {
+            // A serial outside Excel's range is still a date the user typed: it must survive as a
+            // malformed row with its own reason, so it counts as date-like. Only a cell that is not a
+            // date under any accepted family contradicts a date header.
+            return Keep(
+                index,
+                cell => PasteDateParser.Parse(cell, options.DateGrouping, options.DateGroupingIsExplicit).Status
+                    != PasteDateStatus.Malformed);
+        }
     }
 
     private static RoleMap? ResolveRoles(

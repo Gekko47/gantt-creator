@@ -280,6 +280,13 @@ lines are visible.
 data-shaped row that yields a valid date. A preamble row that happens to match two aliases is
 therefore not chosen when a later row is the real header.
 
+**Amendment 2026-12-05 (owner ruling) — header/content agreement.** A mapped column is dropped
+when the data beneath it contradicts the label, or when the column is empty throughout; the header
+is kept, the remaining columns quick-paste, and only when no date column survives does the preview
+open, with `"The header's date columns do not match the rows beneath them."`. A single non-blank
+value is never a contradiction, so a one-row typo stays a malformed row carrying its own reason.
+Implemented as the Core pass `RefineAgainstData`, directly after `ResolveRoles`.
+
 ### 4.5 Counting policy
 
 The parser returns one row of facts per input line plus a summary:

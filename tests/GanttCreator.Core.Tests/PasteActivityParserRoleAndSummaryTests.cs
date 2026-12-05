@@ -123,6 +123,58 @@ public sealed class PasteActivityParserRoleAndSummaryTests
     }
 
     [Fact]
+    public void Parse_drops_an_empty_description_column_and_pastes_the_rest()
+    {
+        // Owner ruling 2026-12-05: a header column whose values are all empty is discarded and the
+        // remaining columns paste. A description is optional when dates are mapped, so this is a
+        // complete payload and the drop is silent.
+        PasteParseResult result = ActivityPasteParser.Parse(
+            Text(
+                ["Description", "Start", "Finish"],
+                ["", "2025-01-10", "2025-01-20"],
+                ["", "2025-02-10", "2025-02-20"]));
+
+        Assert.Null(result.Refusal);
+        Assert.Empty(result.PreviewReasons);
+        Assert.True(result.IsHighConfidence, string.Join("|", result.PreviewReasons));
+        Assert.Equal(2, result.Summary.RowsToWrite);
+        Assert.All(result.IncludedRows, static row => Assert.Null(row.Dto?.Description));
+        Assert.Equal(new DateOnly(2025, 1, 10), Row(result, 1).Start);
+    }
+
+    [Fact]
+    public void Parse_drops_an_empty_activity_id_column_and_pastes_the_dates()
+    {
+        // The discard rule is not description-specific: a mapped column with no value anywhere is
+        // dropped for every role, so a half-filled export still pastes its dated rows.
+        PasteParseResult result = ActivityPasteParser.Parse(
+            Text(
+                ["Activity ID", "Start", "Finish"],
+                ["", "2025-01-10", "2025-01-20"]));
+
+        Assert.Null(result.Refusal);
+        Assert.Empty(result.PreviewReasons);
+        Assert.Null(Assert.Single(result.IncludedRows).ActivityId);
+        Assert.Equal(new DateOnly(2025, 1, 10), Row(result, 1).Start);
+    }
+
+    [Fact]
+    public void Parse_drops_a_date_column_whose_values_are_not_dates()
+    {
+        // The complement: a column labelled Start whose every value is text is not a start column,
+        // so it is dropped rather than turning every row into a malformed one.
+        PasteParseResult result = ActivityPasteParser.Parse(
+            Text(
+                ["Description", "Start", "Finish"],
+                ["Design", "late", "2025-01-20"],
+                ["Build", "unknown", "2025-02-20"]));
+
+        Assert.Null(result.Refusal);
+        Assert.Equal(2, result.Summary.RowsToWrite);
+        Assert.Equal(new DateOnly(2025, 1, 20), Row(result, 1).Start);
+    }
+
+    [Fact]
     public void Parse_pastes_a_start_and_finish_pair_with_blank_descriptions()
     {
         // The owner's second clip: two columns, no description at all. Every row must be written
