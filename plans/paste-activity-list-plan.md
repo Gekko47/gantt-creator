@@ -875,6 +875,14 @@ replaced by the next undoable action, so it is never the only route.
   XLL macro, `Application.Undo` invoked it. Production still registers nothing; a failed spike keeps
   the ribbon button as the only route, exactly as the acceptance below requires.
 
+  **Spike result 2026-12-05: FAIL, route not enabled.** Evidence in
+  [`docs/evidence/ctrl-z-undo.md`](../docs/evidence/ctrl-z-undo.md). The add-in loads in the probe
+  instance and `OnUndo` accepts the name, but `OnUndo` validates nothing: `Application.Run` cannot
+  resolve `GanttCreatorUndoPaste` either bare or as `'<xll>'!GanttCreatorUndoPaste`, so
+  `Application.Undo` never reaches it and the macro's record never appears. The first two runs named
+  a macro that did not exist (the method was `UndoPaste`); it was renamed, pinned by a fact, and the
+  failure survived. No `OnUndo` is registered; the ribbon button is the only route.
+
 **Acceptance (OnUndo spike).** On the reference host, after a paste, `Application.OnUndo`
 must resolve the Excel-DNA command and Ctrl+Z must invoke the same identity-based undo; the
 undo must delete exactly the recorded `Id`s and a second undo must be a no-op. If the procedure

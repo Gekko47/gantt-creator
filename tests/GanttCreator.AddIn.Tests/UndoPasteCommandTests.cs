@@ -14,9 +14,12 @@ public sealed class UndoPasteCommandTests
     [Fact]
     public void The_ctrl_z_macro_name_matches_its_attributed_method()
     {
-        // Excel resolves a macro by its registered procedure name, so the constant the probe (and
-        // any future OnUndo registration) names must be the attributed method itself.
-        Assert.Equal(CtrlZUndoPasteMacro.ProcedureName, nameof(CtrlZUndoPasteMacro.UndoPaste));
+        // Excel resolves a macro by its registered procedure name and an ExcelCommand with no
+        // explicit name registers the METHOD's name, so the constant the probe and any future
+        // OnUndo registration name must be the method itself. The first spike run failed because
+        // the probe named a different string than the method, not because Excel refused.
+        Assert.Equal(CtrlZUndoPasteMacro.ProcedureName, nameof(CtrlZUndoPasteMacro.GanttCreatorUndoPaste));
+        Assert.Equal("GanttCreatorUndoPaste", CtrlZUndoPasteMacro.ProcedureName);
 
         MethodInfo? method = typeof(CtrlZUndoPasteMacro).GetMethod(
             CtrlZUndoPasteMacro.ProcedureName,

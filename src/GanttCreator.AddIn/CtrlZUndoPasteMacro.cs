@@ -11,17 +11,19 @@ namespace GanttCreator.AddIn;
 internal static class CtrlZUndoPasteMacro
 {
     /// <summary>
-    /// The macro name. It equals the attributed method's name because Excel resolves a macro by
-    /// its registered procedure name, and the spike asserts the two agree.
+    /// The macro name. Excel resolves a macro by its registered procedure name, and an
+    /// <see cref="ExcelCommandAttribute"/> with no explicit name registers the method's own name,
+    /// so the method carries the product-prefixed name the probe and any future <c>OnUndo</c>
+    /// registration use. The spike asserts the two agree.
     /// </summary>
-    internal const string ProcedureName = nameof(UndoPaste);
+    internal const string ProcedureName = nameof(GanttCreatorUndoPaste);
 
     /// <summary>
     /// Runs the paste undo. A technical record line names the route before the command runs, so a
     /// probe can prove Ctrl+Z invoked the macro rather than Excel's own undo.
     /// </summary>
     [ExcelCommand]
-    public static void UndoPaste()
+    public static void GanttCreatorUndoPaste()
     {
         CommandBoundary.Instance.WriteTechnicalRecord("gantt.undo.ctrlz invoked=true");
         CommandBoundary.Instance.Run(ProcedureName, UndoPasteCommand.RunForExcel);

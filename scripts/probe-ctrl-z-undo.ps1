@@ -42,13 +42,17 @@ $workbook = $null
 $result = [ordered]@{
     XllPath        = $XllPath
     ProcedureName  = $procedureName
-    RegisterXll    = $null
-    OnUndoAccepted = $null
-    OnUndoError    = ''
-    RunResolved    = $null
-    RunError       = ''
-    UndoInvoked    = $null
-    UndoError      = ''
+    RegisterXll      = $null
+    OnUndoAccepted   = $null
+    OnUndoError      = ''
+    RunResolved      = $null
+    RunForm          = ''
+    RunError         = ''
+    QualifiedResolved = $null
+    QualifiedForm    = ''
+    QualifiedError   = ''
+    UndoInvoked      = $null
+    UndoError        = ''
 }
 
 try {
@@ -79,22 +83,39 @@ try {
         $result.OnUndoError = $_.Exception.Message
     }
 
+    # Q2: an XLL procedure may only be addressable in its qualified form. Both forms are measured,
+    # because the answer decides what any future OnUndo registration would have to name.
     try {
         $excel.Run($procedureName)
         $result.RunResolved = $true
+        $result.RunForm = 'bare'
     }
     catch {
         $result.RunResolved = $false
         $result.RunError = $_.Exception.Message
     }
 
+    $qualified = "'" + $XllPath + "'!" + $procedureName
+    try {
+        $excel.Run($qualified)
+        $result.QualifiedResolved = $true
+        $result.QualifiedForm = $qualified
+    }
+    catch {
+        $result.QualifiedResolved = $false
+        $result.QualifiedError = $_.Exception.Message
+    }
+
     # Q3: an undoable action has to exist before Undo() has anything to reverse. With OnUndo
-    # registered, Excel runs the named macro instead of its own undo.
+    # registered, Excel runs the named macro instead of its own undo. The registration names the
+    # form that Q2 proved resolvable.
+    $undoTarget = if ($result.QualifiedResolved) { $qualified } else { $procedureName }
     $sheet.Range('A1').Value2 = 'ctrl-z spike'
     try {
-        $excel.OnUndo('Undo Gantt paste', $procedureName)
+        $excel.OnUndo('Undo Gantt paste', $undoTarget)
         $excel.Undo()
         $result.UndoInvoked = $true
+        $result.UndoError = "registered as $undoTarget"
     }
     catch {
         $result.UndoInvoked = $false
@@ -132,7 +153,8 @@ if (Test-Path -LiteralPath $LogPath) {
 }
 
 $result.InvocationRecorded = $invocationRecorded
-$result.Verdict = if ($result.OnUndoAccepted -and $result.RunResolved -and $invocationRecorded) {
+$resolvable = $result.RunResolved -or $result.QualifiedResolved
+$result.Verdict = if ($result.OnUndoAccepted -and $resolvable -and $invocationRecorded) {
     'PASS: OnUndo resolves the XLL macro and Ctrl+Z invokes it.'
 }
 else {
