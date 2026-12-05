@@ -32,6 +32,33 @@ public sealed class GanttRowBatchReadBackTests
     }
 
     [Fact]
+    public void A_numeric_activity_id_round_trips_through_the_comparison()
+    {
+        // Excel stores a numeric-looking Activity ID as a number, so the read-back cell is a
+        // double. `CellText`'s `as string` turned that into an empty string and the comparison
+        // refused a complete paste (live 2026-12-04 23:42:36: expected '111', read '').
+        GanttRowDto row = Activity(
+            "G-0123456789abcdef0123456789abcdef",
+            "Design",
+            new DateOnly(2024, 1, 1),
+            new DateOnly(2024, 1, 5),
+            "111");
+        object?[] written = Row(row);
+        written[SchemaIndex("Activity ID")] = 111d;
+
+        Assert.Null(ExcelGanttRowInserter.CompareBatch([written], 0, [row], _columnMap));
+    }
+
+    [Fact]
+    public void A_numeric_cell_reads_as_invariant_text()
+    {
+        object?[] written = new object?[GanttTableSchema.Default.Columns.Count];
+        written[SchemaIndex("Activity ID")] = 111d;
+
+        Assert.Equal("111", ExcelGanttRowProjection.CellText(written, _columnMap, "Activity ID"));
+    }
+
+    [Fact]
     public void A_written_block_is_compared_from_its_own_first_row()
     {
         // ReadWrittenBlock returns the written rows only, so the block's first row is index 0. Live

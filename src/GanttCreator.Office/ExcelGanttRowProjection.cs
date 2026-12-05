@@ -1,3 +1,4 @@
+using System.Globalization;
 using GanttCreator.Core;
 
 namespace GanttCreator.Office;
@@ -105,10 +106,23 @@ internal static class ExcelGanttRowProjection
     /// <summary>
     /// Reads one text cell from a raw body row by schema column name.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>This is the only text projection in the Office layer.</b> Callers compare its output, so
+    /// it must mirror the value-to-text rule for every payload Excel can store in a cell; a caller
+    /// that reads raw <c>Value2</c> instead must only ever answer "is anything there".
+    /// </para>
+    /// <para>
+    /// A numeric cell reads as its invariant text. `as string` returned <see langword="null"/> for
+    /// a cell Excel stored as a number, so a numeric Activity ID read as empty to every comparison
+    /// while the cell visibly held it (live 2026-12-04 23:42:36: expected '111', read ''; the
+    /// pre-repair probe and the repair pass both read the number and reported present).
+    /// </para>
+    /// </remarks>
     /// <param name="row">The raw row, one value per table column.</param>
     /// <param name="columnMap">The schema-column to table-column index map.</param>
     /// <param name="columnName">The schema column name.</param>
-    /// <returns>The cell's text, or <see cref="string.Empty"/>.</returns>
+    /// <returns>The cell's text, or <see cref="string.Empty"/> when blank, null or unreadable.</returns>
     internal static string CellText(
         object?[] row,
         int[] columnMap,
@@ -118,7 +132,13 @@ internal static class ExcelGanttRowProjection
         int tableIndex = columnMap[schemaIndex];
         return tableIndex < 1 || tableIndex > row.Length
             ? string.Empty
-            : row[tableIndex - 1] as string ?? string.Empty;
+            : row[tableIndex - 1] switch
+            {
+                string text => text,
+                bool flag => flag ? "TRUE" : "FALSE",
+                double number when double.IsFinite(number) => number.ToString(CultureInfo.InvariantCulture),
+                _ => string.Empty,
+            };
     }
 
     /// <summary>

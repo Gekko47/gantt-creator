@@ -549,6 +549,49 @@ public class ExcelGanttRowInserter(
             return GanttRowBatchOutcome.Refused(GanttRowBatchRefusalReason.RowWriteRefused);
         }
 
+        // Plan §6.4: success is never reported from a non-throwing COM call, and the claim belongs
+        // to the WRITE. Verifying here — immediately after the repair and before the cosmetic,
+        // type-options, height and outline passes — bounds the claim to what the write did, so a
+        // value lost by a later pass becomes its own refusal instead of being reported as a partial
+        // write (live 2026-12-04: the pre-repair probe read the cell as present and the comparison
+        // read it as blank, and the ordering made the two indistinguishable for three rounds).
+        //
+        // The block is read from the written range, cell by cell, in the same one-based row and
+        // table-column basis the write used: the bulk DataBodyRange read returned blank for a cell
+        // the written range reported present (live 2026-12-04 20:33:14).
+        List<object?[]> readBack = ReadWrittenBlock(target, rows.Count, liveWidth);
+        Excel.Range? bodyRange = GetDataBodyRange(table);
+        string matrixActivityId = activityIdTableIndex < 1
+            ? "unmapped"
+            : activityIdTableIndex > liveWidth
+                ? "outside-width"
+                : matrix[0, activityIdTableIndex - 1] is string written && written.Length > 0
+                    ? "present"
+                    : "blank";
+        string readActivityId =
+            readBack.Count > 0
+            && ExcelGanttRowProjection.CellText(readBack[0], columnMap, "Activity ID").Length > 0
+                ? "present"
+                : "blank";
+        _trace?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} targetCol={GetRangeColumn(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCol={(bodyRange is null ? 0 : GetRangeColumn(bodyRange))} bodyCount={readBack.Count} rows={rows.Count} width={liveWidth} tableWidth={tableWidth} table={table.Name} activityIdCol={activityIdTableIndex} matrixActivityId={matrixActivityId} cellAfterWrite={cellAfterWrite} repaired={repaired} readActivityId={readActivityId}"));
+
+        // The block IS the written rows, so the first written row is index 0. Passing the body
+        // index here made every paste that did not start at body row 1 refuse with "Fewer rows were
+        // written than requested." (live 2026-12-04 22:29-22:30, bodyCount=7, firstBodyRow=4).
+        string? mismatch = CompareBatch(readBack, 0, rows, columnMap);
+        if (mismatch is not null)
+        {
+            List<string> landed = LandedIds(readBack, rows, columnMap);
+            _trace?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.paste verify refused: {mismatch} (landed {landed.Count} of {rows.Count})"));
+            return GanttRowBatchOutcome.Refused(
+                GanttRowBatchRefusalReason.PartialWrite,
+                landed);
+        }
+
         try
         {
             ClearRowFill(target);
@@ -612,55 +655,6 @@ public class ExcelGanttRowInserter(
         }
 
         RegroupOutline(table, columnMap, firstBodyRow, chart);
-
-        // Plan §6.4: success is never reported from a non-throwing COM call. Compare the matrix
-        // with the block that was written — read from the written range itself.
-        //
-        // Live 2026-12-04 20:33:14 proved the two reads disagree on this workbook:
-        // `cellAfterWrite=present` (target.Cells[1, 2]) with `readActivityId=blank`
-        // (DataBodyRange.Value2) on the same row, column and table, while Id, Type and Description
-        // round-tripped, and `repaired=0` because the repair's read agreed with the direct cell
-        // read. The written range is the surface the matrix was applied to, so it is the surface
-        // the verification reads; the bulk body read stays for the trace only.
-        List<object?[]> readBack = ReadWrittenBlock(target, rows.Count, liveWidth);
-        Excel.Range? bodyRange = GetDataBodyRange(table);
-
-        // The refusal "Row 1 has an unexpected Activity ID: expected '111', read ''" fired on a
-        // write whose coordinates and width were identical to a write that verified (live
-        // 2026-12-04 15:38:30 versus 15:38:45), so the deciding fact is not in the existing line.
-        // `activityIdCol` -1 means TryBuildColumnMap could not find the column in the located
-        // table at all (BuildMatrix then skips it and the write blanks the cell);
-        // `matrixActivityId` present with `readActivityId` blank means the value was written and
-        // lost afterwards. `table` names which table was actually located.
-        string matrixActivityId = activityIdTableIndex < 1
-            ? "unmapped"
-            : activityIdTableIndex > liveWidth
-                ? "outside-width"
-                : matrix[0, activityIdTableIndex - 1] is string written && written.Length > 0
-                    ? "present"
-                    : "blank";
-        string readActivityId =
-            readBack.Count > 0
-            && ExcelGanttRowProjection.CellText(readBack[0], columnMap, "Activity ID").Length > 0
-                ? "present"
-                : "blank";
-        _trace?.Invoke(string.Create(
-            CultureInfo.InvariantCulture,
-            $"gantt.paste write firstBodyRow={firstBodyRow} anchor={anchorRow} targetFirstRow={GetRangeRow(target)} targetCol={GetRangeColumn(target)} bodyFirstRow={(bodyRange is null ? 0 : GetRangeRow(bodyRange))} bodyCol={(bodyRange is null ? 0 : GetRangeColumn(bodyRange))} bodyCount={readBack.Count} rows={rows.Count} width={liveWidth} tableWidth={tableWidth} table={table.Name} activityIdCol={activityIdTableIndex} matrixActivityId={matrixActivityId} cellAfterWrite={cellAfterWrite} repaired={repaired} readActivityId={readActivityId}"));
-        // The block IS the written rows, so the first written row is index 0. Passing the body
-        // index here made every paste that did not start at body row 1 refuse with "Fewer rows were
-        // written than requested." (live 2026-12-04 22:29-22:30, bodyCount=7, firstBodyRow=4).
-        string? mismatch = CompareBatch(readBack, 0, rows, columnMap);
-        if (mismatch is not null)
-        {
-            List<string> landed = LandedIds(readBack, rows, columnMap);
-            _trace?.Invoke(string.Create(
-                CultureInfo.InvariantCulture,
-                $"gantt.paste verify refused: {mismatch} (landed {landed.Count} of {rows.Count})"));
-            return GanttRowBatchOutcome.Refused(
-                GanttRowBatchRefusalReason.PartialWrite,
-                landed);
-        }
 
         bool paddingReserved = IsPaddingRowAtTokenHeight(worksheet, table);
         return GanttRowBatchOutcome.Ok(
