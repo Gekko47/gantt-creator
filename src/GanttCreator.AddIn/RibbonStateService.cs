@@ -2395,6 +2395,17 @@ internal class RibbonStateService
     /// previous value in place, so a transient COM failure cannot grey a control.
     /// Never throws.
     /// </summary>
+    /// <summary>
+    /// Whether **Undo paste** has anything to undo on the chart the user is looking at.
+    /// </summary>
+    /// <remarks>
+    /// The active chart is read here, not in the session, so a sheet switch re-evaluates the answer
+    /// on the invalidation <see cref="Refresh"/> already performs: a chart with nothing armed
+    /// disables the button instead of leaving it live until the command refuses.
+    /// </remarks>
+    /// <returns><see langword="true"/> when the armed ids belong to the active chart.</returns>
+    internal bool IsPasteUndoAvailable() => PasteUndoSession.Current.IsAvailableFor(ActiveChart());
+
     internal void Refresh()
     {
         LoadPlotSettingsFromWorkbook();

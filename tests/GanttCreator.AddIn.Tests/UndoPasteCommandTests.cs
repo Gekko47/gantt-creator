@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using GanttCreator.Core;
 using GanttCreator.Office;
 
@@ -10,6 +10,20 @@ public sealed class UndoPasteCommandTests
         GanttChartId.Default,
         "Gantt Data",
         GanttTableSchema.TableName);
+
+    [Theory]
+    [InlineData(RibbonControlIds.UndoPaste, true, true)]
+    [InlineData(RibbonControlIds.UndoPaste, false, false)]
+    [InlineData("btnSomeOtherControl", true, false)]
+    public void Undo_paste_is_enabled_only_with_something_to_undo_on_this_chart(
+        string controlId,
+        bool available,
+        bool expected)
+    {
+        // The availability answer now comes from the chart-aware session query, so switching to a
+        // chart with nothing armed disables the button on the invalidation the sheet switch causes.
+        Assert.Equal(expected, GanttRibbon.GetUndoPasteEnabled(controlId, available));
+    }
 
     [Fact]
     public void The_ctrl_z_macro_name_matches_its_attributed_method()
@@ -52,7 +66,7 @@ public sealed class UndoPasteCommandTests
             () => ribbons++);
 
         Assert.Equal<GanttRowId>([first, second], deleter.LastIds);
-        Assert.False(session.IsAvailable);
+        Assert.False(session.IsAvailableFor(_chart));
         _ = Assert.Single(statuses);
         Assert.Equal(1, refreshes);
         Assert.Equal(1, ribbons);
@@ -105,7 +119,7 @@ public sealed class UndoPasteCommandTests
             () => { });
 
         Assert.Empty(deleter.Calls);
-        Assert.True(session.IsAvailable);
+        Assert.True(session.IsAvailableFor(_chart));
         Assert.Contains(
             presented,
             message => message == UndoPasteCommand.UndoUnavailableMessage);
@@ -130,7 +144,7 @@ public sealed class UndoPasteCommandTests
             _ => { },
             () => refreshes++);
 
-        Assert.True(session.IsAvailable);
+        Assert.True(session.IsAvailableFor(_chart));
         Assert.Equal(0, refreshes);
         Assert.Contains(
             presented,

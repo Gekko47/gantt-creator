@@ -14,7 +14,7 @@ public sealed class PasteUndoSessionTests
     {
         PasteUndoSession session = new();
 
-        Assert.False(session.IsAvailable);
+        Assert.False(session.IsAvailableFor(_chart));
         Assert.False(session.TryGet(_chart, out IReadOnlyList<GanttRowId> ids));
         Assert.Empty(ids);
     }
@@ -28,14 +28,17 @@ public sealed class PasteUndoSessionTests
 
         session.Arm(_chart, [first, second]);
 
-        Assert.True(session.IsAvailable);
+        Assert.True(session.IsAvailableFor(_chart));
         Assert.True(session.TryGet(_chart, out IReadOnlyList<GanttRowId> ids));
         Assert.Equal([first, second], ids);
     }
 
     [Fact]
-    public void A_different_chart_cannot_undo_the_armed_paste()
+    public void A_different_chart_reports_nothing_to_undo()
     {
+        // The ribbon asks this to decide whether Undo paste is enabled, so switching to a chart
+        // with nothing armed must answer false rather than leaving the button live until it
+        // refuses. This is the owner's 2026-12-05 report: the button stayed enabled on every sheet.
         PasteUndoSession session = new();
         session.Arm(_chart, [GanttRowId.New()]);
 
@@ -45,7 +48,9 @@ public sealed class PasteUndoSessionTests
             GanttTableSchema.TableName + "_2");
 
         Assert.False(session.TryGet(other, out _));
-        Assert.True(session.IsAvailable);
+        Assert.False(session.IsAvailableFor(other));
+        Assert.True(session.IsAvailableFor(_chart));
+        Assert.False(session.IsAvailableFor(chart: null));
     }
 
     [Fact]
@@ -72,7 +77,7 @@ public sealed class PasteUndoSessionTests
 
         session.Arm(_chart, []);
 
-        Assert.False(session.IsAvailable);
+        Assert.False(session.IsAvailableFor(_chart));
     }
 
     [Fact]
@@ -83,6 +88,6 @@ public sealed class PasteUndoSessionTests
 
         session.Clear();
 
-        Assert.False(session.IsAvailable);
+        Assert.False(session.IsAvailableFor(_chart));
     }
 }

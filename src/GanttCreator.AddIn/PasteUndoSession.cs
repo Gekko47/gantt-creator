@@ -15,15 +15,25 @@ internal sealed class PasteUndoSession
     private GanttChartId? _chartId;
     private IReadOnlyList<GanttRowId> _ids = [];
 
-    /// <summary>Whether a paste is available to undo.</summary>
-    internal bool IsAvailable
+    /// <summary>
+    /// Whether a paste is available to undo for the chart the user is looking at.
+    /// </summary>
+    /// <remarks>
+    /// The chart is part of the question, not only of the click: the ribbon asks this to decide
+    /// whether **Undo paste** is enabled, so switching to a chart with nothing armed must answer
+    /// <see langword="false"/> instead of leaving the button live until it refuses. Returning
+    /// "armed" from a chart-free question is what made the button look available on every sheet.
+    /// </remarks>
+    /// <param name="chart">The chart the user is looking at, or <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> when the armed ids belong to that chart.</returns>
+    internal bool IsAvailableFor(GanttChartRef? chart)
     {
-        get
+        lock (_gate)
         {
-            lock (_gate)
-            {
-                return _ids.Count > 0;
-            }
+            return _ids.Count > 0
+                && _chartId is not null
+                && chart is not null
+                && _chartId.Equals(chart.Id);
         }
     }
 

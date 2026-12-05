@@ -1009,13 +1009,16 @@ public class GanttRibbon : ExcelRibbon
     /// <param name="control">The ribbon control Excel is asking about.</param>
     /// <returns><see langword="true"/> while the armed ids belong to the active chart.</returns>
     public bool GetUndoPasteEnabled(IRibbonControl control) =>
-        GetUndoPasteEnabled(TryReadControlId(control));
+        GetUndoPasteEnabled(
+            TryReadControlId(control),
+            RibbonStateService.Instance.IsPasteUndoAvailable());
 
     /// <summary>Reports whether the given control id may undo the armed paste.</summary>
     /// <param name="controlId">The control id, or <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> only for the Undo paste button while a session is armed.</returns>
-    internal static bool GetUndoPasteEnabled(string? controlId) =>
-        controlId == RibbonControlIds.UndoPaste && PasteUndoSession.Current.IsAvailable;
+    /// <param name="available">Whether the armed ids belong to the chart the user is looking at.</param>
+    /// <returns><see langword="true"/> only for the Undo paste button with something to undo here.</returns>
+    internal static bool GetUndoPasteEnabled(string? controlId, bool available) =>
+        controlId == RibbonControlIds.UndoPaste && available;
 
     /// <summary>
     /// Reports whether the CHART lock toggle is pressed, which is the chart's lock state.
