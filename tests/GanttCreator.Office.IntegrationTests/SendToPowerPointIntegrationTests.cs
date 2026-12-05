@@ -22,8 +22,8 @@ namespace GanttCreator.Office.IntegrationTests;
 /// </para>
 /// <para>
 /// <b>One staging pass per body.</b> The R7.3 staging → verified copy path loads the
-/// clipboard; the transfer then drives the production target resolver, paste stage and
-/// placement stage, exactly as the R7.6 command's hook composes them.
+/// clipboard; the transfer then drives the production target resolver and paste stage,
+/// exactly as the R7.6 command's hook composes them.
 /// </para>
 /// </remarks>
 public sealed class SendToPowerPointIntegrationTests(ITestOutputHelper output)
@@ -50,13 +50,13 @@ public sealed class SendToPowerPointIntegrationTests(ITestOutputHelper output)
             Assert.True(powerPointFixture.PrimaryPresentationHasUnsavedChanges());
             Assert.True(powerPointFixture.PrimarySlideHasText("R7.6 unsaved marker"));
 
-            (StagedGroupOutcome group, ExportBoundsOutcome resolution) = StageAndCopy(excelFixture);
+            StagedGroupOutcome group = StageAndCopy(excelFixture);
 
             using PowerPointTransferAdapter adapter = new(new PowerPointProxyOwnership(), _output.WriteLine);
             PowerPointTargetDecision decision = new PowerPointTargetResolver(adapter).Resolve();
             Assert.Equal(PowerPointTargetAction.ProceedWithActiveSlide, decision.Action);
 
-            int groupId = PasteAndPlace(adapter, group, resolution);
+            int groupId = Paste(adapter, group);
 
             // The transfer landed on the user's deck, which is still open, still dirty, and
             // whose file was never written.
@@ -100,7 +100,7 @@ public sealed class SendToPowerPointIntegrationTests(ITestOutputHelper output)
             // started so its Dispose is the clean teardown owner.
             powerPointFixture.InitializeWithoutPresentation();
 
-            (StagedGroupOutcome group, ExportBoundsOutcome resolution) = StageAndCopy(excelFixture);
+            StagedGroupOutcome group = StageAndCopy(excelFixture);
 
             using PowerPointTransferAdapter adapter = new(new PowerPointProxyOwnership(), _output.WriteLine);
             PowerPointTargetDecision decision = new PowerPointTargetResolver(adapter).Resolve();
@@ -112,7 +112,7 @@ public sealed class SendToPowerPointIntegrationTests(ITestOutputHelper output)
                 $"Creation refused: hresult=0x{creation.HResult:X8}");
             Assert.NotNull(creation.SlideIndex);
 
-            int groupId = PasteAndPlace(adapter, group, resolution);
+            int groupId = Paste(adapter, group);
 
             // Editability: the pasted group ungroups to the staged children.
             int editable = powerPointFixture.UngroupShapeById(groupId);
@@ -133,8 +133,7 @@ public sealed class SendToPowerPointIntegrationTests(ITestOutputHelper output)
         }
     }
 
-    private static (StagedGroupOutcome Group, ExportBoundsOutcome Resolution) StageAndCopy(
-        OfficeFixture excelFixture)
+    private static StagedGroupOutcome StageAndCopy(OfficeFixture excelFixture)
     {
         using OfficeFixture.ComScope scope = new();
         (Excel.Worksheet sheet, Excel.Sheets sheets, ExportBoundsOutcome resolution, Excel.Shape sentinel, Excel.Range witness, object? witnessBefore, int sheetCountBefore) =
@@ -168,36 +167,20 @@ public sealed class SendToPowerPointIntegrationTests(ITestOutputHelper output)
             $"Copy refused: {lifecycle.Copy.Refusal} {lifecycle.Copy.PortRefusal} {lifecycle.Copy.Detail}");
 
         StagedGroupOutcome group = Assert.IsType<StagedGroupOutcome>(lifecycle.Group);
-        return (group, resolution);
+        return group;
     }
 
-    private static int PasteAndPlace(
+    private static int Paste(
         PowerPointTransferAdapter adapter,
-        StagedGroupOutcome group,
-        ExportBoundsOutcome resolution)
+        StagedGroupOutcome group)
     {
         RectD bounds = Assert.IsType<RectD>(group.Bounds);
-        double insetPt = ChartPaddingPt.Uniform(
-            GanttCatalogues.MetricDefault("ChartOuterPaddingPt")).MaxPt;
 
         PowerPointPasteStageResult paste = new PowerPointPasteStage(adapter).Paste(
             new PowerPointPasteExpectation(group.ChildOrder.Count, bounds.Width, bounds.Height));
         Assert.True(paste.Succeeded, $"Paste refused: {paste.Refusal} {paste.Validation?.Refusal}");
-        int groupId = paste.GroupId
+        return paste.GroupId
             ?? throw new InvalidOperationException("The paste stage reported no group identity.");
-
-        PowerPointPlacementResult placed = new PowerPointPlacementStage(adapter).Place(
-            groupId,
-            resolution.Bounds!.Bounds,
-            insetPt);
-        Assert.True(
-            placed.Succeeded,
-            $"Placement refused: {placed.Refusal} fit={placed.FitRefusal} hresult=0x{placed.HResult:X8}");
-        Assert.True(
-            Assert.IsType<PowerPointPlacementDeltas>(placed.Deltas).MaxPt
-                <= HostOwnedGeometry.GeometryMatchTolerancePt,
-            "The placement read-back drifted.");
-        return groupId;
     }
 
     private static void TryDelete(string? path)

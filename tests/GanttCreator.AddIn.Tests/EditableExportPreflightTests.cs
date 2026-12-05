@@ -199,34 +199,6 @@ public class EditableExportPreflightTests
         Assert.Null(harness.SeenPanelTheme);
     }
 
-    [Fact]
-    public void Run_resolves_the_inset_from_the_outer_padding_token()
-    {
-        Harness harness = new()
-        {
-            Metrics = new Dictionary<string, double>
-            {
-                [EditableExportPreflight.OuterPaddingToken] = 7.5,
-            },
-        };
-
-        EditableExportPreflightOutcome outcome = harness.Run();
-
-        Assert.Equal(7.5, outcome.Preparation!.InsetPt);
-    }
-
-    [Fact]
-    public void Run_falls_back_to_the_catalogue_inset_when_the_token_is_absent()
-    {
-        Harness harness = new();
-
-        EditableExportPreflightOutcome outcome = harness.Run();
-
-        Assert.Equal(
-            GanttCatalogues.MetricDefault(EditableExportPreflight.OuterPaddingToken),
-            outcome.Preparation!.InsetPt);
-    }
-
     private static GanttRowDto ValidSpan(int rowNumber) =>
         new(
             rowNumber,

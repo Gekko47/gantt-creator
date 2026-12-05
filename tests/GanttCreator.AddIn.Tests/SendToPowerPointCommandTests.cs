@@ -1,5 +1,4 @@
 using GanttCreator.Core;
-using GanttCreator.Core.Export;
 using GanttCreator.Core.Scene;
 using GanttCreator.Office;
 using Moq;
@@ -40,8 +39,6 @@ public class SendToPowerPointCommandTests
                 "lifecycle",
                 "target",
                 "paste",
-                "read-size",
-                "place",
             ],
             harness.Order);
     }
@@ -63,8 +60,20 @@ public class SendToPowerPointCommandTests
         // D2: exactly the expected port members were called, in chain order.
         Assert.Equal(["attach", "observe"], harness.Application.Calls);
         Assert.Equal(["paste"], harness.Paste.Calls);
-        Assert.Equal(["read-size", "place"], harness.Placement.Calls);
         Assert.Null(outcome.Refusal);
+    }
+
+    [Fact]
+    public void Run_reports_the_staged_envelope_and_writes_no_box()
+    {
+        Harness harness = new();
+
+        _ = harness.Run();
+
+        StagingTransferResult transfer = Assert.IsType<StagingTransferResult>(harness.Transfer);
+        Assert.True(transfer.Succeeded);
+        RectD placed = Assert.IsType<RectD>(transfer.PlacedBounds);
+        Assert.Equal(new RectD(0, 0, 100, 50), placed);
     }
 
     [Fact]
@@ -158,31 +167,6 @@ public class SendToPowerPointCommandTests
         Assert.Contains(
             harness.Records,
             record => record.Contains("presentation-created=true", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// A placement failure removes the pasted group; the removal is confirmed, so the failure's
-    /// own message is presented and no residue is left.
-    /// </summary>
-    [Fact]
-    public void Run_cleans_up_the_pasted_group_when_placement_fails()
-    {
-        Harness harness = new();
-        harness.Placement.NextObservation = new PowerPointPlacementObservation(
-            PowerPointPlacementApplyOutcome.GroupMissing,
-            null,
-            0,
-            0,
-            0,
-            0);
-
-        SendToPowerPointOutcome outcome = harness.Run();
-
-        Assert.False(outcome.Succeeded);
-        Assert.Equal(SendToPowerPointRefusal.TransferRefused, outcome.Refusal);
-        Assert.Equal("PowerPoint refused the operation. Try again.", outcome.Message);
-        Assert.Equal(["paste", "delete"], harness.Paste.Calls);
-        Assert.Equal(42, harness.Paste.LastDeletedGroupId);
     }
 
     /// <summary>
@@ -324,7 +308,6 @@ public class SendToPowerPointCommandTests
     [InlineData("ClipboardReader", nameof(SendToPowerPointRefusal.MissingClipboardReader))]
     [InlineData("PowerPointApplication", nameof(SendToPowerPointRefusal.MissingPowerPointApplication))]
     [InlineData("PowerPointPaste", nameof(SendToPowerPointRefusal.MissingPowerPointPaste))]
-    [InlineData("PowerPointPlacement", nameof(SendToPowerPointRefusal.MissingPowerPointPlacement))]
     [InlineData("TableReader", nameof(SendToPowerPointRefusal.MissingTableReader))]
     [InlineData("ConfigReader", nameof(SendToPowerPointRefusal.MissingConfigReader))]
     [InlineData("GridMeasurement", nameof(SendToPowerPointRefusal.MissingGridMeasurement))]
@@ -344,7 +327,6 @@ public class SendToPowerPointCommandTests
             "ClipboardReader" => harness.Build() with { ClipboardReader = null },
             "PowerPointApplication" => harness.Build() with { PowerPointApplication = null },
             "PowerPointPaste" => harness.Build() with { PowerPointPaste = null },
-            "PowerPointPlacement" => harness.Build() with { PowerPointPlacement = null },
             "TableReader" => harness.Build() with { TableReader = null },
             "ConfigReader" => harness.Build() with { ConfigReader = null },
             "GridMeasurement" => harness.Build() with { GridMeasurement = null },
@@ -450,7 +432,7 @@ public class SendToPowerPointCommandTests
     /// <summary>
     /// The deterministic fakes and captured observations one fact drives. The lifecycle fake
     /// invokes the command's transfer hook exactly as the landed lifecycle does after a
-    /// verified copy, so the real R7.2/R7.3/R7.4 stages and the R7.5 mapper run host-free.
+    /// verified copy, so the real R7.2/R7.3 stages and the R7.5 mapper run host-free.
     /// </summary>
     private sealed class Harness
     {
@@ -458,7 +440,6 @@ public class SendToPowerPointCommandTests
         {
             Application = new(Order.Add);
             Paste = new(Order.Add);
-            Placement = new(Order.Add);
         }
 
         public List<string> Order { get; } = [];
@@ -494,8 +475,6 @@ public class SendToPowerPointCommandTests
 
         public FakePowerPointPaste Paste { get; }
 
-        public FakePowerPointPlacement Placement { get; }
-
         public Mock<IApplicationStateScope> Scope { get; } = new();
 
         public Mock<IShapeWritePort> Writer { get; } = new();
@@ -507,6 +486,8 @@ public class SendToPowerPointCommandTests
         public Mock<IClipboardFormatReader> Clipboard { get; } = new();
 
         public StagingLifecycleRequest? SeenLifecycleRequest { get; private set; }
+
+        public StagingTransferResult? Transfer { get; private set; }
 
         public SendToPowerPointRequest Build()
         {
@@ -532,7 +513,6 @@ public class SendToPowerPointCommandTests
                 Clipboard.Object,
                 Application,
                 Paste,
-                Placement,
                 Records.Add);
         }
 
@@ -557,6 +537,7 @@ public class SendToPowerPointCommandTests
                 null);
             StagingCopyResult copy = StagingCopyResult.Success;
             StagingTransferResult? transfer = request?.Transfer?.Invoke(group, copy);
+            Transfer = transfer;
             StagingLifecycleRefusal? refusal = transfer is { Succeeded: false }
                 ? StagingLifecycleRefusal.TransferRefused
                 : null;
@@ -669,36 +650,6 @@ public class SendToPowerPointCommandTests
             Calls.Add("delete");
             LastDeletedGroupId = groupId;
             return DeleteResult;
-        }
-    }
-
-    private sealed class FakePowerPointPlacement(Action<string> record) : IPowerPointPlacementPort
-    {
-        public PowerPointSlideSizeFacts SlideSize { get; set; } = new(true, null, 960, 540);
-
-        public PowerPointPlacementObservation? NextObservation { get; set; }
-
-        public List<string> Calls { get; } = [];
-
-        public PowerPointSlideSizeFacts ReadSlideSize()
-        {
-            Calls.Add("read-size");
-            record("read-size");
-            return SlideSize;
-        }
-
-        public PowerPointPlacementObservation ApplyPlacement(int groupId, SlidePlacement placement)
-        {
-            Calls.Add("place");
-            record("place");
-            return NextObservation
-                ?? new PowerPointPlacementObservation(
-                    PowerPointPlacementApplyOutcome.Applied,
-                    null,
-                    placement.Left,
-                    placement.Top,
-                    placement.Width,
-                    placement.Height);
         }
     }
 }

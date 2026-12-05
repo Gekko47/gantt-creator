@@ -24,8 +24,8 @@ namespace GanttCreator.Office.IntegrationTests;
 /// <para>
 /// <b>Two arms.</b> Iterations 1–15 attach to one long-lived fixture-owned deck carrying an
 /// unsaved marker — the R7.6 body-1 simulation of a user's unsaved session (a real user
-/// session is never mutated by an automated gate) — and cycle 4:3, 16:9 and a custom
-/// 1200×400 slide. Iterations 16–25 dispose and restart the host with no presentation, so
+/// session is never mutated by an automated gate). Iterations 16–25 dispose and restart the
+/// host with no presentation, so
 /// the transfer creates the deck (the R7.6 body-2 arm); that is the process-lifecycle
 /// churn where an orphan would surface.
 /// </para>
@@ -46,8 +46,8 @@ namespace GanttCreator.Office.IntegrationTests;
 /// </para>
 /// <para>
 /// <b>4:3 residue.</b> The staged composition already overflows some text children at 4:3
-/// (the open R7.4 owner decision). This body asserts the placement-side rule only and
-/// records the residue; it does not re-litigate the composition decision.
+/// (a composition question recorded with R7.4). The transfer no longer scales the group, so
+/// this body records the residue and does not re-litigate the composition decision.
 /// </para>
 /// <para>
 /// <b>Tolerances.</b> The handle and working-set tolerances below are provisional bounds
@@ -72,9 +72,6 @@ public sealed class PowerPointTransferSoakIntegrationTests(ITestOutputHelper out
     // 8 MB; the recorded tolerance is a coarse bound so a single OS trim cannot trip it.
     private const long _workingSetTrendToleranceBytes = 64L * 1024 * 1024;
     private const string _markerText = "R7.7 soak unsaved marker";
-
-    private static readonly (double WidthPt, double HeightPt)[] _slideSizes =
-        [(720, 540), (960, 540), (1200, 400)];
 
     private readonly ITestOutputHelper _output = output;
 
@@ -117,12 +114,6 @@ public sealed class PowerPointTransferSoakIntegrationTests(ITestOutputHelper out
 
             for (int iteration = 1; iteration <= _attachIterations; iteration++)
             {
-                (double widthPt, double heightPt) = _slideSizes[(iteration - 1) % _slideSizes.Length];
-                powerPointFixture.SetSlideSize(widthPt, heightPt);
-                (double readWidthPt, double readHeightPt) = powerPointFixture.ReadSlideSize();
-                Assert.Equal(widthPt, readWidthPt, 3);
-                Assert.Equal(heightPt, readHeightPt, 3);
-
                 int slideShapesBefore = powerPointFixture.PrimarySlideShapeCount();
                 timings.Add(TransferOnce(excelFixture, resolution));
 
@@ -150,7 +141,7 @@ public sealed class PowerPointTransferSoakIntegrationTests(ITestOutputHelper out
                 SoakProcessCounters[] excelSamples = SampleOwned(excelFixture.OwnedProcessIds, identityTicks);
                 _output.WriteLine(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"soak iter={iteration} arm=attach slide={widthPt}x{heightPt} totalMs={timings[^1]:F1} slideShapes={slideShapesBefore} residue=0 markerAlive=true deckDirty=true handles={JoinAlive(samples, static sample => sample.HandleCount)} excelHandles={JoinAlive(excelSamples, static sample => sample.HandleCount)} workingSetMb={JoinAlive(samples, static sample => sample.WorkingSetBytes / (1024 * 1024))}"));
+                    $"soak iter={iteration} arm=attach totalMs={timings[^1]:F1} slideShapes={slideShapesBefore} residue=0 markerAlive=true deckDirty=true handles={JoinAlive(samples, static sample => sample.HandleCount)} excelHandles={JoinAlive(excelSamples, static sample => sample.HandleCount)} workingSetMb={JoinAlive(samples, static sample => sample.WorkingSetBytes / (1024 * 1024))}"));
             }
 
             // Arm B — fresh create (iterations 16–25): restart the host with no deck, so the
@@ -239,7 +230,7 @@ public sealed class PowerPointTransferSoakIntegrationTests(ITestOutputHelper out
         PowerPointTargetDecision decision = new PowerPointTargetResolver(adapter).Resolve();
         Assert.Equal(PowerPointTargetAction.ProceedWithActiveSlide, decision.Action);
 
-        int groupId = PasteAndPlace(adapter, group, resolution);
+        int groupId = Paste(adapter, group);
         PowerPointGroupDeleteResult deleted = adapter.DeletePastedGroup(groupId);
         Assert.Equal(PowerPointGroupDeleteOutcome.Deleted, deleted.Outcome);
 
@@ -263,7 +254,7 @@ public sealed class PowerPointTransferSoakIntegrationTests(ITestOutputHelper out
         PowerPointPresentationCreation creation = adapter.CreatePresentationWithBlankSlide();
         Assert.True(creation.Created, $"Creation refused: hresult=0x{creation.HResult:X8}");
 
-        int groupId = PasteAndPlace(adapter, group, resolution);
+        int groupId = Paste(adapter, group);
         int editableChildren = fixture.UngroupShapeById(groupId);
         fixture.DeletePastedShapes();
 
@@ -298,33 +289,17 @@ public sealed class PowerPointTransferSoakIntegrationTests(ITestOutputHelper out
         return Assert.IsType<StagedGroupOutcome>(lifecycle.Group);
     }
 
-    private static int PasteAndPlace(
+    private static int Paste(
         PowerPointTransferAdapter adapter,
-        StagedGroupOutcome group,
-        ExportBoundsOutcome resolution)
+        StagedGroupOutcome group)
     {
         RectD bounds = Assert.IsType<RectD>(group.Bounds);
-        double insetPt = ChartPaddingPt.Uniform(
-            GanttCatalogues.MetricDefault("ChartOuterPaddingPt")).MaxPt;
 
         PowerPointPasteStageResult paste = new PowerPointPasteStage(adapter).Paste(
             new PowerPointPasteExpectation(group.ChildOrder.Count, bounds.Width, bounds.Height));
         Assert.True(paste.Succeeded, $"Paste refused: {paste.Refusal} {paste.Validation?.Refusal}");
-        int groupId = paste.GroupId
+        return paste.GroupId
             ?? throw new InvalidOperationException("The paste stage reported no group identity.");
-
-        PowerPointPlacementResult placed = new PowerPointPlacementStage(adapter).Place(
-            groupId,
-            resolution.Bounds!.Bounds,
-            insetPt);
-        Assert.True(
-            placed.Succeeded,
-            $"Placement refused: {placed.Refusal} fit={placed.FitRefusal} hresult=0x{placed.HResult:X8}");
-        Assert.True(
-            Assert.IsType<PowerPointPlacementDeltas>(placed.Deltas).MaxPt
-                <= HostOwnedGeometry.GeometryMatchTolerancePt,
-            "The placement read-back drifted.");
-        return groupId;
     }
 
     private static async Task<Dictionary<int, long>> WaitForNoPowerPointAsync()

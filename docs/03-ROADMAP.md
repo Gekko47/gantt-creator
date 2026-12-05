@@ -439,12 +439,13 @@ Goal: one click places an editable shape group on the intended slide without sav
 | R7.1 | Add PowerPoint application/presentation/slide adapters and ownership rules | Fake-adapter lifecycle and ownership tests | None |
 | R7.2 | Resolve attach/start and active-slide cases with typed outcomes | Complete decision-matrix tests | Required: test existing/new PowerPoint and missing/active slide cases |
 | R7.3 | Call `PasteSpecial(ppPasteShape)` and validate returned `ShapeRange` | Adapter tests reject null, empty, and zero-bound results | Required: real `ppPasteShape` integration test on each supported Office build |
-| R7.4 | Fit/position pasted group within slide margins preserving ratio | Geometry tests for 4:3, 16:9, and custom slides | Required: inspect placement and editability on each slide size |
+| R7.4 | Fit/position pasted group within slide margins preserving ratio — **superseded by R7.8 (ADR-0082)** | Geometry tests for 4:3, 16:9, and custom slides | Required: inspect placement and editability on each slide size |
 | R7.5 | Handle protected/no-slide/unsupported-format/COM-busy failures | Typed mapping, bounded retry, and cleanup tests | Required: reproduce safe supported failure cases without hanging or data loss |
 | R7.6 | Wire Send to PowerPoint and retain user's presentation ownership | Command and application-ownership tests | Required: confirm no automatic save/close and no termination of existing PowerPoint |
 | R7.7 | Repeat 25 transfers and inspect orphaned Office processes/proxies | Harness records counts, timings, and cleanup assertions | Required: run 25 real transfers and inspect processes, shapes, memory, and logs |
+| R7.8 | Leave the pasted group at PowerPoint's paste origin and natural size — removes the R7.4 fit (ADR-0082) | Contract tests prove no box write follows the paste and the fit types are gone | Required: confirm natural size, editability, and z-order on 4:3, 16:9 and a custom slide |
 
-Exit demonstration: one click transfers an editable group to the active slide, verifies it, retains aspect ratio, and never saves, closes, or terminates user-owned PowerPoint.
+Exit demonstration: one click transfers an editable group to the active slide, verifies it, leaves it at its natural size and paste origin, and never saves, closes, or terminates user-owned PowerPoint.
 
 > **Phase 7 notes (21 November 2026 — plan revision, no row change).** The seven
 > Phase-7 work items were revised in place against the Phase-7 review in
@@ -484,6 +485,15 @@ Exit demonstration: one click transfers an editable group to the active slide, v
 > two remain at 4:3 after placement, so D5's absolute rule needs an owner decision — fix the
 > header-label composition in a separate item or accept the residue. The gate asserts the
 > placement-side rule until that ruling is recorded.
+>
+> **Phase 7 status amendment (5 December 2026 — R7.4 superseded by R7.8).** The owner
+> removed the post-paste fit: [R7.8](work-items/R7.8-remove-post-paste-slide-fit.md) and
+> [ADR-0082](adr/0082-remove-post-paste-slide-fit.md) withdraw R7.4's scale, margin and
+> route (a). The transfer pastes, validates, and leaves the group at PowerPoint's paste
+> origin and natural size; the placement port, stage, adapter write, mapper arm and fit
+> tests are removed. D-R7.4 is superseded, not rewritten. The paste prerequisite (R7.3)
+> and the cleanup policy (R7.5) stand. The new live gate is natural size, editability and
+> z-order on 4:3, 16:9 and a custom slide.
 
 ## Phase 8 — 300-DPI PNG export
 

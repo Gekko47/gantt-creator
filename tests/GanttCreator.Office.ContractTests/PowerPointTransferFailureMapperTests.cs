@@ -219,88 +219,6 @@ public sealed class PowerPointTransferFailureMapperTests
         Assert.Equal(_memberNotFound, failure.HResult);
     }
 
-    // ----- R7.4 placement stage -----
-
-    [Theory]
-    [InlineData(PowerPointPlacementRefusal.AlreadyApplied, PowerPointTransferFailureKind.TransferSequenceViolated)]
-    [InlineData(PowerPointPlacementRefusal.GroupMissing, PowerPointTransferFailureKind.HostRejected)]
-    [InlineData(PowerPointPlacementRefusal.ReadBackMismatch, PowerPointTransferFailureKind.HostRejected)]
-    [InlineData(PowerPointPlacementRefusal.NoSlide, PowerPointTransferFailureKind.NoSlide)]
-    public void Each_simple_placement_refusal_maps_to_its_taxonomy_member(
-        PowerPointPlacementRefusal refusal,
-        PowerPointTransferFailureKind expected)
-    {
-        PowerPointTransferFailure failure = Failure(
-            PowerPointTransferFailureMapper.MapPlacement(PlacementRefused(refusal)));
-
-        Assert.Equal(expected, failure.Kind);
-    }
-
-    [Theory]
-    [InlineData(_memberNotFound, PowerPointTransferFailureKind.UnsupportedBuild)]
-    [InlineData(_transient, PowerPointTransferFailureKind.HostBusy)]
-    [InlineData(_unrecognised, PowerPointTransferFailureKind.HostRejected)]
-    public void Placement_host_rejected_is_refined_by_the_hresult(int hresult, PowerPointTransferFailureKind expected)
-    {
-        PowerPointTransferFailure failure = Failure(
-            PowerPointTransferFailureMapper.MapPlacement(
-                PlacementRefused(PowerPointPlacementRefusal.HostRejected, hresult)));
-
-        Assert.Equal(expected, failure.Kind);
-    }
-
-    [Fact]
-    public void Slide_size_unavailable_without_an_hresult_is_a_sequence_violation()
-    {
-        PowerPointTransferFailure failure = Failure(
-            PowerPointTransferFailureMapper.MapPlacement(
-                PlacementRefused(PowerPointPlacementRefusal.SlideSizeUnavailable)));
-
-        Assert.Equal(PowerPointTransferFailureKind.TransferSequenceViolated, failure.Kind);
-        Assert.Contains("stage=placement-size", failure.TechnicalRecord, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Slide_size_unavailable_with_the_missing_member_hresult_is_UnsupportedBuild()
-    {
-        PowerPointTransferFailure failure = Failure(
-            PowerPointTransferFailureMapper.MapPlacement(
-                PlacementRefused(PowerPointPlacementRefusal.SlideSizeUnavailable, _memberNotFound)));
-
-        Assert.Equal(PowerPointTransferFailureKind.UnsupportedBuild, failure.Kind);
-    }
-
-    [Fact]
-    public void A_fit_refusal_is_an_invalid_transfer_request()
-    {
-        PowerPointTransferFailure failure = Failure(
-            PowerPointTransferFailureMapper.MapPlacement(
-                new PowerPointPlacementResult(
-                    Succeeded: false,
-                    Refusal: null,
-                    HResult: null,
-                    FitRefusal: SlideFitRefusal.InvalidGroupBounds,
-                    Placement: null,
-                    Observation: null,
-                    Deltas: null)));
-
-        Assert.Equal(PowerPointTransferFailureKind.InvalidTransferRequest, failure.Kind);
-        Assert.Contains("stage=placement-fit", failure.TechnicalRecord, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_verified_placement_is_not_a_failure() =>
-        Assert.Null(
-            PowerPointTransferFailureMapper.MapPlacement(
-                new PowerPointPlacementResult(
-                    Succeeded: true,
-                    Refusal: null,
-                    HResult: null,
-                    FitRefusal: null,
-                    Placement: null,
-                    Observation: null,
-                    Deltas: null)));
-
     // ----- construction and ownership members -----
 
     [Fact]
@@ -375,18 +293,6 @@ public sealed class PowerPointTransferFailureMapperTests
             Validation: null,
             GroupName: null,
             GroupId: null);
-
-    private static PowerPointPlacementResult PlacementRefused(
-        PowerPointPlacementRefusal refusal,
-        int? hresult = null) =>
-        new(
-            Succeeded: false,
-            Refusal: refusal,
-            HResult: hresult,
-            FitRefusal: null,
-            Placement: null,
-            Observation: null,
-            Deltas: null);
 
     private static PowerPointPasteValidation FailedValidation() =>
         PowerPointPasteValidator.Validate(

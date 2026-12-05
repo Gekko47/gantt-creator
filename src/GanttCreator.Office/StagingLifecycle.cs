@@ -96,15 +96,15 @@ public sealed record StagingCopyResult(
 
 /// <summary>
 /// The result carrier the optional R7.6 transfer seam returns (D1): whether the staged group
-/// reached the PowerPoint slide, the validated child count and placed bounds, and R7.5's typed
+/// reached the PowerPoint slide, the validated child count and pasted bounds, and R7.5's typed
 /// failure when it did not.
 /// </summary>
-/// <param name="Succeeded">Whether the paste was validated and the group placed once.</param>
+/// <param name="Succeeded">Whether the paste was validated.</param>
 /// <param name="StagedShapeCount">
 /// The validated pasted child count — the shapes an ungroup yields — or zero on a refusal.
 /// Count-only: never schedule content.
 /// </param>
-/// <param name="PlacedBounds">The applied slide-space box, or <see langword="null"/> on a refusal.</param>
+/// <param name="PlacedBounds">The validated pasted bounds, or <see langword="null"/> on a refusal.</param>
 /// <param name="Failure">The R7.5 typed failure carrying the one actionable message, or <see langword="null"/> on success.</param>
 public sealed record StagingTransferResult(
     bool Succeeded,
@@ -114,7 +114,7 @@ public sealed record StagingTransferResult(
 {
     /// <summary>Creates the success result.</summary>
     /// <param name="stagedShapeCount">The validated pasted child count.</param>
-    /// <param name="placedBounds">The applied slide-space box.</param>
+    /// <param name="placedBounds">The validated pasted bounds.</param>
     /// <returns>The success result.</returns>
     public static StagingTransferResult Success(int stagedShapeCount, RectD placedBounds) =>
         new(true, stagedShapeCount, placedBounds, null);

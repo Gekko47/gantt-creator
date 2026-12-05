@@ -61,34 +61,29 @@ facts in `tests/GanttCreator.Office.ContractTests`, and the production-scale liv
 `PowerPointPasteSpecialIntegrationTests` in `tests/GanttCreator.Office.IntegrationTests`
 (the `OfficeIntegration` trait; its empty-clipboard arm measures the D4 filter from evidence).
 
-**R7.4 entry points (2026-11-21, completed 2026-11-22).** `src/GanttCreator.Core/Export/` holds
-the pure fit: `SlideFit.Fit(groupBounds, slideWidthPt, slideHeightPt, insetPt)` (one scale,
-`min(slideWidth / (groupWidth + 2·inset), slideHeight / (groupHeight + 2·inset))`, because the
-D-R7.4 inset is scene-space and scales with the group; total refusal precedence over
-`SlideFitRefusal`), `SlidePlacement` (validated immutable `Left`/`Top`/`Scale`/`Width`/`Height`
-plus the single-use `TryConsume` latch that makes the D1 once-rule structural in Core) and
-`SlideFitOutcome`. `src/GanttCreator.Office/` holds `IPowerPointPlacementPort` (`ReadSlideSize`,
-`ApplyPlacement`), `PowerPointPlacementStage` (the fit call plus the typed
-`AlreadyApplied`/`GroupMissing`/`HostRejected`/`ReadBackMismatch`/`NoSlide`/
-`SlideSizeUnavailable` refusals, one technical record each, read-back compared against
-`HostOwnedGeometry.GeometryMatchTolerancePt`) and `PowerPointTransferAdapter.ReadSlideSize`/
-`ApplyPlacement`, which writes the fitted absolute box to the `msoGroup` found by `Id` — the
-recorded route (a). Tests: `SlideFitTests` in `tests/GanttCreator.Core.Tests/Export/`,
-`PowerPointPlacementStageTests` and the adapter placement facts in
-`tests/GanttCreator.Office.ContractTests`, the route probe
-`PowerPointSlideFitRouteProbeIntegrationTests` (its nine-cell table is the route evidence) and
-the Phase-3 per-size gate `PowerPointSlideFitIntegrationTests` (placement, once-rule, label
-fidelity and editability on 4:3, 16:9 and 1200 × 400), both in
-`tests/GanttCreator.Office.IntegrationTests` with the `OfficeIntegration` trait.
+**R7.8 entry points (2026-12-05; supersedes the R7.4 fit by ADR-0082).** The Send to
+PowerPoint transfer pastes and validates and then leaves the pasted group at PowerPoint's paste
+origin and natural size: `SendToPowerPointCommand.TransferStagedGroup` runs
+`PowerPointTargetResolver` → `PowerPointPasteStage` → `PowerPointTransferFailureMapper` and
+returns `StagingTransferResult.Success(count, envelope)`. `SlideFit`, `SlidePlacement`,
+`IPowerPointPlacementPort`, `PowerPointPlacementStage`, the adapter's `ReadSlideSize`/
+`ApplyPlacement`, the mapper's `MapPlacement`, the preflight `InsetPt`, and the four fit-only
+test classes are deleted. Paste validation (R7.3), residue cleanup (R7.5) and the failure
+taxonomy are unchanged; `PowerPointTransferAdapter.FindGroupById` stays because the residue
+delete uses it. Tests:
+`SendToPowerPointCommandTests.Run_reports_the_staged_envelope_and_writes_no_box` pins the
+natural-size success, the rewritten `SendToPowerPointIntegrationTests` and
+`PowerPointTransferSoakIntegrationTests` paste without placement, and the two architecture
+allowlists no longer name the removed files.
 
 **R7.5 entry points (2026-11-22).** `src/GanttCreator.Office/` holds the closed transfer-failure
 taxonomy `PowerPointTransferFailureKind`/`PowerPointTransferFailure`, the single projection from
 every stage result to that taxonomy `PowerPointTransferFailureMapper` (the full Core
 `PowerPointTargetDecision` switch — nine refusal arms plus `CreatePresentation` and `Proceed` —
-the `StagedCopyRefusal.ClipboardUnavailable` copy arm, the paste-stage and placement refusals,
+the `StagedCopyRefusal.ClipboardUnavailable` copy arm and the paste-stage refusals,
 and `DISP_E_MEMBERNOTFOUND` as `UnsupportedBuild`), the evidence-filtered bounded retry
-`PowerPointTransientRetryPolicy`/`PowerPointRetryLoop` (mutation boundary: pure reads and the
-idempotent placement retry, a paste retries only until `PasteSpecial` has been called), and the
+`PowerPointTransientRetryPolicy`/`PowerPointRetryLoop` (mutation boundary: pure reads, and a
+paste retries only until `PasteSpecial` has been called), and the
 D3 residue cleanup `PowerPointPasteResidueCleanup`. The two additive port members are
 `IPowerPointApplicationPort.CreatePresentationWithBlankSlide()` (the `NoPresentation` arm's
 producer) and `IPowerPointPastePort.DeletePastedGroup(int)`; `PowerPointTransferAdapter` wires
@@ -107,8 +102,7 @@ both export commands consume it and each translates the typed refusal into its o
 Copy Editable string can be presented by another command. `SendToPowerPointCommand` runs the
 pre-flight plus the R6.5 lifecycle with the transfer hook: `PowerPointTargetResolver` → announced
 `CreatePresentationWithBlankSlide` → `PowerPointPasteStage` (the expectation assembled from
-`StagedGroupOutcome.ChildOrder`/`Bounds`) → `PowerPointPlacementStage` (`ExportBounds.Bounds` and the
-themed `ChartOuterPaddingPt` inset) → `PowerPointTransferFailureMapper`, with
+`StagedGroupOutcome.ChildOrder`/`Bounds`) → `PowerPointTransferFailureMapper`, with
 `PowerPointPasteResidueCleanup` on every post-paste failure and `MapResidueCleanup` substituting a
 truthful host failure when the delete is refused, so the "pasted shapes were removed" line is never
 presented unconfirmed. The live entry owns one `PowerPointTransferAdapter` over one

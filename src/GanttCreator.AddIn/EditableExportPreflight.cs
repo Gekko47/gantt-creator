@@ -85,18 +85,13 @@ internal enum EditableExportPreflightRefusal
 
 /// <summary>
 /// The resolved export inputs both export commands consume (R7.6 D4/D5): the validated
-/// events, the measured grid, the resolved bounds with their scene, and the placement inset.
+/// events, the measured grid, and the resolved bounds with their scene.
 /// </summary>
 /// <param name="Events">The validated events the export scene is composed from.</param>
 /// <param name="Grid">The measured live panel grid the export panel reproduces.</param>
 /// <param name="Resolution">
 /// The R6.1 bounds resolution carrying the scene and the zero-origin
 /// <see cref="ExportBounds.Bounds"/>; already guarded to a finite, strictly positive extent.
-/// </param>
-/// <param name="InsetPt">
-/// The slide-placement inset: the themed <c>ChartOuterPaddingPt</c> token expressed through
-/// <see cref="ChartPaddingPt.Uniform(double)"/> (D-R7.4). Scene-space, so the fit scales it
-/// with the group.
 /// </param>
 /// <param name="Settings">
 /// The workbook's effective settings map, carried so the PNG export's canvas background is
@@ -107,7 +102,6 @@ internal sealed record EditableExportPreparation(
     IReadOnlyList<GanttEvent> Events,
     PanelCellGrid Grid,
     ExportBoundsOutcome Resolution,
-    double InsetPt,
     IReadOnlyDictionary<string, string> Settings);
 
 /// <summary>The typed result of one shared editable-export pre-flight run (R7.6 D4).</summary>
@@ -239,9 +233,6 @@ internal static class EditableExportPreflight
     internal const string ExportIncludeDataPanelSettingKey =
         ExportComposition.ExportIncludeDataPanelSettingKey;
 
-    /// <summary>The themed metric token the placement inset reads (D-R7.4).</summary>
-    internal const string OuterPaddingToken = "ChartOuterPaddingPt";
-
     /// <summary>Runs the shared pre-flight over the supplied seams.</summary>
     /// <param name="request">The run's inputs; see <see cref="EditableExportPreflightRequest"/>.</param>
     /// <returns>The preparation or the typed refusal; every expected state is a result.</returns>
@@ -371,7 +362,6 @@ internal static class EditableExportPreflight
                     validation.Events,
                     measuredGrid,
                     resolution,
-                    ResolveInsetPt(config.Metrics),
                     config.Settings),
                 droppedRows);
     }
@@ -406,26 +396,6 @@ internal static class EditableExportPreflight
     /// </remarks>
     internal static ExportSelection SelectExportSelection(IReadOnlyDictionary<string, string> settings) =>
         ExportComposition.SelectExportSelection(settings);
-
-    /// <summary>Resolves the scene-space placement inset from the themed metrics (D-R7.4).</summary>
-    /// <param name="themedMetrics">The workbook's themed metrics, possibly empty.</param>
-    /// <returns>The uniform inset in points.</returns>
-    /// <remarks>
-    /// The value is the <c>ChartOuterPaddingPt</c> token expressed as
-    /// <see cref="ChartPaddingPt.Uniform(double)"/>. A missing or unusable value falls back to
-    /// the catalogue default rather than refusing: the inset is presentation, and the fit's own
-    /// frame guard still refuses a degenerate result.
-    /// </remarks>
-    internal static double ResolveInsetPt(IReadOnlyDictionary<string, double> themedMetrics)
-    {
-        ArgumentNullException.ThrowIfNull(themedMetrics);
-        double padding = themedMetrics.TryGetValue(OuterPaddingToken, out double stored)
-            && double.IsFinite(stored)
-            && stored >= 0
-                ? stored
-                : GanttCatalogues.MetricDefault(OuterPaddingToken);
-        return ChartPaddingPt.Uniform(padding).MaxPt;
-    }
 
     /// <summary>Whether a resolved bounds is usable for a composition.</summary>
     /// <param name="bounds">The zero-origin export bounds.</param>

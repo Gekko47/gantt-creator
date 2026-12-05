@@ -286,6 +286,7 @@ not include R4.10 or its benchmark.
 | R7.5 | `R7.5-transfer-failures.md` | Revised (Tier A; 2026-11-21; bounded attempts, measured HRESULTs) |
 | R7.6 | `R7.6-send-to-powerpoint.md` | Revised (Tier A; 2026-11-21; shared pre-flight, transfer seam, `Mode == Ready` gate) |
 | R7.7 | `R7.7-transfer-soak.md` | Revised (Tier A; 2026-11-21; `TransferSoak` gate, fixture ownership, PID manifest) |
+| R7.8 | `R7.8-remove-post-paste-slide-fit.md` | Authored (Tier A; 2026-12-05; removes the R7.4 fit, supersedes D-R7.4 via ADR-0082) |
 
 > **Revised 21 November 2026.** R7.1–R7.7 were revised against the Phase-7 review:
 > statically typed PowerPoint PIA (no `dynamic`/`Microsoft.CSharp`), a folded host probe

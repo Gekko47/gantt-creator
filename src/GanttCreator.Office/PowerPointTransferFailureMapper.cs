@@ -10,8 +10,8 @@ namespace GanttCreator.Office;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One total function per source.</b> The Core decision table, the R6.6 copy result, the
-/// R7.3 paste stage and the R7.4 placement stage each map through their own method; every
+/// <b>One total function per source.</b> The Core decision table, the R6.6 copy result, and
+/// the R7.3 paste stage each map through their own method; every
 /// deployment-table refusal arm is consumed (the two non-refusal arms — proceed and announced
 /// creation — are not failures).
 /// </para>
@@ -190,63 +190,6 @@ public static class PowerPointTransferFailureMapper
         // Defensive: a refused result with neither a stage refusal nor a failed validation is a
         // host rejection with no further detail.
         return Simple(PowerPointTransferFailureKind.HostRejected, null, "paste");
-    }
-
-    /// <summary>Maps the R7.4 placement stage result into the taxonomy.</summary>
-    /// <param name="result">The placement stage result.</param>
-    /// <param name="policy">The transient filter, or <see langword="null"/> for the documented candidates.</param>
-    /// <returns>The typed failure, or <see langword="null"/> when the placement was applied and verified.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="result"/> is <see langword="null"/>.</exception>
-    public static PowerPointTransferFailure? MapPlacement(
-        PowerPointPlacementResult result,
-        PowerPointTransientRetryPolicy? policy = null)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-
-        if (result.Succeeded)
-        {
-            return null;
-        }
-
-        if (result.FitRefusal is { } fit)
-        {
-            // A degenerate fit reaches the stage only as a caller defect: R7.6's pre-flight
-            // refuses an invalid resolved Bounds before staging (R7.4 Step 0).
-            return new PowerPointTransferFailure(
-                PowerPointTransferFailureKind.InvalidTransferRequest,
-                null,
-                MessageFor(PowerPointTransferFailureKind.InvalidTransferRequest),
-                BuildRecord(
-                    PowerPointTransferFailureKind.InvalidTransferRequest,
-                    "placement-fit",
-                    null,
-                    fit.ToString()));
-        }
-
-        return result.Refusal switch
-        {
-            PowerPointPlacementRefusal.AlreadyApplied => Simple(
-                PowerPointTransferFailureKind.TransferSequenceViolated,
-                null,
-                "placement"),
-            PowerPointPlacementRefusal.GroupMissing => Simple(
-                PowerPointTransferFailureKind.HostRejected,
-                null,
-                "placement-group"),
-            PowerPointPlacementRefusal.ReadBackMismatch => Simple(
-                PowerPointTransferFailureKind.HostRejected,
-                null,
-                "placement-readback"),
-            PowerPointPlacementRefusal.NoSlide => Simple(
-                PowerPointTransferFailureKind.NoSlide,
-                null,
-                "placement"),
-            PowerPointPlacementRefusal.SlideSizeUnavailable => result.HResult is null
-                ? Simple(PowerPointTransferFailureKind.TransferSequenceViolated, null, "placement-size")
-                : HostFailure(result.HResult, policy, "placement-size"),
-            PowerPointPlacementRefusal.HostRejected => HostFailure(result.HResult, policy, "placement"),
-            _ => Simple(PowerPointTransferFailureKind.HostRejected, null, "placement"),
-        };
     }
 
     /// <summary>Builds the construction-member failure for an invalid request or argument.</summary>

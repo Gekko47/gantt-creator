@@ -41,9 +41,6 @@ internal enum SendToPowerPointRefusal
     /// <summary>No PowerPoint paste port was supplied.</summary>
     MissingPowerPointPaste = 8,
 
-    /// <summary>No PowerPoint placement port was supplied.</summary>
-    MissingPowerPointPlacement = 9,
-
     /// <summary>No table reader was supplied.</summary>
     MissingTableReader = 10,
 
@@ -97,7 +94,7 @@ internal enum SendToPowerPointRefusal
 }
 
 /// <summary>The typed result of one Send to PowerPoint command run (R7.6).</summary>
-/// <param name="Succeeded">Whether the verified group was pasted, validated and placed once.</param>
+/// <param name="Succeeded">Whether the verified group was pasted and validated.</param>
 /// <param name="StagedShapeCount">The validated pasted child count on success, or zero on a refusal.</param>
 /// <param name="DroppedRowCount">
 /// How many body rows carried a blocking validation error and were left out of the partial
@@ -132,7 +129,6 @@ internal sealed record SendToPowerPointOutcome(
 /// <param name="ClipboardReader">The clipboard format reader the copy seam verifies with. Required.</param>
 /// <param name="PowerPointApplication">The typed PowerPoint application port the target resolver drives. Required.</param>
 /// <param name="PowerPointPaste">The typed PowerPoint paste port. Required.</param>
-/// <param name="PowerPointPlacement">The typed PowerPoint placement port. Required.</param>
 /// <param name="TechnicalRecord">Receives the dropped-row, failure and creation records, or null to discard them.</param>
 internal sealed record SendToPowerPointRequest(
     ChartScopedTableReader? TableReader,
@@ -148,7 +144,6 @@ internal sealed record SendToPowerPointRequest(
     IClipboardFormatReader? ClipboardReader,
     IPowerPointApplicationPort? PowerPointApplication,
     IPowerPointPastePort? PowerPointPaste,
-    IPowerPointPlacementPort? PowerPointPlacement,
     Action<string>? TechnicalRecord = null);
 
 /// <summary>
@@ -262,7 +257,6 @@ internal static class SendToPowerPointCommand
                 new WindowsClipboardFormatReader(),
                 adapter,
                 adapter,
-                adapter,
                 trace);
 
             _ = Run(request, successPresenter, CommandErrorDialog.Show);
@@ -332,11 +326,6 @@ internal static class SendToPowerPointCommand
             return Refuse(SendToPowerPointRefusal.MissingPowerPointPaste, ConstructionMessage, 0, false, failurePresenter);
         }
 
-        if (request.PowerPointPlacement is not { } powerPointPlacement)
-        {
-            return Refuse(SendToPowerPointRefusal.MissingPowerPointPlacement, ConstructionMessage, 0, false, failurePresenter);
-        }
-
         // The shared pre-flight owns the export chain and the post-resolution guard.
         EditableExportPreflightOutcome preflight = EditableExportPreflight.Run(new(
             request.TableReader,
@@ -368,7 +357,6 @@ internal static class SendToPowerPointCommand
                 preparation,
                 powerPointApplication,
                 powerPointPaste,
-                powerPointPlacement,
                 request.TechnicalRecord,
                 () => presentationCreated = true));
 
@@ -425,10 +413,9 @@ internal static class SendToPowerPointCommand
     /// expectation → one placement → truthful residue cleanup on any post-paste failure.
     /// </summary>
     /// <param name="group">The verified staged group the copy seam reported.</param>
-    /// <param name="preparation">The shared pre-flight preparation (bounds and inset).</param>
+    /// <param name="preparation">The shared pre-flight preparation (bounds).</param>
     /// <param name="application">The PowerPoint application port.</param>
     /// <param name="pastePort">The PowerPoint paste port.</param>
-    /// <param name="placementPort">The PowerPoint placement port.</param>
     /// <param name="technicalRecord">Receives one record per failure.</param>
     /// <param name="onPresentationCreated">Invoked once when a presentation was created.</param>
     /// <returns>The typed transfer result.</returns>
@@ -437,7 +424,6 @@ internal static class SendToPowerPointCommand
         EditableExportPreparation preparation,
         IPowerPointApplicationPort application,
         IPowerPointPastePort pastePort,
-        IPowerPointPlacementPort placementPort,
         Action<string>? technicalRecord,
         Action onPresentationCreated)
     {
@@ -477,31 +463,11 @@ internal static class SendToPowerPointCommand
             return RefusedAfterPaste(failure, paste.GroupId, pastePort, technicalRecord);
         }
 
-        // A validated paste always located exactly one group, so the identity is present; a
-        // missing one is a construction/sequence defect, never a silent success.
-        if (paste.GroupId is not { } groupId)
-        {
-            return Refused(
-                PowerPointTransferFailureMapper.SequenceViolated("paste-group-identity"),
-                technicalRecord);
-        }
-
-        // 4. The single placement: the zero-origin export bounds and the themed inset (D-R7.4).
-        PowerPointPlacementResult placement = new PowerPointPlacementStage(placementPort, technicalRecord)
-            .Place(groupId, preparation.Resolution.Bounds!.Bounds, preparation.InsetPt);
-        failure = PowerPointTransferFailureMapper.MapPlacement(placement);
-        if (failure is not null)
-        {
-            return RefusedAfterPaste(failure, groupId, pastePort, technicalRecord);
-        }
-
-        PowerPointPlacementObservation observation = placement.Observation!;
-        RectD placed = new(
-            observation.LeftPt,
-            observation.TopPt,
-            observation.WidthPt,
-            observation.HeightPt);
-        return StagingTransferResult.Success(group.ChildOrder.Count, placed);
+        // 4. The pasted group stays where PowerPoint put it, at the validated natural size.
+        // R7.4's fit is removed (ADR-0082), so no box write follows the paste. The validated
+        // paste bounds equal the staged envelope within the paste tolerance, so the envelope
+        // is the reported box.
+        return StagingTransferResult.Success(group.ChildOrder.Count, envelope);
     }
 
     /// <summary>Records and returns a pre-paste transfer failure.</summary>

@@ -39,12 +39,6 @@ public sealed class PowerPointAdapterHygieneTests
         // no-sleep path; the reflective port-surface scan above covers the new interface.
         "src/GanttCreator.Office/IPowerPointPastePort.cs",
         "src/GanttCreator.Office/PowerPointPasteStage.cs",
-        // R7.4: the placement port (a single-group write by identity, no range write) and its
-        // stage with the typed refusals. Both join the no-dynamic/no-Microsoft.CSharp/
-        // no-activate/no-sleep path; the reflective port-surface scan above covers the new
-        // interface automatically because it is an exported IPowerPoint* type.
-        "src/GanttCreator.Office/IPowerPointPlacementPort.cs",
-        "src/GanttCreator.Office/PowerPointPlacementStage.cs",
         // R7.5: the transfer-failure taxonomy, the measured retry policy, the bounded retry
         // loop, the failure mapper and the paste-residue cleanup. All join the
         // no-dynamic/no-Microsoft.CSharp/no-activate/no-sleep path; the retry loop carries no

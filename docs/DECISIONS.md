@@ -71,6 +71,9 @@
 | ADR-0071 | SkiaSharp 4.157.0 as the raster renderer's drawing dependency: CPU surface with pinned antialiasing, native binary beside the XLL | Accepted | 2026-11-23 | [`adr/0071-skia-raster-renderer-dependency.md`](adr/0071-skia-raster-renderer-dependency.md) |
 | ADR-0078 | More than one Gantt chart sheet, with one shared configuration | Accepted (owner-approved 2026-11-28; probe matrix pending) | 2026-11-28 | [`adr/0078-multi-chart-sheets.md`](adr/0078-multi-chart-sheets.md) |
 | ADR-0079 | `Duration` is shown as `n c/d` or `n w/d` from a workbook-global working calendar; the mode is per chart and a `0 w/d` span is warned | Accepted (owner decisions 2026-12-02; UI slice owed) | 2026-12-02 | [`adr/0079-working-day-duration.md`](adr/0079-working-day-duration.md) |
+| ADR-0082 | The pasted PowerPoint group is left at its natural size and paste origin; supersedes D-R7.4 and removes the R7.4 slide fit | Accepted | 2026-12-05 | [`adr/0082-remove-post-paste-slide-fit.md`](adr/0082-remove-post-paste-slide-fit.md) |
+
+**ADR-0082 supersedes D-R7.4 (owner instruction 2026-12-05).** The R7.4 slide fit — the one uniform scale, the scene-space margin, and the absolute box write of route (a) — is withdrawn. The Send to PowerPoint transfer pastes, validates, and leaves the pasted group at PowerPoint's paste origin and natural size; `SlideFit`, `SlidePlacement`, the placement port and stage, the adapter's placement members, the mapper's placement arm, and the fit's tests are removed. Paste validation (R7.3), residue cleanup (R7.5) and the failure taxonomy are unchanged. The work item is [R7.8](work-items/R7.8-remove-post-paste-slide-fit.md). ADR-0080 and ADR-0081 remain outside this index, as the file's existing gap notes record; this change does not repair them.
 
 **ADR-0052 through ADR-0055 have files but no index row.** They are implemented
 and cited by other records (verified shape skip, command-scoped shape updates,
