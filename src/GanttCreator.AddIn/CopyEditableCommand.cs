@@ -160,11 +160,8 @@ internal sealed record CopyEditableRequest(
 /// <b>The command owns the pipeline order; each stage owns its own contract.</b> The order is
 /// pre-flight (read → configuration → validate → measurement → export request → selection →
 /// bounds) then the R6.5 lifecycle (compose → group → copy → verified formats → cleanup).
-/// The configuration precedes validation because the validator needs the workbook's style
-/// registry to resolve a style-key row's capabilities; validating first silently dropped a
-/// Custom Activity / Custom Milestone / Delineator row's own <c>LabelPosition</c> (and its
-/// colour overrides), so the copy rendered the style's default position while Refresh
-/// rendered the row's — the reported live-versus-copy label defect (2026-11-19).
+/// <see cref="EditableExportPreflight"/> owns and explains the configuration-before-validation
+/// order.
 /// Nothing in the pre-flight creates a shape, so every early refusal leaves the workbook
 /// untouched and no cleanup is owed; the lifecycle's <c>finally</c> is the inner cleanup
 /// guarantee for everything after the first create. A command test pins the order through the

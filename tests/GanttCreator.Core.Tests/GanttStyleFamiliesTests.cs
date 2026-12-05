@@ -116,7 +116,7 @@ public class GanttStyleFamiliesTests
         // Entity styles list does not offer it; the Custom styles tab is where
         // those styles live.
         HashSet<string> expected = EntityTypeCatalog.Entries
-            .Where(entry => entry.RequiresStyleKey && entry.Type != GanttEntityType.Delineator)
+            .Where(entry => entry.RequiresStyleKey)
             .Select(entry => entry.DefaultStyleKey)
             .Where(key => key.Length > 0)
             .ToHashSet(StringComparer.Ordinal);

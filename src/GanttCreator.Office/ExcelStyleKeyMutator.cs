@@ -125,19 +125,18 @@ public class ExcelStyleKeyMutator(
                 StyleKeyMutationRefusalReason.TypeUnknown, bodyIndex);
         }
 
-        // Two flags, two questions: RequiresStyleKey says the row must carry a key (validation),
-        // AcceptsRowStyleKey says the key may select a user style (authoring). The Delineator is
-        // the one type where they differ — it must carry a key but owns its own preset — so a
-        // custom key written there would be ignored by the render; refuse it before any write
-        // (owner report 2026-11-30).
-        if (EntityTypeCatalog.GetDefinition(type) is not { RequiresStyleKey: true, AcceptsRowStyleKey: true })
+        // Only a type that requires a StyleKey accepts one. Every other type, the
+        // Delineator included, renders from its catalogue preset; a key written to
+        // its cell would be ignored, so refuse it before any write.
+        if (EntityTypeCatalog.GetDefinition(type) is not { RequiresStyleKey: true })
         {
             return StyleKeyMutationOutcome.Refused(
                 StyleKeyMutationRefusalReason.TypeNotCustomStyled, bodyIndex);
         }
 
         // An explicit clear (the dropdown's <c>None</c> item) blanks the cell
-        // on a style-key-type row; an unknown non-empty key is still refused.
+        // on a style-key-type row; the validator and resolver then use the type's
+        // default preset. An unknown non-empty key is still refused.
         if (key.Length == 0)
         {
             return WriteCell(table, columnMap, selectedIndex, "StyleKey", string.Empty, bodyIndex);

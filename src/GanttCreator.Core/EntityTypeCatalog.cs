@@ -238,13 +238,8 @@ public static class EntityTypeCatalog
             EntityDateMode.StartOnly,
             "DefaultDelineator",
             EntityColourCapability.Stroke,
-            requiresStyleKey: true,
-            _delineatorLabelPositions,
-
-            // The line is drawn from the DefaultDelineator preset whatever the row's StyleKey
-            // names: a custom activity style has no stroke, so honouring one rendered the
-            // delineator invisible (owner report 2026-11-30).
-            acceptsRowStyleKey: false),
+            requiresStyleKey: false,
+            _delineatorLabelPositions),
     ];
 
     /// <summary>Gets the catalogue entries in the exact entity-guide order.</summary>
@@ -381,14 +376,6 @@ public static class EntityTypeCatalog
             allowed = definition.AllowedLabelPositions;
         }
 
-        if (type == GanttEntityType.Delineator)
-        {
-            // A1: the corner set is the floor for a delineator. A custom style
-            // may narrow within the corners but never offer span positions
-            // (Left, Right, Inside) that the corner-label builder cannot render.
-            allowed = allowed.Intersect(definition.AllowedLabelPositions).ToHashSet();
-        }
-
         return [.. _displayOrder.Where(allowed.Contains)];
     }
 
@@ -465,13 +452,13 @@ public static class EntityTypeCatalog
     /// </para>
     /// <para>
     /// <b>Why the family is inferred, not intersected.</b> Every style permits the shared
-    /// <c>Auto</c>/<c>None</c>, so a span style and a delineator's set always intersect in
+    /// <c>Auto</c>/<c>None</c>, so a span style and a milestone's set always intersect in
     /// exactly those two and an intersection test would call a span style usable on a
-    /// delineator. The style's family is instead read from its NON-shared positions —
-    /// corners for a delineator, side positions for a span or milestone, plot positions
-    /// for a splitter — and must match the type's family. A style that offers only the
-    /// shared tokens is neutral and usable by any type, because <c>Auto</c> resolves to a
-    /// valid placement for every builder.
+    /// milestone. The style's family is instead read from its NON-shared positions —
+    /// side positions for a span or milestone, plot positions for a splitter — and must
+    /// match the type's family. A style that offers only the shared tokens is neutral and
+    /// usable by any style-key type, because <c>Auto</c> resolves to a valid placement for
+    /// every builder.
     /// </para>
     /// </remarks>
     public static bool IsStyleKeyUsable(
@@ -482,6 +469,12 @@ public static class EntityTypeCatalog
         string? key = string.IsNullOrWhiteSpace(styleKey) ? null : styleKey.Trim();
         if (key is null || GetDefinition(type) is not { } definition)
         {
+            return false;
+        }
+
+        if (!definition.RequiresStyleKey)
+        {
+            // The row's key is never honoured for this type.
             return false;
         }
 
@@ -519,9 +512,7 @@ public static class EntityTypeCatalog
         }
 
         bool typeUsesSide = definition.Kind is EntityKind.Span or EntityKind.Milestone;
-        return type == GanttEntityType.Delineator
-            ? hasCorner
-            : !typeUsesSide || hasSide;
+        return !typeUsesSide || hasSide;
     }
 
     /// <summary>

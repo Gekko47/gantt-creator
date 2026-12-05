@@ -167,15 +167,10 @@ public static class GanttUserAuthoredStyles
         HashSet<string> keys = new(StringComparer.Ordinal);
         foreach (EntityTypeDefinition entry in EntityTypeCatalog.Entries)
         {
-            // A style-key type requires a StyleKey cell on its rows, but the
-            // Delineator's built-in DefaultDelineator preset stays on the
-            // Entity styles tab where the user edits its width and dash — it
-            // is not a style the user replaces, only one they may opt into via
-            // the row's StyleKey cell. Custom Activity and Custom Milestone are
-            // the only types whose built-in fallback is hidden in favor of
-            // user-created styles on the Custom styles tab.
-            if (entry.RequiresStyleKey && entry.DefaultStyleKey.Length > 0
-                && entry.Type != GanttEntityType.Delineator)
+            // Only a type that requires a StyleKey is user-authored. Every other
+            // type's preset stays on the Entity styles tab, where the user edits
+            // its colours, width, and dash.
+            if (entry.RequiresStyleKey && entry.DefaultStyleKey.Length > 0)
             {
                 _ = keys.Add(entry.DefaultStyleKey);
             }

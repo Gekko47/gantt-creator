@@ -1,9 +1,10 @@
 # ADR-0049 — Delineator line width resolves from its named style
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0081](0081-delineator-uses-catalogue-preset.md)
 - **Date**: 2026-10-28
 - **Work item**: R5.7 (delineator workflow)
 - **Supersedes/amends**: nothing; extends ADR-0044 (style stroke dash) and ADR-0007 D7 (catalogue token authority)
+- **Superseded by**: ADR-0081 (owner ruling 2026-12-05: the Delineator is a preset type, not a style-key type)
 
 ## Context
 

@@ -397,21 +397,6 @@ public class GanttRowValidatorMessageTests
     }
 
     [Fact]
-    public void A_missing_style_key_names_the_type_that_requires_it()
-    {
-        GanttRowDto row = Span(
-            typeText: "Custom Activity",
-            start: new DateOnly(2026, 9, 1),
-            finish: new DateOnly(2026, 9, 5));
-
-        GanttValidationOutcome outcome = GanttRowValidator.Validate([row]);
-
-        Assert.Equal(
-            "Custom Activity requires a StyleKey.",
-            MessageFor(outcome, GanttValidationCodes.StyleKeyRequired));
-    }
-
-    [Fact]
     public void An_unparseable_date_label_position_echoes_the_offending_text()
     {
         GanttRowDto row = new(

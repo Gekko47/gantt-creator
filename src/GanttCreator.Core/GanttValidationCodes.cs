@@ -76,8 +76,8 @@ public static class GanttValidationCodes
     /// </summary>
     public const string DurationNoWorkingDays = nameof(DurationNoWorkingDays);
 
-    /// <summary>A <c>Custom Activity</c> row is missing its required <c>StyleKey</c>.</summary>
-    public const string StyleKeyRequired = nameof(StyleKeyRequired);
+    // A blank StyleKey on a style-key type resolves to the type default (owner
+    // ruling 2026-12-05), so there is no "missing required style" code.
 
     /// <summary>A supplied <c>StyleKey</c> is not present in the style registry.</summary>
     public const string StyleKeyUnknown = nameof(StyleKeyUnknown);

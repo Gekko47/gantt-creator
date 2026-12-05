@@ -22,9 +22,20 @@ public static class GanttSchemaVersion
 {
     /// <summary>
     /// The current workbook schema version. Starts at 1 (R2.1), advances
-    /// monotonically, and is currently 30 for the plot-grid retirement.
+    /// monotonically, and is currently 34 for the delineator preset-style cleanup.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <b>Version 34 is the delineator preset-style cleanup (owner ruling 2026-12-05).</b>
+    /// The Delineator's <c>RequiresStyleKey</c> flag changes from <c>TRUE</c> to
+    /// <c>FALSE</c>: it is a normal preset type, like <c>As-Planned Activity</c>, and
+    /// renders from <c>DefaultDelineator</c>. Its <c>tblGanttTypes</c> row therefore
+    /// changes, so a version-33 workbook's stored catalogue hash no longer matches and
+    /// it reports a mismatch. There is no migration (ADR-0029 D6); the remedy is
+    /// <b>Repair</b>, which rewrites the catalogue from the code-owned definitions and
+    /// stamps the new version and hash. No <c>tblGanttData</c> column or settings key
+    /// changes.
+    /// </para>
     /// <para>
     /// <b>Version 30 retires the plot grid and its controls (R11.1, owner ruling 2026-11-27).</b>
     /// Two tables move. <c>tblGanttSettings</c> loses <c>ShowMinorGrid</c>,
@@ -328,5 +339,5 @@ public static class GanttSchemaVersion
     /// is Initialise (ADR-0029 D6, no migration).
     /// </para>
     /// </remarks>
-    public const int CurrentSchemaVersion = 33;
+    public const int CurrentSchemaVersion = 34;
 }

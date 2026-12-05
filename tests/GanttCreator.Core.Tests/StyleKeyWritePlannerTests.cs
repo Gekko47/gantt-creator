@@ -56,6 +56,7 @@ public sealed class StyleKeyWritePlannerTests
     [InlineData(GanttEntityType.AsPlannedActivity, "AsPlannedActivity")]
     [InlineData(GanttEntityType.AsBuiltActivity, "AsBuiltActivity")]
     [InlineData(GanttEntityType.Splitter, "Splitter")]
+    [InlineData(GanttEntityType.Delineator, "DefaultDelineator")]
     public void Every_type_writes_its_own_default_when_the_cell_is_blank(
         GanttEntityType type,
         string expectedKey)
@@ -78,10 +79,11 @@ public sealed class StyleKeyWritePlannerTests
     }
 
     [Fact]
-    public void Custom_activity_is_left_alone_because_it_has_no_default()
+    public void A_chosen_custom_activity_key_is_left_alone()
     {
-        // Custom Activity requires an explicit, user-chosen style key: there is no
-        // default to sync to, so the cell is left exactly as the user left it.
+        // A Custom Activity choice that still resolves is the user's; the
+        // planner never overwrites it. A blank cell is left blank for the
+        // renderer to resolve the type default.
         StyleKeyWritePlan plan = StyleKeyWritePlanner.Plan(
             [Event(2, GanttEntityType.CustomActivity, "Fancy")]);
 
@@ -92,9 +94,8 @@ public sealed class StyleKeyWritePlannerTests
     [Fact]
     public void Writes_are_ordered_by_row_number_regardless_of_input_order()
     {
-        // A Delineator now requires a StyleKey, so a blank cell produces no
-        // write (it is a validation error, not a default to sync). Only the
-        // two activity types write their defaults.
+        // Every preset type writes its default from a blank cell, the Delineator
+        // included. The plan is ordered by row, never by input order.
         StyleKeyWritePlan plan = StyleKeyWritePlanner.Plan(
         [
             Event(5, GanttEntityType.AsPlannedActivity, null),
@@ -102,7 +103,19 @@ public sealed class StyleKeyWritePlannerTests
             Event(4, GanttEntityType.Delineator, null),
         ]);
 
-        Assert.Equal([2, 5], plan.Writes.Select(write => write.RowNumber));
+        Assert.Equal([2, 4, 5], plan.Writes.Select(write => write.RowNumber));
+    }
+
+    [Fact]
+    public void A_delineator_carrying_a_custom_key_is_healed_to_its_preset()
+    {
+        // Owner ruling 2026-12-05: the Delineator is a preset type. A stale
+        // custom key in the cell is rewritten to DefaultDelineator before render.
+        StyleKeyWritePlan plan = StyleKeyWritePlanner.Plan(
+            [Event(2, GanttEntityType.Delineator, "MyActivityStyle")]);
+
+        StyleKeyWrite write = Assert.Single(plan.Writes);
+        Assert.Equal("DefaultDelineator", write.NewStyleKey);
     }
 
     [Fact]

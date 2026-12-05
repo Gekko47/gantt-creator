@@ -21,7 +21,6 @@ public sealed class EntityTypeTransitionTests
         GanttValidationCodes.UnknownLabelPosition,
         GanttValidationCodes.DateLabelNotAllowedForType,
         GanttValidationCodes.UnknownDateLabelPosition,
-        GanttValidationCodes.StyleKeyRequired,
     ];
 
     [Fact]
@@ -55,25 +54,18 @@ public sealed class EntityTypeTransitionTests
     }
 
     [Fact]
-    public void A_span_style_on_a_delineator_is_replaced_by_the_default()
+    public void A_delineator_style_key_is_left_to_the_planner()
     {
+        // Owner ruling 2026-12-05: the Delineator is a preset type. A row that
+        // does not require a StyleKey is not rewritten by the type transition;
+        // StyleKeyWritePlanner heals the cell to DefaultDelineator before render.
         GanttStyleRegistry registry = RegistryWithSpanStyle();
-        TypeTransitionRow row = new(
-            StyleKey: "SpanStyle",
-            LabelPosition: null,
-            DateLabelPosition: null,
-            FillColour: null,
-            StrokeColour: null,
-            ParentId: null,
-            LaneId: null,
-            StackIndex: null,
-            SiblingOrder: null);
+        TypeTransitionRow row = EmptyRow() with { StyleKey = "SpanStyle" };
 
         IReadOnlyList<TypeTransitionChange> changes =
             EntityTypeTransition.Apply(row, GanttEntityType.Delineator, GanttEntityType.CustomActivity, registry);
 
-        TypeTransitionChange change = Assert.Single(changes, c => c.Column == EntityTypeTransition.StyleKeyColumn);
-        Assert.Equal("DefaultDelineator", change.NewValue);
+        Assert.DoesNotContain(changes, c => c.Column == EntityTypeTransition.StyleKeyColumn);
     }
 
     [Fact]
@@ -83,10 +75,10 @@ public sealed class EntityTypeTransitionTests
         TypeTransitionRow row = EmptyRow() with { StyleKey = " " };
 
         IReadOnlyList<TypeTransitionChange> changes =
-            EntityTypeTransition.Apply(row, GanttEntityType.Delineator, null, registry);
+            EntityTypeTransition.Apply(row, GanttEntityType.CustomActivity, null, registry);
 
         Assert.Equal(
-            "DefaultDelineator",
+            "CustomActivity",
             Assert.Single(changes, c => c.Column == EntityTypeTransition.StyleKeyColumn).NewValue);
     }
 
@@ -205,11 +197,11 @@ public sealed class EntityTypeTransitionTests
     }
 
     [Fact]
-    public void A_span_style_is_usable_for_a_span_and_not_for_a_delineator()
+    public void A_span_style_is_usable_for_a_style_key_span_and_not_for_a_delineator()
     {
         GanttStyleRegistry registry = RegistryWithSpanStyle();
 
-        Assert.True(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.AsPlannedActivity, "SpanStyle", registry));
+        Assert.True(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.CustomActivity, "SpanStyle", registry));
         Assert.False(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.Delineator, "SpanStyle", registry));
     }
 
@@ -218,19 +210,22 @@ public sealed class EntityTypeTransitionTests
     {
         GanttStyleRegistry registry = PresetRegistry();
 
+        Assert.False(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.CustomActivity, "Nope", registry));
+        Assert.True(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.CustomActivity, "Nope", null));
         Assert.False(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.Delineator, "Nope", registry));
-        Assert.True(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.Delineator, "Nope", null));
+        Assert.False(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.Delineator, "Nope", null));
     }
 
     [Fact]
-    public void A_style_with_only_shared_positions_is_usable_for_any_type()
+    public void A_style_with_only_shared_positions_is_usable_for_any_style_key_type()
     {
         // Auto and None are placeable by every builder, so a style that names only
-        // those is neutral rather than a foreign family.
+        // those is neutral rather than a foreign family. The method answers only
+        // for types that accept a row key.
         GanttStyleRegistry registry = RegistryWithNeutralStyle();
 
-        Assert.True(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.Delineator, "NeutralStyle", registry));
-        Assert.True(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.AsPlannedActivity, "NeutralStyle", registry));
+        Assert.True(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.CustomActivity, "NeutralStyle", registry));
+        Assert.False(EntityTypeCatalog.IsStyleKeyUsable(GanttEntityType.Delineator, "NeutralStyle", registry));
     }
 
     [Fact]

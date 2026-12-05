@@ -118,13 +118,15 @@ public static class GanttStyleResolver
     /// overrides.
     /// </summary>
     /// <remarks>
-    /// The registry is the single source of truth for named styles. Resolution is
+    /// The registry is the single source of truth for named styles. A type that
+    /// requires a <c>StyleKey</c> (Custom Activity, Custom Milestone) resolves
     /// three-path: an exact hit on <paramref name="styleKey"/>; otherwise a hit on
     /// the Type's <c>DefaultStyleKey</c>; otherwise a code-owned built-in preset
     /// for that Type's <c>DefaultStyleKey</c> (a blank key resolves there with
     /// <see cref="GanttResolvedStyle.UsedFallback"/> false; an unknown key
-    /// resolves there with it true). When every path misses, the resolution is
-    /// refused.
+    /// resolves there with it true). Every other type ignores the row key and
+    /// resolves its <c>DefaultStyleKey</c> from the registry. When every path
+    /// misses, the resolution is refused.
     /// </remarks>
     /// <param name="type">The validated entity Type.</param>
     /// <param name="registry">The catalogue style registry.</param>
@@ -164,10 +166,10 @@ public static class GanttStyleResolver
             return false;
         }
 
-        // The flag means "the row named a key that was not used". A built-in type still reports it,
-        // because its StyleKey cell is a real but unusable choice. The Delineator is the one type
-        // whose key is ignored BY DESIGN — it owns its preset — so it reports no substitution.
-        bool keyIgnoredByDesign = definition.RequiresStyleKey && !definition.AcceptsRowStyleKey;
+        // The flag means "the row named a key that was not used". Only a type that
+        // requires a StyleKey honours the row's key; every other type renders its
+        // catalogue preset, so a stale cell is not a user substitution.
+        bool keyIgnoredByDesign = !definition.RequiresStyleKey;
         bool usedFallback = styleKey is not null
             && !keyIgnoredByDesign
             && !string.Equals(selected.StyleKey, styleKey, StringComparison.Ordinal);
@@ -219,14 +221,13 @@ public static class GanttStyleResolver
         GanttStyleRegistry registry,
         out StyleBase selected)
     {
-        // A row key is honoured for every type that does not own its own line preset. The
-        // Delineator is the only such type: it must carry a key but must render from
-        // DefaultDelineator, because honouring a custom activity style gave the line no stroke and
-        // rendered it invisible (owner report 2026-11-30). Every other type keeps the existing
-        // cross-style contract — an As-Planned Activity row may name an As-Built Activity style.
-        bool ownsOwnPreset = definition.RequiresStyleKey && !definition.AcceptsRowStyleKey;
-        if (styleKey is not null
-            && !ownsOwnPreset
+        // Only a type that requires a StyleKey honours the row's key. Every other
+        // type resolves its catalogue preset: the row's StyleKey cell is
+        // engine-owned and is rewritten to that preset, so honouring a stale cell
+        // would give the sheet and the type two answers to "which style renders"
+        // (owner ruling 2026-12-05).
+        if (definition.RequiresStyleKey
+            && styleKey is not null
             && registry.TryGet(styleKey, out GanttStyleDefinition? registered)
             && registered is not null)
         {

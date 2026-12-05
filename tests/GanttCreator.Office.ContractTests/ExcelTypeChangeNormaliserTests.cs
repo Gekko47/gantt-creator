@@ -366,18 +366,17 @@ public sealed class ExcelTypeChangeNormaliserTests
     /// and would keep the foreign key, and every Core test would still pass.
     /// </remarks>
     [Fact]
-    public void A_span_family_style_is_replaced_for_a_delineator_through_the_styles_argument()
+    public void A_plot_family_style_is_replaced_for_a_custom_activity_through_the_styles_argument()
     {
-        EntityTypeDefinition delineator = Definition(GanttEntityType.Delineator);
-        Assert.True(delineator.RequiresStyleKey);
+        EntityTypeDefinition customActivity = Definition(GanttEntityType.CustomActivity);
 
         Fixture fixture = new(_allColumns);
-        fixture.Row(("Type", delineator.DisplayName), ("StyleKey", _spanStyleKey));
+        fixture.Row(("Type", customActivity.DisplayName), ("StyleKey", _plotStyleKey));
 
-        GanttTypeChangeNormaliseOutcome outcome = fixture.Normalise(styles: RegistryWithSpanStyle());
+        GanttTypeChangeNormaliseOutcome outcome = fixture.Normalise(styles: RegistryWithPlotStyle());
 
         Assert.Equal(1, outcome.CellsWritten);
-        Assert.Equal(delineator.DefaultStyleKey, fixture.WriteTo(1, "StyleKey"));
+        Assert.Equal(customActivity.DefaultStyleKey, fixture.WriteTo(1, "StyleKey"));
     }
 
     /// <summary>
@@ -387,9 +386,9 @@ public sealed class ExcelTypeChangeNormaliserTests
     [Fact]
     public void Without_a_registry_the_style_key_is_left_for_the_validator()
     {
-        EntityTypeDefinition delineator = Definition(GanttEntityType.Delineator);
+        EntityTypeDefinition customActivity = Definition(GanttEntityType.CustomActivity);
         Fixture fixture = new(_allColumns);
-        fixture.Row(("Type", delineator.DisplayName), ("StyleKey", _spanStyleKey));
+        fixture.Row(("Type", customActivity.DisplayName), ("StyleKey", _plotStyleKey));
 
         _ = fixture.Normalise();
 
@@ -439,25 +438,23 @@ public sealed class ExcelTypeChangeNormaliserTests
     private static bool UsesLane(EntityTypeDefinition definition) =>
         definition.Kind is EntityKind.Span or EntityKind.Milestone;
 
-    /// <summary>The foreign key these facts use: a span-family style.</summary>
-    private const string _spanStyleKey = "SpanStyle";
+    /// <summary>The foreign key these facts use: a plot-family style.</summary>
+    private const string _plotStyleKey = "PlotStyle";
 
     /// <summary>
-    /// A registry whose only named style offers side positions, so it is usable by a span or
-    /// milestone and not by a delineator (R5.23 R5).
+    /// A registry whose only named style offers a plot position, so it is usable by neither
+    /// a span nor a milestone and is replaced by a style-key type's default (R5.23).
     /// </summary>
     /// <returns>The registry.</returns>
-    private static GanttStyleRegistry RegistryWithSpanStyle() =>
+    private static GanttStyleRegistry RegistryWithPlotStyle() =>
         new(
         [
             new GanttStyleDefinition(
-                _spanStyleKey,
+                _plotStyleKey,
                 new HashSet<GanttLabelPosition>(
                 [
                     GanttLabelPosition.Auto,
-                    GanttLabelPosition.Left,
-                    GanttLabelPosition.Right,
-                    GanttLabelPosition.Inside,
+                    GanttLabelPosition.DataPanelLeft,
                     GanttLabelPosition.None,
                 ]),
                 EntityColourCapability.Fill),

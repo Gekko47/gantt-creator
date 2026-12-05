@@ -207,9 +207,9 @@ internal sealed record EditableExportPreflightRequest(
 /// configuration → validate → measure → export request → selection → bounds. The
 /// configuration precedes validation because the validator needs the workbook's style
 /// registry to resolve a style-key row's capabilities; validating first silently dropped a
-/// Custom Activity / Custom Milestone / Delineator row's own <c>LabelPosition</c> (and its
-/// colour overrides), so the copy rendered the style's default position while Refresh
-/// rendered the row's (the reported 2026-11-19 label defect).
+/// Custom Activity / Custom Milestone row's own <c>LabelPosition</c> (and its colour
+/// overrides), so the copy rendered the style's default position while Refresh rendered the
+/// row's (the reported 2026-11-19 label defect).
 /// </para>
 /// <para>
 /// <b>The post-resolution guard is this row's Step 0 obligation.</b> The resolver already

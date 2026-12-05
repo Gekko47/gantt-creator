@@ -106,6 +106,7 @@ public sealed class SceneBuilderTests
         Style("AsBuiltActivity", 8),
         Style("CriticalInterval", 8),
         Style("AsPlannedMilestone", 8),
+        Style("CriticalMilestone", 8),
     ];
 
     private static readonly GanttStyleRegistry _registry = new(SharedStyles);
@@ -1334,8 +1335,8 @@ public sealed class SceneBuilderTests
         SceneBuildOutcome outcome = SceneBuilder.TryBuild(
             RequestWith(
                 registry,
-                Event(1, styleKey: "Hatched"),
-                Event(2, styleKey: "Solid")));
+                Event(1, GanttEntityType.CustomActivity, styleKey: "Hatched"),
+                Event(2, GanttEntityType.CustomActivity, styleKey: "Solid")));
 
         Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
         SceneRect hatchedBar = Assert.Single(
@@ -1356,7 +1357,7 @@ public sealed class SceneBuilderTests
         GanttStyleRegistry registry = new([HatchedStyle("Hatched", "#123456")]);
 
         SceneBuildOutcome outcome = SceneBuilder.TryBuild(
-            RequestWith(registry, Event(1, styleKey: "Hatched")));
+            RequestWith(registry, Event(1, GanttEntityType.CustomActivity, styleKey: "Hatched")));
 
         Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
         SceneRect bar = Assert.Single(
@@ -2146,7 +2147,7 @@ public sealed class SceneBuilderTests
         ]);
 
         SceneBuildOutcome outcome = SceneBuilder.TryBuild(
-            Request(Event(1, styleKey: "Hatched")) with { Registry = hatched });
+            Request(Event(1, GanttEntityType.CustomActivity, styleKey: "Hatched")) with { Registry = hatched });
 
         Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
         SceneRect bar = Assert.Single(

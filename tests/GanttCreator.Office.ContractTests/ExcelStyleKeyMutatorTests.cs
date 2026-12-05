@@ -412,13 +412,11 @@ public class ExcelStyleKeyMutatorTests
     }
 
     [Fact]
-    public void SetStyleKey_refuses_a_delineator_even_though_it_requires_a_key()
+    public void SetStyleKey_refuses_a_delineator_because_it_is_a_preset_type()
     {
-        // Plan §13.4. A Delineator carries a StyleKey (validation) but must not let it select a
-        // user style: its line comes from its own preset, and a custom activity style has no
-        // stroke, so honouring the key rendered the delineator invisible (owner report
-        // 2026-11-30). The refused-and-unwritten pair is the proof: the cell keeps whatever it
-        // had, so the render can never see a foreign key it must ignore.
+        // Owner ruling 2026-12-05: a Delineator is a preset type, like every other
+        // non-custom entity. It does not accept a row style key, so the write is
+        // refused and the cell keeps whatever it had.
         var matrix = Matrix(Row(RowOneId, EntityTypeCatalog.Format(GanttEntityType.Delineator)));
         Graph graph = SeededGraph(matrix, activeRow: 2);
         graph.Catalogue = RegistryWith("MyStyle");

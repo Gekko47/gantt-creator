@@ -97,7 +97,7 @@ public class EntityTypeCatalogTests
             (GanttEntityType.BaselineMilestone, "Baseline Milestone", EntityKind.Milestone, EntityDateMode.StartOnly, "BaselineMilestone", EntityColourCapability.Fill | EntityColourCapability.Stroke, false, s_milestoneLabels),
             (GanttEntityType.CriticalMilestone, "Critical Milestone", EntityKind.Milestone, EntityDateMode.StartOnly, "CriticalMilestone", EntityColourCapability.Fill | EntityColourCapability.Stroke, false, s_milestoneLabels),
             (GanttEntityType.CustomMilestone, "Custom Milestone", EntityKind.Milestone, EntityDateMode.StartOnly, "CustomMilestone", EntityColourCapability.StyleDefined, true, s_milestoneLabels),
-            (GanttEntityType.Delineator, "Delineator", EntityKind.Delineator, EntityDateMode.StartOnly, "DefaultDelineator", EntityColourCapability.Stroke, true, s_delineatorLabels),
+            (GanttEntityType.Delineator, "Delineator", EntityKind.Delineator, EntityDateMode.StartOnly, "DefaultDelineator", EntityColourCapability.Stroke, false, s_delineatorLabels),
         };
 
         Assert.Equal(17, expected.Length);
@@ -182,8 +182,7 @@ public class EntityTypeCatalogTests
         Assert.All(EntityTypeCatalog.Entries, entry =>
             Assert.Equal(
                 entry.Type == GanttEntityType.CustomActivity
-                    || entry.Type == GanttEntityType.CustomMilestone
-                    || entry.Type == GanttEntityType.Delineator,
+                    || entry.Type == GanttEntityType.CustomMilestone,
                 entry.RequiresStyleKey));
     }
 
@@ -354,24 +353,26 @@ public class EntityTypeCatalogTests
     }
 
     [Fact]
-    public void A_custom_delineator_style_cannot_widen_the_corner_set_with_a_span_position()
+    public void A_delineator_ignores_a_row_style_key_and_uses_its_preset_corners()
     {
-        // The delineator's corner set is a FLOOR, so the style's set is intersected with
-        // it rather than unioned: a style that permits Left must not gain a span position
-        // the corner builder cannot draw.
+        // Owner ruling 2026-12-05: the Delineator is a preset type. A row key,
+        // even one the registry resolves, cannot narrow or widen its corner set.
         var registry = new GanttStyleRegistry(
         [
             new GanttStyleDefinition(
                 "WideDelineator",
-                new HashSet<GanttLabelPosition>([GanttLabelPosition.Left, GanttLabelPosition.TopLeft]),
+                new HashSet<GanttLabelPosition>([GanttLabelPosition.Left]),
                 EntityColourCapability.Stroke),
         ]);
 
         IReadOnlyList<GanttLabelPosition> positions = EntityTypeCatalog.GetAllowedLabelPositions(
             GanttEntityType.Delineator, "WideDelineator", registry);
 
+        Assert.Equal(
+            EntityTypeCatalog.GetDefinition(GanttEntityType.Delineator)!
+                .AllowedLabelPositions.OrderBy(position => position),
+            positions.OrderBy(position => position));
         Assert.DoesNotContain(GanttLabelPosition.Left, positions);
-        Assert.Contains(GanttLabelPosition.TopLeft, positions);
     }
 
     [Fact]

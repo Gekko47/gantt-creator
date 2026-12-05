@@ -67,8 +67,10 @@ Applies to: any code that creates, validates, or renders entity instances.
 - [ ] Milestones and delineators read `Start` only; `Finish`, `LaneId`,
       `StackIndex` are not read for geometry. Populate them and verify a
       non-blocking "not used" warning, not silent data loss.
-- [ ] `Custom Activity` requires a valid `StyleKey`; unknown key is a
-      validation error. The renderer must not fall back silently.
+- [ ] `Custom Activity` and `Custom Milestone` use the row's `StyleKey` when it
+      resolves. A blank key resolves to the type's default preset (owner ruling
+      2026-12-05), and an unknown key is a non-blocking warning healed to the
+      default. The renderer must not fall back silently to an unrelated style.
 - [ ] Critical intervals clip to the **plot only** (owner ruling 2026-09-30). A
       critical interval's extent is its own Start/Finish and may be shorter than,
       equal to, or longer than its parent; it is **not** clipped to the parent

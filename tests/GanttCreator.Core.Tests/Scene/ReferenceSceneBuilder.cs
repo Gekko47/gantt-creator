@@ -26,6 +26,7 @@ internal static class ReferenceSceneBuilder
         Style("AsPlannedMilestone", "#92D050", "#375623", 8),
         Style("AsBuiltMilestone", "#A9D18E", "#375623", 8),
         Style("CriticalMilestone", "#C00000", "#000000", 8),
+        DelineatorStyle(),
     ]);
 
     /// <summary>Gets the chart-owned frame and band styles.</summary>
@@ -64,6 +65,34 @@ internal static class ReferenceSceneBuilder
                 fontFamily: GanttCatalogues.LabelFontFamily,
                 fontSizePt: GanttCatalogues.TypographyDefault("TitleFontSizePt"),
                 textColour: ColourHex.Parse("#000000")));
+
+    /// <summary>
+    /// Projects the Delineator's code-owned preset into a registry definition.
+    /// </summary>
+    /// <remarks>
+    /// The registry states the styles a healthy workbook carries. The Delineator is
+    /// a preset type (owner ruling 2026-12-05), so its row resolves from this entry
+    /// rather than a code-owned fallback.
+    /// </remarks>
+    /// <returns>The delineator definition.</returns>
+    private static GanttStyleDefinition DelineatorStyle()
+    {
+        GanttStylePreset preset = GanttCatalogues.GetPreset("DefaultDelineator");
+        return new GanttStyleDefinition(
+            preset.StyleKey,
+            preset.AllowedLabelPositions,
+            EntityColourCapability.Stroke,
+            preset.DefaultLabelPosition,
+            preset.FillColour,
+            preset.StrokeColour,
+            preset.TextColour,
+            preset.HatchPattern,
+            preset.HatchPitchPt,
+            preset.HatchLinePt,
+            preset.StandardOutlinePt,
+            preset.ActivityHeightPt,
+            preset.MilestoneSizePt);
+    }
 
     private static GanttStyleDefinition Style(string key, string fill, string stroke, double height) =>
         new(

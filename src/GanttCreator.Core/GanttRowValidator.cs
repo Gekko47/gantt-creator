@@ -458,16 +458,19 @@ public static class GanttRowValidator
     /// </summary>
     /// <remarks>
     /// A type whose catalogue row requires one (Custom Activity, Custom Milestone)
-    /// demands it; a supplied key must resolve when the caller supplies the validated
-    /// style registry.
+    /// accepts a supplied key; a supplied key must resolve when the caller supplies
+    /// the validated style registry.
     ///
     /// A style-key type whose key does not resolve is a WARNING, not a blocking
     /// error: the key names a user-created style the user may have deleted, and the
     /// engine heals such a row to the type's code-owned default on the next Refresh
     /// (StyleKeyWritePlanner). Blocking here would make the row unrenderable and leave
     /// the sheet carrying a reference to a style that no longer exists -- the dead end
-    /// R5.6a removed. The blank case stays blocking: a blank key is an unconfigured
-    /// row, not a dangling reference.
+    /// R5.6a removed. A blank key means "use the type default" (owner ruling
+    /// 2026-12-05): the cell stays blank and the scene resolves the default preset, so
+    /// the ribbon's None item keeps its meaning. The default definition is resolved
+    /// here as well, so label and colour validation run against the style the scene
+    /// actually renders.
     /// </remarks>
     private static (string? StyleKey, GanttStyleDefinition? Definition) ValidateStyleKey(
         GanttRowDto row,
@@ -480,12 +483,14 @@ public static class GanttRowValidator
         GanttStyleDefinition? styleDefinition = null;
         if (!styleBlocked && definition is { RequiresStyleKey: true } && styleKey is null)
         {
-            add(
-                "StyleKey",
-                GanttValidationCodes.StyleKeyRequired,
-                GanttValidationSeverity.Error,
-                $"{definition.DisplayName} requires a StyleKey."
-            );
+            // Owner ruling 2026-12-05: a cleared style means "use the type
+            // default", not an unconfigured row. Resolve the default preset so
+            // label and colour validation run against the style the scene will
+            // render. The cell stays blank; the renderer resolves the default.
+            if (styleRegistry is not null)
+            {
+                _ = styleRegistry.TryGet(definition.DefaultStyleKey, out styleDefinition);
+            }
         }
         else if (!styleBlocked && styleKey is not null && styleRegistry is not null)
         {

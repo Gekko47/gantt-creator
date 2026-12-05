@@ -1251,27 +1251,60 @@ public class GanttRowValidatorTests
     }
 
     [Fact]
-    public void Custom_activity_without_style_key_is_a_blocking_error()
+    public void Custom_activity_without_style_key_uses_the_type_default()
     {
+        // Owner ruling 2026-12-05: a cleared style is not an error; the scene
+        // resolves the type's default preset and the row keeps rendering.
         GanttRowDto row = ValidSpan(typeText: "Custom Activity", styleKey: null);
 
         GanttValidationOutcome outcome = GanttRowValidator.Validate([row]);
 
-        Assert.False(outcome.IsValid);
-        Assert.Contains(outcome.Issues, i => i.Code == GanttValidationCodes.StyleKeyRequired);
+        Assert.True(outcome.IsValid);
+        GanttEvent @event = Assert.Single(outcome.Events);
+        Assert.Null(@event.StyleKey);
     }
 
     [Fact]
-    public void Custom_milestone_without_style_key_is_a_blocking_error()
+    public void Custom_milestone_without_style_key_uses_the_type_default()
     {
-        // R5.6a: Custom Milestone shares the catalogue-driven RequiresStyleKey
-        // semantics, so its blank StyleKey is the same blocking error.
+        // Owner ruling 2026-12-05: Custom Milestone shares the same blank-key
+        // fallback to its default preset.
         GanttRowDto row = ValidSpan(typeText: "Custom Milestone", styleKey: null);
 
         GanttValidationOutcome outcome = GanttRowValidator.Validate([row]);
 
-        Assert.False(outcome.IsValid);
-        Assert.Contains(outcome.Issues, i => i.Code == GanttValidationCodes.StyleKeyRequired);
+        Assert.True(outcome.IsValid);
+        GanttEvent @event = Assert.Single(outcome.Events);
+        Assert.Null(@event.StyleKey);
+    }
+
+    [Fact]
+    public void A_blank_style_custom_activity_keeps_its_child_delineator()
+    {
+        // The reported symptom: clearing the parent's style must not block the
+        // parent and cascade ParentInvalid onto its plot-global child.
+        string parentId = NewId();
+        GanttRowDto parent = ValidSpan(
+            rowNumber: 2,
+            id: parentId,
+            typeText: "Custom Activity",
+            styleKey: null);
+        GanttRowDto child = ValidSpan(
+            rowNumber: 3,
+            id: NewId(),
+            typeText: "Delineator",
+            styleKey: null,
+            parentId: parentId,
+            start: new DateOnly(2026, 9, 3),
+            finish: null);
+
+        GanttValidationOutcome outcome = GanttRowValidator.Validate([parent, child]);
+
+        Assert.True(outcome.IsValid, string.Join(", ", outcome.Issues.Select(i => i.Code)));
+        Assert.Contains(outcome.Events, e => e.Type == GanttEntityType.CustomActivity);
+        Assert.Contains(
+            outcome.Events,
+            e => e.Type == GanttEntityType.Delineator && e.ParentId?.Value == parentId);
     }
 
     [Fact]
@@ -1392,14 +1425,11 @@ public class GanttRowValidatorTests
     }
 
     [Fact]
-    public void A_delineator_style_cannot_widen_the_types_own_label_set()
+    public void A_delineator_ignores_a_row_style_and_refuses_a_foreign_label()
     {
-        // A1: a delineator's corner set is the floor for its description label.
-        // A custom style may narrow within those corners but must never offer a
-        // position the corner-label builder cannot render, so the validator
-        // INTERSECTS the style's set with the type's. A style that offers only a
-        // position the type excludes must therefore still be refused; an
-        // Intersect-to-Union mutation would accept it.
+        // Owner ruling 2026-12-05: the Delineator is a preset type. It ignores the
+        // row's StyleKey, so the validator accepts only its catalogue corner set. A
+        // position outside that set is refused even when a resolved style names it.
         IReadOnlySet<GanttLabelPosition> typeSet = EntityTypeCatalog
             .GetDefinition(GanttEntityType.Delineator)!
             .AllowedLabelPositions;
@@ -1815,7 +1845,7 @@ public class GanttRowValidatorTests
     }
 
     [Fact]
-    public void Custom_activity_style_key_error_is_blocking_and_not_missing_style_key()
+    public void Custom_activity_style_key_cell_error_is_blocking()
     {
         GanttRowDto row = ValidSpan(typeText: "Custom Activity", styleKey: "MyStyle") with
         {
@@ -1826,7 +1856,6 @@ public class GanttRowValidatorTests
 
         Assert.False(outcome.IsValid);
         Assert.Contains(outcome.Issues, i => i.Field == "StyleKey" && i.Code == GanttValidationCodes.CellContainsExcelError);
-        Assert.DoesNotContain(outcome.Issues, i => i.Field == "StyleKey" && i.Code == GanttValidationCodes.StyleKeyRequired);
     }
 
     /// <summary>

@@ -32,7 +32,7 @@ public class GanttStyleRegistryTests
                 HatchPattern: GanttHatchPattern.None)]);
 
         Assert.True(GanttStyleResolver.TryResolve(
-            GanttEntityType.AsPlannedActivity,
+            GanttEntityType.CustomActivity,
             registry,
             "AsBuiltActivity",
             "#112233",
@@ -89,7 +89,7 @@ public class GanttStyleRegistryTests
     {
         var registry = new GanttStyleRegistry([
             new GanttStyleDefinition(
-                "AsPlannedActivity",
+                "CustomActivity",
                 new HashSet<GanttLabelPosition> { GanttLabelPosition.Inside },
                 EntityColourCapability.Fill | EntityColourCapability.Stroke,
                 GanttLabelPosition.Inside,
@@ -98,7 +98,7 @@ public class GanttStyleRegistryTests
                 HatchPattern: GanttHatchPattern.None)]);
 
         Assert.True(GanttStyleResolver.TryResolve(
-            GanttEntityType.AsPlannedActivity,
+            GanttEntityType.CustomActivity,
             registry,
             "MissingStyle",
             null,
@@ -109,7 +109,7 @@ public class GanttStyleRegistryTests
             out GanttStyleResolutionRefusal? refusal));
 
         Assert.Null(refusal);
-        Assert.Equal("AsPlannedActivity", resolved!.StyleKey);
+        Assert.Equal("CustomActivity", resolved!.StyleKey);
         Assert.Equal("#92D050", resolved.FillColour!.ToString());
         Assert.Equal("#548235", resolved.StrokeColour!.ToString());
         Assert.True(resolved.UsedFallback);
@@ -771,11 +771,10 @@ public sealed class GanttStyleFormattingTests
     [Fact]
     public void Resolver_ignores_a_row_style_key_on_a_delineator()
     {
-        // Plan §13.4. A Delineator must carry a StyleKey but owns its own preset: a custom
-        // activity style resolved for its row gave the line no stroke, so the delineator was
-        // drawn invisible (owner report 2026-11-30). The key is not honoured even when it
-        // resolves in the registry, and the answer is the type default rather than a fallback.
+        // Owner ruling 2026-12-05: the Delineator is a preset type. A row key is
+        // not honoured even when it resolves; the answer is DefaultDelineator.
         var registry = new GanttStyleRegistry([
+            Formatted(styleKey: "DefaultDelineator"),
             Formatted(styleKey: "MyActivityStyle")]);
 
         Assert.True(GanttStyleResolver.TryResolve(

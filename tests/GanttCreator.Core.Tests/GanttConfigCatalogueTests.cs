@@ -1021,9 +1021,15 @@ public class GanttConfigCatalogueTests
     /// <c>ExtraKey</c>, so the finding is the confirmation-required
     /// <c>SchemaVersionOlder</c> and Repair is the remedy (ADR-0029 D6).
     /// </para>
+    /// <para>
+    /// <b>Advanced to the delineator preset-style hash</b>: schema version 34 sets the
+    /// Delineator's <c>RequiresStyleKey</c> to <c>FALSE</c> (owner ruling 2026-12-05), so
+    /// its <c>tblGanttTypes</c> row moves and the catalogue hash moves with it. A
+    /// version-33 workbook reports the mismatch; Repair rewrites the catalogue (ADR-0029 D6).
+    /// </para>
     /// </remarks>
     private const string PinnedFirstReleaseHash =
-        "a21d58e9a5d4f95ba9555b3a06cc49c3b6ae4f1cc7a280baebf95ad4e90095e5";
+        "a1e7fd1c116d50e2761267ecd3793bd182d8d2102b921618f7afa0c9a42d7b87";
 
     /// <remarks>
     /// Asserted with the full hash in the failure message rather than through

@@ -115,7 +115,10 @@ public class GanttSchemaVersionTests
         // Schema v32 adds the optional per-chart override table (R11.3c, ADR-0078 D7).
         // Schema v33 appends the duration mode and the two working-calendar keys (R5.25,
         // ADR-0079), which keeps the settings anchor and the additive repair path.
-        Assert.Equal(33, GanttSchemaVersion.CurrentSchemaVersion);
+        // Schema v34 makes the Delineator a preset type: its RequiresStyleKey flag moves
+        // from TRUE to FALSE, so its tblGanttTypes row and the catalogue hash move. Repair
+        // rewrites the catalogue (ADR-0029 D6: no migration).
+        Assert.Equal(34, GanttSchemaVersion.CurrentSchemaVersion);
     }
 
     [Fact]

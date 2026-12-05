@@ -761,11 +761,11 @@ Placement priority is: explicit manual positions first; then critical milestones
 
 **Source:** `Type=Delineator`, the single event date in `Start`, description, style, stroke override, and label position. `Finish`, `LaneId`, and `StackIndex` are not read for geometry.
 
-**Creation workflow:** the user selects `Delineator` directly from the Type dropdown (R2.8's inserter with `DefaultDelineator` as the code-owned named style); on confirmation it adds one visible table row with a generated stable ID. The successful row commit schedules the coalesced refresh; it does not format a shape directly.
+**Creation workflow:** the user selects `Delineator` directly from the Type dropdown (R2.8's inserter with the catalogue preset `DefaultDelineator`); on confirmation it adds one visible table row with a generated stable ID. The successful row commit schedules the coalesced refresh; it does not format a shape directly.
 
-**Editing/removal:** changing the row's `Start`, `Description`, `LabelPosition`, `StrokeColour`, `StyleKey`, or `Visible` schedules refresh after commit. **Remove Selection** deletes a selected valid delineator row after the standard confirmation/undo policy (R2.7a), then schedules refresh. Direct click-to-draw interaction on the chart is excluded from the first release.
+**Editing/removal:** changing the row's `Start`, `Description`, `LabelPosition`, `StrokeColour`, or `Visible` schedules refresh after commit. The `StyleKey` cell is engine-owned and always carries `DefaultDelineator`. **Remove Selection** deletes a selected valid delineator row after the standard confirmation/undo policy (R2.7a), then schedules refresh. Direct click-to-draw interaction on the chart is excluded from the first release.
 
-**Geometry:** X is the exact date position. The line runs from `PlotBounds.Top` **lifted `PlotBandHeaderOverlapPt` up into the header row** (ADR-0037 D1) to the plot's **closing boundary** — `PlotBounds.Bottom` plus the live-anchoring overhang of §7 (ADR-0038 D2), which is zero when `ChartAnchorRowHeightPt` is `0`. The title, data and time-header bands are excluded: the line reaches only a sub-row amount into the header, never through the title or period bands. Width is `StandardOutlinePt` from the resolved named style; the chart-wide `DelineatorLinePt` metric is the fallback when the style names none. The built-in `DefaultDelineator` preset resolves its `StandardOutlinePt` from the `DelineatorLinePt` token, so the built-in path is unchanged.
+**Geometry:** X is the exact date position. The line runs from `PlotBounds.Top` **lifted `PlotBandHeaderOverlapPt` up into the header row** (ADR-0037 D1) to the plot's **closing boundary** — `PlotBounds.Bottom` plus the live-anchoring overhang of §7 (ADR-0038 D2), which is zero when `ChartAnchorRowHeightPt` is `0`. The title, data and time-header bands are excluded: the line reaches only a sub-row amount into the header, never through the title or period bands. Width is the `DelineatorLinePt` metric through the `DefaultDelineator` preset; the preset's stroke, dash, width and text are edited in Theme settings.
 
 A delineator is a **plot-spanning shape** and shares the bands' and the plot edge lines' vertical span at BOTH ends, so that all of them stretch together on a row insert at either end. Measured live 2026-10-04 (`scripts/probe-delineator-top.ps1`): with its top exactly on the header/body boundary, a row added at the top of the body moved the line by `TopDelta +15.75` with `HeightDelta 0` — it **slid**, while the bands beside it stretched correctly.
 
@@ -773,7 +773,7 @@ A delineator is a **plot-spanning shape** and shares the bands' and the plot edg
 
 Its **label corners still resolve against `PlotBounds`**, at both ends — extending that box would drag every corner label with it.
 
-**Style:** `DelineatorStroke`, solid by default; approved named styles may define dash pattern and colour. Line stays below activity bodies but remains visible in uncovered plot areas.
+**Style:** the `DefaultDelineator` preset (`DelineatorStroke`, `DelineatorLinePt`, dash and text colour), edited on the Theme dialog's Entity styles tab. A row `StyleKey` is never honoured; the engine writes the preset into the cell. Line stays below activity bodies but remains visible in uncovered plot areas.
 
 **Label positions:** `Auto`, `TopLeft`, `TopRight`, `BottomLeft`, `BottomRight`, `None`. `Auto` tries TopRight → TopLeft → BottomRight → BottomLeft. The label box is offset by `LabelGapPt` from the line and contained within chart bounds. The label carries the resolved `DefaultText` description-label style — the same predetermined style every other description label carries (`SceneBuildRequest.LabelStyle`), never the line's own style — and follows §22's overflow rule: a description that measures wider than its corner's available width is clipped with an ellipsis to that width with one `LabelTruncatedToFit` warning, and a request with no resolved label style emits no label, exactly as the span and splitter label passes do. Orientation is horizontal initially; rotated text requires a later approved style token and tests.
 
@@ -783,7 +783,7 @@ Its **label corners still resolve against `PlotBounds`**, at both ends — exten
 
 **Validation:** `Start` is required and must be within or on the plot range; blank description is allowed only when label is `None`. A populated `Finish`, `LaneId`, or `StackIndex` is retained but produces a non-blocking “not used by Delineator” warning so data is never silently deleted. The Type-change updater follows the same rule (R5.23 R4): it retains those three on a change into `Delineator`, so the warning is the only effect.
 
-**Tests:** Type dropdown creation, Start-only date semantics, ignored-field warnings, no render before Refresh, edit/remove/visibility workflow, full plot height, exact X, every label corner, left/right plot edge, same-date stacking, z-order behind bars, style-resolved width (custom style overrides the `DelineatorLinePt` metric; built-in path unchanged), and export equivalence.
+**Tests:** Type dropdown creation, Start-only date semantics, ignored-field warnings, no render before Refresh, edit/remove/visibility workflow, full plot height, exact X, every label corner, left/right plot edge, same-date stacking, z-order behind bars, preset style (the `DefaultDelineator` preset is the only style; no custom style applies), and export equivalence.
 
 ## 25. Optional legend
 
