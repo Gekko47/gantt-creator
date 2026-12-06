@@ -172,8 +172,19 @@ public class OpenTimeProtectionReconcileIntegrationTests(ITestOutputHelper outpu
 
             // Wrap the exact materialiser the inserter would build, so the inner typed refusal is
             // captured for the failure message without changing the insert's behaviour.
+            //
+            // Production composes ONE ownership source for the whole session: the reconciler claims
+            // into ProtectionOwnershipSource.Shared, and both the insert guard and the materialiser's
+            // own guard default to that same instance (ExcelGanttRowInserter.cs:36-37,352;
+            // ExcelTypeOptionsMaterialiser.cs:24-25; ExcelWorksheetProtectionGuard.cs:75-76). This
+            // test isolates that fact with a local instance, so the same instance must reach every
+            // consumer. Passing no guard here let the materialiser default to `.Shared`, which the
+            // local reconciler never claimed, and the insert was refused TargetProtected.
             var typeOptions = new RecordingTypeOptionsMaterialiser(
-                new ExcelTypeOptionsMaterialiser(fixture.Excel, chart: chart));
+                new ExcelTypeOptionsMaterialiser(
+                    fixture.Excel,
+                    protectionGuard: new ExcelWorksheetProtectionGuard(fixture.Excel, ownership),
+                    chart: chart));
             var inserter = new ExcelGanttRowInserter(
                 fixture.Excel,
                 new ExcelWorksheetProtectionGuard(fixture.Excel, ownership),
