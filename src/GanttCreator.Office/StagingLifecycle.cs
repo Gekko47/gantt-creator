@@ -392,26 +392,32 @@ public static class StagingLifecycle
                     registry.Count);
             }
 
-            Cleanup(port, registry, groupPrimitiveId, residue, request.TechnicalRecord);
-
-            // The verification read: whatever the staging scan still reports is residue.
-            // The scan is ownership-proven and deletes nothing (D1). A survivor the
-            // deletes did not account for is recorded once, here, so one failure point
-            // yields one technical record (checklist K).
-            foreach (string survivor in port.ListOwned())
+            // Checklist J: the selection restore and the five-setting restore run after
+            // every delete, whatever the body OR the cleanup below does. A throwing
+            // ownership scan must not leave the host's state suppressed (review finding 1).
+            try
             {
-                string identifier = Normalize(survivor);
-                if (!residue.Contains(identifier, StringComparer.Ordinal))
+                Cleanup(port, registry, groupPrimitiveId, residue, request.TechnicalRecord);
+
+                // The verification read: whatever the staging scan still reports is residue.
+                // The scan is ownership-proven and deletes nothing (D1). A survivor the
+                // deletes did not account for is recorded once, here, so one failure point
+                // yields one technical record (checklist K).
+                foreach (string survivor in port.ListOwned())
                 {
-                    residue.Add(identifier);
-                    request.TechnicalRecord?.Invoke(
-                        $"Staging cleanup left '{identifier}' after every delete succeeded.");
+                    string identifier = Normalize(survivor);
+                    if (!residue.Contains(identifier, StringComparer.Ordinal))
+                    {
+                        residue.Add(identifier);
+                        request.TechnicalRecord?.Invoke(
+                            $"Staging cleanup left '{identifier}' after every delete succeeded.");
+                    }
                 }
             }
-
-            // Checklist J: the selection restore and the five-setting restore run after
-            // every delete, whatever the body's result.
-            scope.Dispose();
+            finally
+            {
+                scope.Dispose();
+            }
         }
 
         if (residue.Count > 0)

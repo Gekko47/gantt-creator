@@ -150,10 +150,42 @@ public static class AtomicPngFileWriter
         }
         finally
         {
+            // Cleanup must never replace the outcome above: a deletion failure is
+            // swallowed and the typed return stands (review finding 3).
             if (tempCreated)
             {
-                File.Delete(tempPath);
+                DeleteTempQuietly(seam, tempPath);
             }
+        }
+    }
+
+    /// <summary>
+    /// Deletes the temporary file, swallowing every deletion failure. A cleanup
+    /// failure must never replace the outcome the caller is being handed.
+    /// </summary>
+    /// <param name="seam">The file-system seam.</param>
+    /// <param name="tempPath">The temporary file to remove.</param>
+    private static void DeleteTempQuietly(PngWriteSeam seam, string tempPath)
+    {
+        try
+        {
+            seam.DeleteTemp(tempPath);
+        }
+        catch (IOException)
+        {
+            // The file is locked, gone, or the directory was removed.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The caller has no delete permission on the temporary file.
+        }
+        catch (ArgumentException)
+        {
+            // The path became invalid.
+        }
+        catch (NotSupportedException)
+        {
+            // The path form is no longer supported.
         }
     }
 

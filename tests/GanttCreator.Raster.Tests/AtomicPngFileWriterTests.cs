@@ -165,6 +165,45 @@ public class AtomicPngFileWriterTests
     }
 
     [Fact]
+    public void A_temp_delete_failure_does_not_replace_the_typed_refusal()
+    {
+        // Review finding 3: the cleanup delete used to run unguarded in `finally`,
+        // so a locked temporary file threw out of the method and replaced the
+        // ValidationFailed refusal the caller was being handed.
+        using TestTempDirectory directory = new();
+        PngExportBytes valid = PngTestSupport.Encode(_dimensions);
+        PngExportBytes corrupt = new(
+            PngTestSupport.SetDensity(valid.Bytes.ToArray(), 3780, 3780, 1),
+            valid.Dimensions);
+        string target = directory.File("corrupt.png");
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(
+            corrupt,
+            target,
+            new DeleteFailingSeam());
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(PngWriteRefusal.ValidationFailed, outcome.Refusal);
+        Assert.Contains("failed verification", outcome.ActionableMessage, StringComparison.Ordinal);
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
+    public void A_temp_delete_failure_does_not_replace_a_successful_write()
+    {
+        // The same guard must not turn a completed export into a failure.
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(png, target, new DeleteFailingSeam());
+
+        Assert.True(outcome.Succeeded);
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(png.Bytes.ToArray(), File.ReadAllBytes(target));
+    }
+
+    [Fact]
     public void Contract_faults_are_rejected()
     {
         PngExportBytes png = PngTestSupport.Encode(_dimensions);
@@ -174,6 +213,12 @@ public class AtomicPngFileWriterTests
         Assert.Throws<ArgumentNullException>(() => AtomicPngFileWriter.Write(png, null!));
         Assert.Throws<ArgumentException>(() => AtomicPngFileWriter.Write(png, "   "));
         Assert.Throws<ArgumentException>(() => AtomicPngFileWriter.Write(empty, "export.png"));
+    }
+
+    private sealed class DeleteFailingSeam : PngWriteSeam
+    {
+        public override void DeleteTemp(string tempPath) =>
+            throw new IOException("The temporary file is locked.");
     }
 
     private sealed class FailingWriteSeam : PngWriteSeam

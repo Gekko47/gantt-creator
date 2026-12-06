@@ -41,8 +41,11 @@
       math — ExportSize.ParseWidth/ToPixels (the R8.1 feed contract). This is the
       reference's first consumer, so it lands with R8.7 rather than R8.8 (recorded
       as a plan reconciliation: R8.8's work-item note assumed it would arrive there).
-      ExportSize touches no Skia type, so the Ribbon preview is native-free; the
-      libSkiaSharp native is only needed beside the packed XLL once R8.8's render runs.
+      ExportSize touches no Skia type, so the Ribbon preview is native-free. The
+      packed XLL embeds the architecture-specific libSkiaSharp native (verified in
+      the R8.8 pack log), so no loose native copy is required beside it; the loose
+      `runtimes/` assets in the publish directory are the .NET publish inventory,
+      not a second deployment requirement.
     -->
     <ProjectReference Include="..\GanttCreator.Raster\GanttCreator.Raster.csproj" />
     <ProjectReference Include="..\GanttCreator.Office\GanttCreator.Office.csproj" />

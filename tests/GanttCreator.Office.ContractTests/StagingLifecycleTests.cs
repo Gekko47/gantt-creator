@@ -788,6 +788,37 @@ public sealed class StagingLifecycleTests
     }
 
     [Fact]
+    public void A_throwing_ownership_scan_still_restores_application_state()
+    {
+        // Review finding 1: the post-cleanup verification read used to run before
+        // scope.Dispose(), so a host that threw from ListOwned left screen updating,
+        // events, alerts, the status bar and the selection suppressed for the session.
+        Fixture fixture = Build();
+        FakeShapeWritePort inner = new();
+        _ = inner.Unowned("User note");
+        ThrowingListOwnedPort port = new(inner);
+        using RecordingScope scope = new();
+        RecordingGroupingPort grouping = new(ExpectedGroupBounds(fixture.ChartBounds))
+        {
+            AfterGroup = () => _ = inner.Owned(ShapeStagingTag.GroupPrimitiveId),
+        };
+
+        // The scan failure is the operation's report and propagates (the lifecycle's
+        // contract); the invariant under test is that state was restored first.
+        Assert.Throws<InvalidOperationException>(
+            () => StagingLifecycle.Run(new(
+                scope,
+                port,
+                grouping,
+                fixture.Resolution,
+                Copy: group => StagingCopyResult.Success)));
+
+        Assert.True(scope.Disposed, "The state scope was not restored after a throwing scan.");
+        Assert.Contains("Dispose", scope.Calls);
+        Assert.Contains("CaptureSelection", scope.Calls);
+    }
+
+    [Fact]
     public void Null_inputs_are_refused_without_touching_anything()
     {
         // Row 11: one positive test per validator.
@@ -952,6 +983,41 @@ public sealed class StagingLifecycleTests
         public IDisposable BeginBatch() => inner.BeginBatch();
 
         public IReadOnlyList<string> ListOwned() => inner.ListOwned();
+
+        public ShapeWriteOutcome LockOwnedShapes() => inner.LockOwnedShapes();
+
+        public ShapeWriteOutcome UnlockShape(string primitiveId) => inner.UnlockShape(primitiveId);
+
+        public bool GeometryMatches(OfficeShapeRequest request) => inner.GeometryMatches(request);
+
+        public ShapeWriteOutcome ApplyZOrder(IReadOnlyList<string> backToFront) =>
+            inner.ApplyZOrder(backToFront);
+    }
+
+    /// <summary>A port whose verification scan throws, forwarding everything else.</summary>
+    /// <remarks>
+    /// This is the review-finding-1 injection: the ownership read the lifecycle makes
+    /// after its deletes, which used to run before the state scope was disposed.
+    /// </remarks>
+    private sealed class ThrowingListOwnedPort(IShapeWritePort inner) : IShapeWritePort
+    {
+        public ShapeWriteOutcome Delete(string primitiveId) => inner.Delete(primitiveId);
+
+        public ShapeWriteOutcome Create(OfficeShapeRequest request) => inner.Create(request);
+
+        public ShapeWriteOutcome Update(OfficeShapeRequest request) => inner.Update(request);
+
+        public ShapeWriteOutcome UpdateContent(OfficeShapeRequest request) => inner.UpdateContent(request);
+
+        public ShapeGroupWriteOutcome ApplyGroupAppearance(IReadOnlyList<OfficeShapeRequest> requests) =>
+            inner.ApplyGroupAppearance(requests);
+
+        public ShapeWriteOutcome UpdateGeometry(OfficeShapeRequest request) => inner.UpdateGeometry(request);
+
+        public IDisposable BeginBatch() => inner.BeginBatch();
+
+        public IReadOnlyList<string> ListOwned() =>
+            throw new InvalidOperationException("The ownership scan failed.");
 
         public ShapeWriteOutcome LockOwnedShapes() => inner.LockOwnedShapes();
 

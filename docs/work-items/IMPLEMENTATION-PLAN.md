@@ -332,7 +332,7 @@ not include R4.10 or its benchmark.
 | R10.5 | `R10.5-full-suite-run.md` | Authored (Tier B) |
 | R10.6 | `R10.6-exploratory-workflow.md` | Authored (Tier B) |
 | R10.7 | `R10.7-sbom-freeze.md` | Authored (Tier B) |
-| R10.8 | `R10.8-release-candidate.md` | Authored (Tier B; final roadmap row) |
+| R10.8 | `R10.8-release-candidate.md` | Authored (Tier B; release-candidate row — Phase 11 follows, so this is not the final roadmap row) |
 
 ## Decision register (product decisions a guide may not make alone)
 

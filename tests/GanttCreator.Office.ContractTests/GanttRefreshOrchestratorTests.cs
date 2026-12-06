@@ -1004,20 +1004,22 @@ public class GanttRefreshOrchestratorTests
 
     /// <summary>
     /// A measurement reporting no visible columns while the Columns setting still names
-    /// visible ones DEFERS the pass: no shape is written, nothing fails, and the title is
-    /// neither moved nor deleted.
+    /// visible ones RENDERS rather than deferring: the pass succeeds and writes shapes,
+    /// so the visible chart can never disagree with the sheet it represents.
     /// </summary>
     /// <remarks>
     /// The Columns control writes the hidden flags one column at a time, so a pass can measure
-    /// nothing on a sheet that is about to show five columns. The setting is the user's intent and
-    /// the measurement here is an unfinished write, so it may not decide the render. Before this,
-    /// the pass still built the live title from the measured width: with no columns that width is
-    /// zero, the writer refused the text box `InvalidGeometry` at validate, and one refused
-    /// primitive turned a 94-of-95 pass into `OperationRefused` (live 2026-12-01 00:07:04,
-    /// `ChartTitle b=3.75,3.75,0,17.75`). The pass now defers and keeps the previous render.
+    /// nothing on a sheet that is about to show five columns. The pass used to defer and keep the
+    /// previous render, which reported success while the visible chart still showed the table as
+    /// it was: the sheet said current and the picture was stale (review finding 2, owner ruling
+    /// 2026-12-06). Deferring is gone; the pass renders what it measured.
+    ///
+    /// The title decision stays with the SETTING, not the measurement: this pass names only
+    /// "Type" as hidden, so the title is still wanted and is drawn. The all-hidden case is
+    /// `The_live_title_is_omitted_when_no_column_is_visible`, which is where the title goes.
     /// </remarks>
     [Fact]
-    public void A_zero_column_measurement_defers_the_pass_while_the_setting_names_a_visible_column()
+    public void A_zero_column_measurement_renders_instead_of_deferring()
     {
         RefreshFakes fakes = new()
         {
@@ -1035,16 +1037,14 @@ public class GanttRefreshOrchestratorTests
         Assert.True(
             fakes.BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add).Refresh(RefreshFakes.DefaultContext).Succeeded);
 
-        string deferred = Assert.Single(
+        string rendered = Assert.Single(
+            trace,
+            entry => entry.Contains("empty-measurement rendered=true", StringComparison.Ordinal));
+        Assert.Contains("requested=5", rendered, StringComparison.Ordinal);
+        Assert.NotEmpty(fakes.Shapes.Calls);
+        Assert.DoesNotContain(
             trace,
             entry => entry.Contains("deferred reason=empty-measurement", StringComparison.Ordinal));
-        Assert.Contains("requested=5", deferred, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            trace,
-            entry => entry.StartsWith("gantt.title ", StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            fakes.Shapes.Calls,
-            call => call is "Create" or "Update" or "UpdateContent" or "Delete");
     }
 
     /// <summary>
@@ -1293,6 +1293,43 @@ public class GanttRefreshOrchestratorTests
         GanttRefreshOutcome outcome = orchestrator.Refresh(RefreshFakes.DefaultContext);
 
         Assert.False(outcome.Succeeded);
+        Assert.True(outcome.LeftPartiallyApplied);
+    }
+
+    /// <summary>
+    /// A refusal that wrote the StyleKey column is partly applied, even when no shape
+    /// moved and no Duration cell was written.
+    /// </summary>
+    /// <remarks>
+    /// The StyleKey mirror write lands at step 7b, before the measurement, scene and
+    /// translation steps, so a refusal reached after it left the user's StyleKey column
+    /// changed. <c>LeftPartiallyApplied</c> omitted that count and said "no" (review
+    /// finding 6).
+    /// </remarks>
+    [Fact]
+    public void A_refusal_that_wrote_the_style_key_column_is_partly_applied()
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows =
+            [
+                Row(
+                    rowNumber: 1,
+                    id: null,
+                    type: "As-Planned Activity",
+                    description: "Design",
+                    start: new DateOnly(2024, 1, 8),
+                    finish: new DateOnly(2024, 1, 19),
+                    styleKey: "StyleThatWasDeleted"),
+            ],
+            StyleKeyCellsWritten = 1,
+            FactoryRefused = true,
+        };
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithStyleKeyWriter().Refresh(RefreshFakes.DefaultContext);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(1, outcome.StyleKeyCellsWritten);
         Assert.True(outcome.LeftPartiallyApplied);
     }
 

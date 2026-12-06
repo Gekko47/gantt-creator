@@ -599,6 +599,12 @@ Exit demonstration: forced failures at worksheet, clipboard, PowerPoint, and fil
 
 Goal: produce a signed, installable, reversible release supported by evidence.
 
+> **Sequencing (review finding 8).** **R10.1 runs first**, before R9.7 and R10.5: both
+> consume the supported/evidence matrix, so defining it after them inverts the dependency.
+> **R10.7 precedes R10.5**, because R10.5's gate list names the SBOM and security evidence
+> R10.7 produces. **Phase 11 follows this phase and changes production/schema**, so a
+> candidate tagged here is rebaselined if Phase 11 lands afterwards.
+
 | ID | Reviewable commit outcome | Automated gate | Visual Studio / Office gate |
 | --- | --- | --- | --- |
 | R10.1 | Define supported Office/Windows matrix and reference test machines | Matrix/schema validation and explicit unsupported-case list | Required: record actual Windows/Office versions, channels, bitness, and machine roles |

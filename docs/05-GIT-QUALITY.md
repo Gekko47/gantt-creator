@@ -330,6 +330,14 @@ A production package addition requires:
 
 An agent may propose a dependency but may not add it without task scope or human approval.
 
+**GitHub Actions are pinned to immutable commit SHAs, not mutable version tags**
+(review finding 10). `actions/checkout@v7`, `actions/setup-dotnet@v6`, `actions/cache@v6`
+and `actions/upload-artifact@v7` in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+are tags today: a retagged upstream release would silently change what CI executes. The
+pin value is the upstream commit SHA, verified against the action's own repository, and an
+agent must not invent one. Until the SHAs are recorded here and in the workflow, this is an
+open supply-chain gap, not a satisfied control.
+
 ## Release gate
 
 The release candidate requires:

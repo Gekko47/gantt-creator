@@ -172,11 +172,18 @@ public sealed record GanttRefreshOutcome(
     /// The test is stated on the counts rather than on the refusal member, because the
     /// counts are the observable fact — they cannot be true while nothing was written.
     /// </para>
+    /// <para>
+    /// <c>StyleKeyCellsWritten</c> is in the test for the same reason as the Duration
+    /// count: the StyleKey mirror write lands before the measurement, scene and
+    /// translation steps, so a refusal reached after it left the user's StyleKey column
+    /// changed. Omitting it understated the same way (review finding 6).
+    /// </para>
     /// </remarks>
     public bool LeftPartiallyApplied =>
         Refusal == GanttRefreshRefusal.PartialReconciliation
         || ShapesWritten > 0
-        || DurationCellsWritten > 0;
+        || DurationCellsWritten > 0
+        || StyleKeyCellsWritten > 0;
 
     /// <summary>Creates a successful outcome.</summary>
     /// <param name="issues">The validation issues found, warnings included.</param>

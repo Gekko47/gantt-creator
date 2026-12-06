@@ -19,6 +19,17 @@ public class PngWriteSeam
         return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
     }
 
+    /// <summary>
+    /// Deletes the temporary file during cleanup. Overridable so a test can inject a
+    /// deletion failure; the writer never lets that failure replace its own outcome.
+    /// </summary>
+    /// <param name="tempPath">The temporary file to remove.</param>
+    public virtual void DeleteTemp(string tempPath)
+    {
+        ArgumentNullException.ThrowIfNull(tempPath);
+        File.Delete(tempPath);
+    }
+
     /// <summary>Replaces the target with the flushed temporary file atomically.</summary>
     /// <param name="tempPath">The fully written and verified temporary file.</param>
     /// <param name="targetPath">The user-chosen target path.</param>

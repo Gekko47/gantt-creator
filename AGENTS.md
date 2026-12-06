@@ -6,6 +6,8 @@ Detailed elaboration for each section below lives in the matching on-demand skil
 
 **Skill `00-ponytail` runs first.** Before any other skill, at session start, load and apply skill `00-ponytail` (canonical source `docs/00-PONYTAIL.md`); it is the driving skill — every task follows its minimal-diff ladder after the problem is understood, and all other skills are subordinate, loading on demand after it.
 
+**Analyzer suppressions.** "Never disable analyzers" (below) means never add a project-wide `NoWarn` entry or a suppression that hides a rule to force green. The approved form is an **inline, single-site `#pragma warning disable <ID>` with a written reason**, restored on the same path — the pattern the Office adapters already use for the COM-boundary `CA1031` cases, where a host failure must degrade to a typed refusal rather than escape into Excel. A new suppression needs the same written reason; a project-wide `NoWarn` needs an ADR.
+
 ## Source-of-truth order
 
 1. Current approved work item in `docs/work-items/`.
