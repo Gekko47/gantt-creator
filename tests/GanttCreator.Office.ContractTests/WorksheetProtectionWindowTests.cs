@@ -252,4 +252,54 @@ public class WorksheetProtectionWindowTests
         Assert.Equal(["Unprotect", "Protect"], port.Calls);
         Assert.Equal(chartA, port.LastChartRequested);
     }
+
+    /// <summary>
+    /// A refused close protect invalidates the chart's arming (R5.26 D9): the sheet is left
+    /// released, so the session must not keep believing the protection is its own.
+    /// </summary>
+    [Fact]
+    public void A_refused_protect_at_close_invalidates_the_arming()
+    {
+        FakeWorksheetProtectionPort port = new()
+        {
+            ProtectRefusal = ProtectionWriteRefusal.HostRejected,
+        };
+        ProtectionArmingState state = new();
+        state.MarkArmed();
+        WorksheetProtectionWindow window = new(port, state);
+
+        using (window.Open())
+        {
+        }
+
+        Assert.False(state.IsArmed);
+        Assert.False(port.State!.ContentsProtected);
+        Assert.Equal(["Unprotect", "Protect"], port.Calls);
+    }
+
+    /// <summary>
+    /// The invalidation records exactly one diagnostic line, so a failed close is diagnosable and
+    /// cannot be mistaken for a successful re-protect.
+    /// </summary>
+    [Fact]
+    public void A_refused_protect_at_close_is_recorded_once()
+    {
+        FakeWorksheetProtectionPort port = new()
+        {
+            ProtectRefusal = ProtectionWriteRefusal.HostRejected,
+        };
+        ProtectionArmingState state = new();
+        state.MarkArmed();
+        List<string> traces = [];
+        WorksheetProtectionWindow window = new(port, state, chart: null, trace: traces.Add);
+
+        using (window.Open())
+        {
+        }
+
+        Assert.Equal(
+            1,
+            traces.Count(line => line.Contains("refused=", StringComparison.Ordinal)
+                && line.Contains("arming=invalidated", StringComparison.Ordinal)));
+    }
 }

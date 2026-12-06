@@ -162,7 +162,25 @@ public sealed class WorksheetProtectionWindow(
         {
             long started = Stopwatch.GetTimestamp();
             ProtectionWriteOutcome protectedOutcome = _port.Protect(_repairCellsOnClose, _chart);
-            Record(protectedOutcome, "window protect");
+            if (protectedOutcome.Refusal is { } refusal)
+            {
+                // A failed close protect leaves the sheet released while the session believed the
+                // protection was ours. Invalidate that arming so ownership cannot be claimed with
+                // the sheet open; the next refresh re-arms and retries. A foreign-release window
+                // has no arming to invalidate, so it keeps the plain refusal line.
+                GanttChartId key = ProtectionArmingState.ArmingKeyFor(_chart);
+                if (_state.IsArmedFor(key))
+                {
+                    _state.InvalidateFor(key);
+                    _trace?.Invoke(
+                        "gantt.protection window protect refused=" + refusal + " arming=invalidated");
+                }
+                else
+                {
+                    _trace?.Invoke("gantt.protection window protect refused=" + refusal);
+                }
+            }
+
             _trace?.Invoke(string.Create(
                 CultureInfo.InvariantCulture,
                 $"gantt.protection window close protected={protectedOutcome.Succeeded} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
