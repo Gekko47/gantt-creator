@@ -327,3 +327,35 @@ Update this map in the same change as mapped responsibilities, entry points, tes
 - `TypeChangeHealCommand` (AddIn) is the change-path entry point, invoked by `GanttRefreshScheduler` before its one render or projection action.
 - `ISheetChangeAnalyzer.IsTypeColumnChange` identifies a Type-column burst.
 - Tests: `EntityTypeTransitionTests` (Core 17x17 matrix), `RibbonStateRepublishTests`, the scheduler and style-planner facts.
+
+## R5.26 additions (2026-12-06)
+
+The rows above are superseded in the respects below; no project boundary moved and no schema version changed.
+
+- **Core** gains `GanttProtectionSwitch` (`src/GanttCreator.Core/GanttProtectionSwitch.cs`), the one
+  `ProtectGanttSheet` parse authority: absent or unreadable means on, only an explicit trimmed,
+  case-insensitive `FALSE` opts out. `GanttRefreshOrchestrator` consumes it instead of a private
+  constant and predicate.
+- **Office** gains the injected open-time seam `IWorksheetProtectionReconciler` /
+  `WorksheetProtectionReconciler` (`src/GanttCreator.Office/`): one per-chart
+  `Read → Unprotect → Protect(repairCells: true)` cycle, success-gated, with no shape port and no
+  render. `WorksheetProtectionArming.Arm` is now success-gated too (a refused release never marks the
+  chart armed), and `WorksheetProtectionWindow` invalidates arming when the close protect is refused.
+- **Office** gains `IExcelApplicationAdapter.SubscribeWorkbookActivated` and
+  `ExcelApplicationAdapter.WorkbookActivatedSubscription`: an activation-only subscription fed by
+  `WorkbookActivate` and `WorkbookOpen`, inert when no application is available. Deactivate and
+  new-workbook stay on the snapshot-only subscription.
+- **AddIn**: `RibbonStateService` gains `SetProtectionReconciler`, `ReconcileProtection`,
+  `OnWorkbookActivated`, a chart-entry reconcile in `OnSheetActivated`, the cold-start reconcile in
+  `Activate`, and `Refresh(bool reloadSettings = true)`; `RibbonEventWiring` gains the sixth
+  activation-only handler; `AddInHost` constructs and injects the live reconciler.
+  `ProtectionPreferences.Shared.Reset()` now runs on a workbook-state change before the reconcile.
+- **Removed**: `RefreshSheetCommand.RepairOutlineSymbols` and its source pin; the outline symbols are
+  restored by the reconcile's `Protect(repairCells: true)`.
+- **Tests**: `GanttProtectionSwitchTests` (Core); `WorksheetProtectionArmingTests` and
+  `WorksheetProtectionReconcilerTests` plus the extended window and orchestrator protection facts,
+  and `ExcelApplicationAdapterTests`' activation facts (Office.ContractTests); the activation,
+  preference, wiring and no-schedule facts (AddIn.Tests); the `ProtectionGuardFirstTests` exception
+  classification (Architecture.Tests); and `OpenTimeProtectionReconcileIntegrationTests`
+  (`tests/GanttCreator.Office.IntegrationTests`, the `OfficeIntegration` trait) for the live
+  save/reopen, password, opt-out and second-chart cases.
