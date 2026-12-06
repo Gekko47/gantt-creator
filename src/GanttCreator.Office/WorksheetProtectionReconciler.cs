@@ -73,7 +73,8 @@ public sealed class WorksheetProtectionReconciler(
         // The whole cycle runs inside the same depth-nested window the commands use, so every exit
         // path after a successful release re-applies protection on the way out (review F2). Its
         // trace is suppressed because the reconcile owns the one diagnostic line per outcome.
-        WorksheetProtectionWindow window = new(_port, _arming, chart, trace: null);
+        WorksheetProtectionWindow window = new(
+            _port, _arming, chart, trace: null, ownership: _ownership);
         using (window.Open(repairCells: true, releaseForeignProtection: true))
         {
             WorksheetProtectionState? live = window.ProtectionAtOpen;
@@ -132,11 +133,9 @@ public sealed class WorksheetProtectionReconciler(
             return true;
         }
 
-        // The sheet is now released but not protected by the add-in. Claiming either fact would
-        // describe a state the host refused, so clear both memories (the window does too, from F4)
-        // and record the one protect-refusal line.
-        _ownership.Set(false, chart);
-        _arming.InvalidateFor(key);
+        // The sheet is now released but not protected by the add-in. The window cleared both
+        // session memories on its refused protect (F4), so no claim outlives the state it
+        // describes; record the one protect-refusal line.
         _trace?.Invoke(
             "gantt.protection reconcile refused="
             + (window.CloseOutcome?.Refusal ?? ProtectionWriteRefusal.HostRejected)

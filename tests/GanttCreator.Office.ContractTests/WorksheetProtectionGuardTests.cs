@@ -437,6 +437,42 @@ public class WorksheetProtectionGuardTests
         Assert.Equal("Gantt Data (2)", guard.LastSheetName);
     }
 
+    /// <summary>
+    /// A refused close protect clears the chart's ownership with its arming, so the guard stops
+    /// authorising that chart and the command keeps the actionable refusal (review F4).
+    /// </summary>
+    [Fact]
+    public void A_refused_close_protect_makes_the_guard_refuse_the_chart_again()
+    {
+        var ownership = new ProtectionOwnershipSource();
+        var chart = new GanttCreator.Core.GanttChartRef(
+            GanttCreator.Core.GanttChartId.New(),
+            "Gantt Data (2)",
+            "tblGanttData_2");
+        ownership.Set(true, chart);
+        ProtectionArmingState arming = new();
+        arming.MarkArmedFor(chart.Id);
+        FakeWorksheetProtectionPort port = new()
+        {
+            State = new WorksheetProtectionState(true, true),
+            ProtectRefusal = ProtectionWriteRefusal.HostRejected,
+        };
+        WorksheetProtectionWindow window = new(
+            port, arming, chart, trace: null, ownership: ownership);
+
+        using (window.Open())
+        {
+        }
+
+        Assert.False(arming.IsArmedFor(chart.Id));
+        Assert.False(ownership.IsOwnedFor(chart));
+
+        TestableGuard guard = OwnedGuard(ownership);
+        guard.SheetByNameReturnValue = new Mock<Excel._Worksheet>().Object;
+
+        Assert.Equal(ProtectionGuardOutcome.SheetProtected, guard.QueryForChart(chart));
+    }
+
 
     /// <summary>
     /// A guard whose protection-probe seams are injectable, so the contract test

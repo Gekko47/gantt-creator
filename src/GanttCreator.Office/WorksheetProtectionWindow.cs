@@ -40,16 +40,23 @@ namespace GanttCreator.Office;
 /// and re-protect another's.
 /// </param>
 /// <param name="trace">Optional technical-record sink for the window's own records.</param>
+/// <param name="ownership">
+/// The session's ownership memory for this chart, or <see langword="null"/> when the caller has none.
+/// A refused close protect clears it together with the arming, so the guard cannot authorise a sheet
+/// the add-in no longer protects (review F4).
+/// </param>
 public sealed class WorksheetProtectionWindow(
     IWorksheetProtectionPort port,
     ProtectionArmingState state,
     GanttChartRef? chart = null,
-    Action<string>? trace = null)
+    Action<string>? trace = null,
+    ProtectionOwnershipSource? ownership = null)
 {
     private readonly IWorksheetProtectionPort _port = port ?? throw new ArgumentNullException(nameof(port));
     private readonly ProtectionArmingState _state = state ?? throw new ArgumentNullException(nameof(state));
     private readonly Action<string>? _trace = trace;
     private readonly GanttChartRef? _chart = chart;
+    private readonly ProtectionOwnershipSource? _ownership = ownership;
     private int _depth;
 
     /// <summary>
@@ -195,26 +202,33 @@ public sealed class WorksheetProtectionWindow(
             if (protectedOutcome.Refusal is { } refusal)
             {
                 // A failed close protect leaves the sheet released while the session believed the
-                // protection was ours. Invalidate that arming so ownership cannot be claimed with
-                // the sheet open; the next refresh re-arms and retries. A foreign-release window
-                // has no arming to invalidate, so it keeps the plain refusal line.
+                // protection was ours. Clear BOTH session memories so the guard cannot authorise a
+                // sheet the add-in no longer protects; the next refresh re-arms and retries. A
+                // foreign-release window has no arming to invalidate, so it keeps the plain line.
                 GanttChartId key = ProtectionArmingState.ArmingKeyFor(_chart);
-                if (_state.IsArmedFor(key))
-                {
-                    _state.InvalidateFor(key);
-                    _trace?.Invoke(
-                        "gantt.protection window protect refused=" + refusal + " arming=invalidated");
-                }
-                else
-                {
-                    _trace?.Invoke("gantt.protection window protect refused=" + refusal);
-                }
+                bool wasArmed = _state.IsArmedFor(key);
+                InvalidateProtection(key);
+                _trace?.Invoke(
+                    wasArmed
+                        ? "gantt.protection window protect refused=" + refusal + " arming=invalidated"
+                        : "gantt.protection window protect refused=" + refusal);
             }
 
             _trace?.Invoke(string.Create(
                 CultureInfo.InvariantCulture,
                 $"gantt.protection window close protected={protectedOutcome.Succeeded} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
         }
+    }
+
+    /// <summary>
+    /// Forgets this chart's arming and ownership together after a refused protect, so the two
+    /// session memories cannot disagree about whether the add-in protects the sheet (review F4).
+    /// </summary>
+    /// <param name="key">The chart's arming key.</param>
+    private void InvalidateProtection(GanttChartId key)
+    {
+        _state.InvalidateFor(key);
+        _ownership?.Set(false, _chart);
     }
 
     /// <summary>Records a protection write that did not succeed, or nothing when it did.</summary>

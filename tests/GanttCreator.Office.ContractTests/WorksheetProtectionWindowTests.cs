@@ -302,4 +302,52 @@ public class WorksheetProtectionWindowTests
             traces.Count(line => line.Contains("refused=", StringComparison.Ordinal)
                 && line.Contains("arming=invalidated", StringComparison.Ordinal)));
     }
+
+    /// <summary>
+    /// A refused close protect clears BOTH session memories, so the guard cannot authorise a sheet
+    /// the add-in no longer protects (review F4).
+    /// </summary>
+    [Fact]
+    public void A_refused_protect_at_close_clears_ownership_and_arming()
+    {
+        FakeWorksheetProtectionPort port = new()
+        {
+            ProtectRefusal = ProtectionWriteRefusal.HostRejected,
+        };
+        ProtectionArmingState state = new();
+        state.MarkArmed();
+        ProtectionOwnershipSource ownership = new();
+        ownership.Set(true);
+        WorksheetProtectionWindow window = new(
+            port, state, chart: null, trace: null, ownership: ownership);
+
+        using (window.Open())
+        {
+        }
+
+        Assert.False(state.IsArmed);
+        Assert.False(ownership.AddInOwnsProtection);
+    }
+
+    /// <summary>
+    /// The successful counterpart: a close that protects leaves both memories set (review F4).
+    /// </summary>
+    [Fact]
+    public void A_successful_close_leaves_ownership_and_arming_true()
+    {
+        FakeWorksheetProtectionPort port = new();
+        ProtectionArmingState state = new();
+        state.MarkArmed();
+        ProtectionOwnershipSource ownership = new();
+        ownership.Set(true);
+        WorksheetProtectionWindow window = new(
+            port, state, chart: null, trace: null, ownership: ownership);
+
+        using (window.Open())
+        {
+        }
+
+        Assert.True(state.IsArmed);
+        Assert.True(ownership.AddInOwnsProtection);
+    }
 }
