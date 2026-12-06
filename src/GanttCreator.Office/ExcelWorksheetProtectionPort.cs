@@ -38,9 +38,13 @@ namespace GanttCreator.Office;
 /// is fully protected until <c>Protect</c> is called again.
 /// </para>
 /// <para>
-/// <b>No password.</b> ADR-0055 makes this accidental-edit prevention, not a security control: a
-/// password this add-in does not store could never be re-entered, so the workbook would be
-/// permanently unprotectable by the user. Both directions pass <see cref="Type.Missing"/>.
+/// <b>No password on protect; a fixed sentinel on release.</b> ADR-0055 makes this accidental-edit
+/// prevention, not a security control: a password this add-in does not store could never be
+/// re-entered, so the workbook would be permanently unprotectable by the user. <c>Protect</c> still
+/// passes no password. The release passes <see cref="WorksheetProtectionReleaseSentinel"/> because
+/// <see cref="Type.Missing"/> makes Excel prompt on a user-protected sheet (measured 6.6 s to 71 s
+/// stalls), while a supplied password is compared and refuses immediately (<c>0x800A03EC</c>) and
+/// the add-in's own passwordless protection accepts it.
 /// </para>
 /// <param name="preferences">
 /// The user's two protection toggles, or <see langword="null"/> for
@@ -665,10 +669,32 @@ public class ExcelWorksheetProtectionPort(
 
     /// <summary>Removes protection. Test seam over <c>Worksheet.Unprotect</c>.</summary>
     /// <param name="sheet">The worksheet to unprotect.</param>
+    /// <remarks>
+    /// Always supplies <see cref="WorksheetProtectionReleaseSentinel.Value"/>, never
+    /// <see cref="Type.Missing"/>. An omitted password makes Excel show its password dialog on a
+    /// user-protected sheet: the R5.26 probe measured 6.6 s in one run and 71.4 s in another, and
+    /// the host does not reliably raise when the sheet stays protected. A supplied password is
+    /// compared and refused immediately (measured 53 ms, <c>0x800A03EC</c>), while the add-in's own
+    /// passwordless protection accepts it (measured 0.9 ms). Success is still judged by the
+    /// observed protection flags, never by the exception's text.
+    /// </remarks>
     internal virtual void UnprotectWorksheet(Excel._Worksheet sheet)
     {
         ArgumentNullException.ThrowIfNull(sheet);
 
-        sheet.Unprotect(Type.Missing);
+        ApplyUnprotect(sheet, WorksheetProtectionReleaseSentinel.Value);
+    }
+
+    /// <summary>
+    /// Applies the release. Test seam over <c>Worksheet.Unprotect</c>, whose optional
+    /// <c>Password</c> argument cannot be expressed in a Moq expression.
+    /// </summary>
+    /// <param name="sheet">The worksheet to unprotect.</param>
+    /// <param name="password">The exact password passed to the host.</param>
+    internal virtual void ApplyUnprotect(Excel._Worksheet sheet, string password)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+
+        sheet.Unprotect(password);
     }
 }

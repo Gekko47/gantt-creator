@@ -541,4 +541,96 @@ public class ExcelWorksheetProtectionPortTests
         Assert.Contains("protect", port.Calls);
         Assert.Contains("cellsUnlocked=refused", Assert.Single(trace), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// The protection port with only the host calls beneath it substituted, so the release argument
+    /// and the release/re-protect cycle are observable without a COM host.
+    /// </summary>
+    private sealed class WindowPort(object? application)
+        : ExcelWorksheetProtectionPort(application)
+    {
+        /// <summary>Gets or sets whether the sheet currently reports itself protected.</summary>
+        public bool Protected { get; set; }
+
+        /// <summary>Gets the password the last release passed to the host.</summary>
+        public string? ReleasedWith { get; private set; }
+
+        internal override Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets, GanttChartRef? chart) =>
+            new Mock<Excel._Worksheet>().Object;
+
+        internal override bool ReadContentsProtected(Excel._Worksheet sheet) => Protected;
+
+        internal override bool ReadShapesProtected(Excel._Worksheet sheet) => Protected;
+
+        internal override bool UnlockTableCells(Excel._Worksheet sheet) => true;
+
+        internal override bool? ReadOutlineSymbolsEnabled(Excel._Worksheet sheet) => true;
+
+        internal override bool SetOutlineSymbolsEnabled(Excel._Worksheet sheet) => true;
+
+        internal override void ApplyProtect(
+            Excel._Worksheet sheet,
+            bool drawingObjectsProtected,
+            bool contentsProtected) => Protected = true;
+
+        internal override void ApplyUnprotect(Excel._Worksheet sheet, string password)
+        {
+            ReleasedWith = password;
+            Protected = false;
+        }
+    }
+
+    /// <summary>
+    /// Sentry: the release sentinel stays exactly 240 ASCII characters and keeps its namespaced
+    /// prefix, so a later shortening — or drift above Excel's 255-character limit — is caught here.
+    /// </summary>
+    [Fact]
+    public void The_release_sentinel_is_a_240_character_namespaced_ascii_value()
+    {
+        string sentinel = WorksheetProtectionReleaseSentinel.Value;
+
+        Assert.Equal(240, WorksheetProtectionReleaseSentinel.Length);
+        Assert.Equal(240, sentinel.Length);
+        Assert.StartsWith(WorksheetProtectionReleaseSentinel.Prefix, sentinel, StringComparison.Ordinal);
+        Assert.All(
+            sentinel,
+            character => Assert.True(character < 128, "a non-ASCII character reached the sentinel"));
+    }
+
+    /// <summary>
+    /// The port passes the namespaced sentinel to <c>Worksheet.Unprotect</c>, never
+    /// <see cref="Type.Missing"/>: an omitted password makes the host prompt (R5.26 measurement).
+    /// </summary>
+    [Fact]
+    public void Unprotect_passes_the_namespaced_release_sentinel_instead_of_Type_Missing()
+    {
+        var port = new WindowPort(ActiveApplication().Object);
+
+        ProtectionWriteOutcome outcome = port.Unprotect();
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
+        Assert.Equal(WorksheetProtectionReleaseSentinel.Value, port.ReleasedWith);
+        Assert.IsType<string>(port.ReleasedWith);
+    }
+
+    /// <summary>
+    /// The normal path: an armed window releases the passwordless sheet with the sentinel and
+    /// re-protects it on close.
+    /// </summary>
+    [Fact]
+    public void A_passwordless_sheet_releases_and_reprotects_through_the_window_with_the_sentinel()
+    {
+        var port = new WindowPort(ActiveApplication().Object) { Protected = true };
+        ProtectionArmingState state = new();
+        state.MarkArmed();
+        WorksheetProtectionWindow window = new(port, state);
+
+        using (window.Open())
+        {
+            Assert.False(port.Protected);
+            Assert.Equal(WorksheetProtectionReleaseSentinel.Value, port.ReleasedWith);
+        }
+
+        Assert.True(port.Protected);
+    }
 }

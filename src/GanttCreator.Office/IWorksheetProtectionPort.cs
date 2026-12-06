@@ -113,7 +113,49 @@ public interface IWorksheetProtectionPort
     /// <summary>Removes protection from one chart's worksheet.</summary>
     /// <param name="chart">The chart, or <see langword="null"/> for the workbook's first chart.</param>
     /// <returns>The typed result.</returns>
+    /// <remarks>
+    /// The release supplies the deterministic sentinel password
+    /// (<see cref="WorksheetProtectionReleaseSentinel"/>), never <see cref="Type.Missing"/>: an
+    /// omitted password makes Excel prompt on a user-protected sheet, while a supplied password is
+    /// compared and refused immediately (ADR-0055).
+    /// </remarks>
     ProtectionWriteOutcome Unprotect(GanttChartRef? chart = null);
+}
+
+/// <summary>
+/// The one password the add-in supplies to <c>Worksheet.Unprotect</c> (ADR-0055, amended
+/// 2026-12-06).
+/// </summary>
+/// <remarks>
+/// <para>
+/// <c>Type.Missing</c> makes Excel prompt for a password on a user-protected sheet: the R5.26 live
+/// probe measured the release returning after 6.6 s in one run and blocking 71.4 s in another, and
+/// the host does not reliably raise when the sheet stays protected. A supplied password is compared
+/// instead of prompted for, so a wrong password raises <c>0x800A03EC</c> immediately (measured
+/// 53 ms on 2026-12-06) while the add-in's own passwordless protection accepts it (measured 0.9 ms).
+/// </para>
+/// <para>
+/// <b>Deterministic and namespaced on purpose.</b> It is a fixed 240-character ASCII value: within
+/// Excel's 255-character password limit, far beyond any plausible user password, and stable so a
+/// release is reproducible. The accepted theoretical collision is a user who deliberately sets
+/// this exact string as their sheet password; the observed-release rule still requires the sheet
+/// to be observably unprotected before ownership is claimed, and the add-in immediately re-protects
+/// it. A user-set password is never guessed and never left unlocked.
+/// </para>
+/// </remarks>
+internal static class WorksheetProtectionReleaseSentinel
+{
+    /// <summary>The namespaced prefix every sentinel value carries.</summary>
+    public const string Prefix = "gantt-creator/release-sentinel/v1:";
+
+    /// <summary>
+    /// The sentinel length. Below Excel's 255-character password limit: the earlier 292-character
+    /// probe raised <c>0x800A03EC</c> even on the add-in's own passwordless protection.
+    /// </summary>
+    public const int Length = 240;
+
+    /// <summary>The deterministic release password: the prefix padded with <c>-</c> to <see cref="Length"/>.</summary>
+    public static string Value { get; } = Prefix.PadRight(Length, '-');
 }
 
 /// <summary>

@@ -263,6 +263,34 @@ public class WorksheetProtectionReconcilerTests
             port.ChartsRequested);
     }
 
+    /// <summary>
+    /// A sentinel release that leaves the sheet protected is a host refusal: the reconcile reports
+    /// <c>HostRejected</c>, arms nothing and owns nothing, so the guard keeps the typed
+    /// <c>TargetProtected</c> answer asserted end-to-end by
+    /// <c>GanttRefreshOrchestratorTests.A_refused_release_that_returns_silently_still_yields_target_protected</c>.
+    /// </summary>
+    [Fact]
+    public void A_sentinel_release_that_leaves_the_sheet_protected_is_HostRejected_and_claims_nothing()
+    {
+        FakeWorksheetProtectionPort port = Protected();
+        port.UnprotectLeavesProtected = true;
+        List<string> traces = [];
+        WorksheetProtectionReconciler reconciler = Build(
+            port, out ProtectionArmingState arming, out ProtectionOwnershipSource ownership, traces.Add);
+        GanttChartRef chart = Chart('1', "Gantt 1");
+
+        bool adopted = reconciler.TryAdopt(chart, protects: true);
+
+        Assert.False(adopted);
+        Assert.Equal(["Read", "Unprotect", "Read"], port.Calls);
+        Assert.Equal(0, port.ProtectCount);
+        Assert.False(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
+        Assert.False(ownership.IsOwnedFor(chart));
+        Assert.Contains(
+            traces,
+            line => line.Contains("refused=HostRejected step=release", StringComparison.Ordinal));
+    }
+
     private static FakeWorksheetProtectionPort Protected() =>
         new() { State = new WorksheetProtectionState(ContentsProtected: true, ShapesProtected: true) };
 

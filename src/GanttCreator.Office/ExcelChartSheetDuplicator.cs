@@ -381,11 +381,14 @@ public class ExcelChartSheetDuplicator(
     /// <summary>Releases the copy's inherited sheet protection.</summary>
     /// <param name="copy">The freshly copied worksheet.</param>
     /// <remarks>
-    /// The add-in protects without a password, so a plain <c>Unprotect</c> is the release the
-    /// protection window would perform. A user password makes this throw, and the duplicate is
-    /// refused rather than leaving a copy the refresh cannot render.
+    /// The add-in protects without a password, so the release supplies the one deterministic
+    /// sentinel password every release path uses (<see cref="WorksheetProtectionReleaseSentinel"/>).
+    /// A plain <c>Unprotect()</c> would make the host prompt on a user-protected source, while the
+    /// attempt costs one comparison and refuses immediately when the user set a password; the
+    /// duplicate is then refused rather than leaving a copy the refresh cannot render.
     /// </remarks>
-    internal virtual void UnprotectCopy(Excel.Worksheet copy) => copy.Unprotect();
+    internal virtual void UnprotectCopy(Excel.Worksheet copy) =>
+        copy.Unprotect(WorksheetProtectionReleaseSentinel.Value);
 
     /// <summary>Reads the active sheet after a copy. Test seam over <c>Application.ActiveSheet</c>.</summary>
     /// <param name="application">The application object.</param>
