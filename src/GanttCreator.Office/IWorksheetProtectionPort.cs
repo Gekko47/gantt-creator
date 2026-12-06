@@ -183,3 +183,28 @@ internal static class ProtectionReleaseObservation
             ? "unreadable"
             : "contents=" + observed.ContentsProtected + " shapes=" + observed.ShapesProtected;
 }
+
+/// <summary>
+/// Proves a protect from the host's observed state rather than from the absence of an exception.
+/// </summary>
+/// <remarks>
+/// The release side already has a measured silent failure (R5.26 gate, 2026-12-06); the protect side
+/// is the same class of host behaviour and must not be trusted on a non-throwing call either. One
+/// predicate is shared by the live port and the reconcile's proof so the rule cannot drift into two
+/// copies (review F3).
+/// </remarks>
+internal static class ProtectionWriteObservation
+{
+    /// <summary>Whether the host reports exactly the protection the write requested.</summary>
+    /// <param name="observed">The protection state read after the protect, or <see langword="null"/>.</param>
+    /// <param name="expectedContents">Whether <c>ProtectContents</c> was requested.</param>
+    /// <param name="expectedShapes">Whether <c>ProtectDrawingObjects</c> was requested.</param>
+    /// <returns><see langword="true"/> only when both observed flags equal the requested ones.</returns>
+    public static bool IsObserved(
+        WorksheetProtectionState? observed,
+        bool expectedContents,
+        bool expectedShapes) =>
+        observed is { } state
+        && state.ContentsProtected == expectedContents
+        && state.ShapesProtected == expectedShapes;
+}

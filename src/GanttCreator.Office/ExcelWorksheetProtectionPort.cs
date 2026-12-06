@@ -458,7 +458,12 @@ public class ExcelWorksheetProtectionPort(
             try
             {
                 UnprotectWorksheet(sheet);
-                cycled = true;
+
+                // Success is OBSERVED, not inferred from Unprotect not throwing: the live host
+                // returned without raising while the sheet stayed protected (R5.26 gate). The
+                // released-state predicate is the same one the reconcile uses (review F3).
+                cycled = ProtectionReleaseObservation.IsReleased(
+                    new WorksheetProtectionState(ReadContentsProtected(sheet), ReadShapesProtected(sheet)));
             }
             catch (Exception exception) when (exception is COMException or InvalidOperationException)
             {
@@ -487,6 +492,12 @@ public class ExcelWorksheetProtectionPort(
 
         ApplyProtect(sheet, chartLocked, sheetCellsLocked);
         long protectDone = Stopwatch.GetTimestamp();
+
+        // Success is observed from the host, not inferred from Protect returning. A protect that
+        // returns without applying the requested flags must not claim "ok" or let the caller claim
+        // ownership (review F3).
+        WorksheetProtectionState observedState = new(ReadContentsProtected(sheet), ReadShapesProtected(sheet));
+        bool protectObserved = ProtectionWriteObservation.IsObserved(observedState, sheetCellsLocked, chartLocked);
 
         bool setAfter = SetOutlineSymbolsEnabled(sheet);
         bool? enabledAfter = ReadOutlineSymbolsEnabled(sheet);
@@ -524,12 +535,21 @@ public class ExcelWorksheetProtectionPort(
             + Describe(enabledAfter)
             + " cycled="
             + DescribeCycle(cycled)
+            + " observed="
+            + ProtectionReleaseObservation.Describe(observedState)
             + " unlockms="
             + unlockMs
             + " protectms="
             + protectMs
             + " outlinems="
             + outlineMs);
+
+        // The trace above is the one diagnostic line; the refusal below is what turns a silent
+        // host no-op into the typed HostRejected outcome at Protect.
+        if (!protectObserved)
+        {
+            throw new InvalidOperationException("The host did not apply the requested protection.");
+        }
 
         static string Describe(bool? value)
         {

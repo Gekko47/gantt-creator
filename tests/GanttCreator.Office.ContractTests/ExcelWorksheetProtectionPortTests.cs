@@ -65,6 +65,35 @@ public class ExcelWorksheetProtectionPortTests
         internal override void UnprotectWorksheet(Excel._Worksheet sheet) => UnprotectCalled = true;
     }
 
+    /// <summary>
+    /// A port whose protect seam returns without applying any state, modelling a host that accepts
+    /// the call and leaves the sheet unprotected (review F3).
+    /// </summary>
+    private sealed class SilentProtectPort(object? application, List<string> trace)
+        : ExcelWorksheetProtectionPort(application, trace.Add)
+    {
+        internal override Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets, GanttChartRef? chart) =>
+            new Mock<Excel._Worksheet>().Object;
+
+        internal override bool ReadContentsProtected(Excel._Worksheet sheet) => false;
+
+        internal override bool ReadShapesProtected(Excel._Worksheet sheet) => false;
+
+        internal override bool UnlockTableCells(Excel._Worksheet sheet) => true;
+
+        internal override bool? ReadOutlineSymbolsEnabled(Excel._Worksheet sheet) => true;
+
+        internal override bool SetOutlineSymbolsEnabled(Excel._Worksheet sheet) => true;
+
+        internal override void ApplyProtect(
+            Excel._Worksheet sheet,
+            bool drawingObjectsProtected,
+            bool contentsProtected)
+        {
+            // Deliberately empty: the host did not raise and did not apply the flags.
+        }
+    }
+
     private static Mock<Excel.Application> ActiveApplication()
     {
         var workbook = new Mock<Excel.Workbook>();
@@ -202,6 +231,25 @@ public class ExcelWorksheetProtectionPortTests
     }
 
     /// <summary>
+    /// A protect that returns without applying the requested state is a refusal, not a success
+    /// (review F3).
+    /// </summary>
+    [Fact]
+    public void A_protect_that_applies_no_state_is_reported_as_refused()
+    {
+        List<string> trace = [];
+        var port = new SilentProtectPort(ActiveApplication().Object, trace);
+
+        ProtectionWriteOutcome outcome = port.Protect();
+
+        Assert.Equal(ProtectionWriteRefusal.HostRejected, outcome.Refusal);
+        Assert.Contains(
+            "observed=contents=False shapes=False",
+            Assert.Single(trace),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A port whose Protect runs the REAL outline-symbol logic, with only the host calls beneath it
     /// substituted, so the diagnostic line and the refusal behaviour around it are observable.
     /// </summary>
@@ -244,7 +292,11 @@ public class ExcelWorksheetProtectionPortTests
         internal override Excel._Worksheet? FindGanttWorksheet(Excel.Sheets sheets, GanttChartRef? chart) =>
             new Mock<Excel._Worksheet>().Object;
 
-        internal override bool ReadContentsProtected(Excel._Worksheet sheet) => Protected;
+        internal override bool ReadContentsProtected(Excel._Worksheet sheet) =>
+            AppliedContents ?? Protected;
+
+        internal override bool ReadShapesProtected(Excel._Worksheet sheet) =>
+            AppliedDrawingObjects ?? Protected;
 
         /// <summary>Gets the CHART toggle the protect was applied with.</summary>
         public bool? AppliedDrawingObjects { get; private set; }
@@ -280,6 +332,8 @@ public class ExcelWorksheetProtectionPortTests
             }
 
             Protected = false;
+            AppliedContents = null;
+            AppliedDrawingObjects = null;
         }
 
         internal override bool? ReadOutlineSymbolsEnabled(Excel._Worksheet sheet) =>

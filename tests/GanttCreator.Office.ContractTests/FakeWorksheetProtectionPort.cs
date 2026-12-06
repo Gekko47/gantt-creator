@@ -19,6 +19,13 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
     /// <summary>The refusal <see cref="Protect"/> returns, or <see langword="null"/> to succeed.</summary>
     public ProtectionWriteRefusal? ProtectRefusal { get; set; }
 
+    /// <summary>
+    /// Whether <see cref="Protect"/> returns without applying any state, modelling a host that
+    /// accepts the call and leaves the sheet unprotected (review F3). The port's contract reports
+    /// that as a host refusal, so the fake returns one rather than success.
+    /// </summary>
+    public bool ProtectLeavesUnprotected { get; set; }
+
     /// <summary>The refusal <see cref="Unprotect"/> returns, or <see langword="null"/> to succeed.</summary>
     public ProtectionWriteRefusal? UnprotectRefusal { get; set; }
 
@@ -76,6 +83,11 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
         if (ProtectRefusal is { } refusal)
         {
             return ProtectionWriteOutcome.Refused(refusal);
+        }
+
+        if (ProtectLeavesUnprotected)
+        {
+            return ProtectionWriteOutcome.Refused(ProtectionWriteRefusal.HostRejected);
         }
 
         State = new WorksheetProtectionState(true, true);

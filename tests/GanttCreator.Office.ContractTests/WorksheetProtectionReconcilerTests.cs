@@ -161,6 +161,32 @@ public class WorksheetProtectionReconcilerTests
             line => line.Contains("step=protect", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// A protect that returns without applying any state is a refusal: nothing is claimed and the
+    /// one protect-refusal line is recorded (review F3).
+    /// </summary>
+    [Fact]
+    public void TryAdopt_does_not_claim_when_the_protect_leaves_the_sheet_unprotected()
+    {
+        FakeWorksheetProtectionPort port = Protected();
+        port.ProtectLeavesUnprotected = true;
+        List<string> traces = [];
+        WorksheetProtectionReconciler reconciler = Build(
+            port, out ProtectionArmingState arming, out ProtectionOwnershipSource ownership, traces.Add);
+        GanttChartRef chart = Chart('1', "Gantt 1");
+
+        bool adopted = reconciler.TryAdopt(chart, protects: true);
+
+        Assert.False(adopted);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
+        Assert.False(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
+        Assert.False(ownership.IsOwnedFor(chart));
+        _ = Assert.Single(traces);
+        Assert.Contains(
+            traces,
+            line => line.Contains("step=protect", StringComparison.Ordinal));
+    }
+
     /// <summary>The workbook opted out, so the reconcile makes no host call at all.</summary>
     [Fact]
     public void TryAdopt_no_op_when_the_marker_is_false()
