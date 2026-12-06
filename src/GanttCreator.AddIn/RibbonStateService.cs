@@ -3618,6 +3618,12 @@ internal class RibbonStateService
         // refresh release and re-apply the protection on the sheet it actually has.
         RefreshSheetCommand.ResetProtectionArming();
 
+        // R5.26 D7: the two toggles describe ONE sheet's protection. Without this reset a
+        // ChartLocked=false set in the previous workbook decides this workbook's DrawingObjects,
+        // so an open would re-protect with a weaker chart lock the user never chose here. Reset
+        // BEFORE any protect runs in the refresh below.
+        ProtectionPreferences.Shared.Reset();
+
         // Reported 2026-11-09: "the first load from save the host +/- collapse expand buttons are
         // locked". EnableOutlining is refused while protected and is not saved with the worksheet,
         // so the reopened sheet has the symbols off and only a protect on an UNPROTECTED sheet can

@@ -26,6 +26,7 @@ public sealed class RibbonStatePreferenceTests : IDisposable
     public void Dispose()
     {
         RibbonStateService.Reset();
+        ProtectionPreferences.Shared.Reset();
         GC.SuppressFinalize(this);
     }
     /// <summary>
@@ -413,6 +414,36 @@ public sealed class RibbonStatePreferenceTests : IDisposable
         adapter.RaiseWorkbookStateChanged();
 
         Assert.False(service.ChartRenderCurrent);
+    }
+
+    /// <summary>
+    /// R5.26 D7: the protection toggles describe one sheet, so a workbook change restores their
+    /// defaults before any protect work runs. Otherwise a <c>ChartLocked=false</c> set in the
+    /// previous workbook decides this workbook's <c>DrawingObjects</c>.
+    /// </summary>
+    /// <remarks>
+    /// The phase-5 reconciler consumes these values; until it exists this fact proves the reset
+    /// itself, which is the ordering the reconcile depends on.
+    /// </remarks>
+    [Fact]
+    public void A_workbook_change_resets_the_chart_toggle_before_the_reconcile()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        _ = Arm(adapter);
+        try
+        {
+            ProtectionPreferences.Shared.ChartLocked = false;
+            ProtectionPreferences.Shared.CellsUnlocked = true;
+
+            adapter.RaiseWorkbookStateChanged();
+
+            Assert.True(ProtectionPreferences.Shared.ChartLocked);
+            Assert.False(ProtectionPreferences.Shared.CellsUnlocked);
+        }
+        finally
+        {
+            ProtectionPreferences.Shared.Reset();
+        }
     }
 
     /// <summary>
