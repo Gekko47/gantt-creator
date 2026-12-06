@@ -3757,14 +3757,6 @@ internal class RibbonStateService
         // BEFORE any protect runs in the refresh below.
         ProtectionPreferences.Shared.Reset();
 
-        // Reported 2026-11-09: "the first load from save the host +/- collapse expand buttons are
-        // locked". EnableOutlining is refused while protected and is not saved with the worksheet,
-        // so the reopened sheet has the symbols off and only a protect on an UNPROTECTED sheet can
-        // restore them. This runs BEFORE Refresh, because a refresh may refuse early (an unreadable
-        // configuration, a blocked row) and leave the user with greyed-out buttons and no way to
-        // fold a section. It is inert on an unprotected sheet.
-        RefreshSheetCommand.RepairOutlineSymbols();
-
         // R8.8: the chart-current fact belongs to the workbook it was recorded for, so a
         // switch clears it until the new workbook's first completed refresh marks its own.
         ChartRenderCurrent = false;
