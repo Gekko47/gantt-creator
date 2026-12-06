@@ -83,6 +83,32 @@ public class WorksheetProtectionArmingTests
     }
 
     /// <summary>
+    /// A refused release records the state it read and one refusal line, not a duplicate
+    /// <c>reprotect</c> line as well (review F7).
+    /// </summary>
+    [Fact]
+    public void Arm_records_one_refusal_line_when_the_release_is_refused()
+    {
+        FakeWorksheetProtectionPort port = new()
+        {
+            State = new WorksheetProtectionState(ContentsProtected: true, ShapesProtected: true),
+            UnprotectRefusal = ProtectionWriteRefusal.HostRejected,
+        };
+        List<string> traces = [];
+        WorksheetProtectionArming arming = Build(port, out _, out _, traces.Add);
+
+        arming.Arm(protects: true);
+
+        Assert.DoesNotContain(traces, line => line.Contains("reprotect", StringComparison.Ordinal));
+        _ = Assert.Single(
+            traces,
+            line => line.Contains("not-owned reason=release-refused", StringComparison.Ordinal));
+        _ = Assert.Single(
+            traces,
+            line => line.Contains("gantt.protection arm contents=", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The shape sweep belongs to the release's success path, so a refused release never reaches it.
     /// </summary>
     [Fact]

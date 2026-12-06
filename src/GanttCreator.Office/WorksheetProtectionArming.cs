@@ -145,7 +145,6 @@ public sealed class WorksheetProtectionArming(
         if (live.ContentsProtected || live.ShapesProtected)
         {
             ProtectionWriteOutcome released = _port.Unprotect(chart);
-            Record(released, "reprotect");
 
             // Success must be OBSERVED, not inferred from Unprotect not throwing. The live host
             // (R5.26 gate, 2026-12-06) returned without raising while the sheet stayed protected.
