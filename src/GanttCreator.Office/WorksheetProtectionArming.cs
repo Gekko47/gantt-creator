@@ -82,10 +82,12 @@ public sealed class WorksheetProtectionArming(
     /// before ADR-0055 can be reached.
     /// </para>
     /// <para>
-    /// <b>Arming is success-gated.</b> The chart is marked armed only after the sheet was read and
-    /// either was already unprotected or was released successfully. An unreadable sheet records
-    /// nothing, and a refused release — typically a password this add-in does not have — records
-    /// nothing and leaves the chart unarmed, so the guard keeps the actionable
+    /// <b>Arming is success-gated, and success is observed.</b> The chart is marked armed only after
+    /// the sheet was read and either was already unprotected or was released and then re-read as
+    /// unprotected. <c>Unprotect</c> returning without raising is not proof: the live host can return
+    /// while the sheet stays protected (R5.26 gate, 2026-12-06). An unreadable sheet records
+    /// nothing, and a refused or unobserved release — typically a password this add-in does not
+    /// have — records nothing and leaves the chart unarmed, so the guard keeps the actionable
     /// <c>TargetProtected</c> refusal instead of authorising a write against protection the add-in
     /// cannot release.
     /// </para>
@@ -144,7 +146,23 @@ public sealed class WorksheetProtectionArming(
         {
             ProtectionWriteOutcome released = _port.Unprotect(chart);
             Record(released, "reprotect");
-            if (!released.Succeeded)
+
+            // Success must be OBSERVED, not inferred from Unprotect not throwing. The live host
+            // (R5.26 gate, 2026-12-06) returned without raising while the sheet stayed protected.
+            // A release that leaves either flag set is a refusal: no lock and no arming.
+            if (released.Succeeded)
+            {
+                WorksheetProtectionState? observed = _port.Read(chart);
+                if (!ProtectionReleaseObservation.IsReleased(observed))
+                {
+                    _state.InvalidateFor(key);
+                    _trace?.Invoke(
+                        "gantt.protection arm not-owned reason=release-unobserved observed="
+                        + ProtectionReleaseObservation.Describe(observed));
+                    return;
+                }
+            }
+            else
             {
                 // A password this add-in does not have, or another host refusal. The protection
                 // stays the user's; claiming it would turn the actionable TargetProtected refusal

@@ -115,3 +115,29 @@ public interface IWorksheetProtectionPort
     /// <returns>The typed result.</returns>
     ProtectionWriteOutcome Unprotect(GanttChartRef? chart = null);
 }
+
+/// <summary>
+/// Proves a release from the host's observed state rather than from the absence of an exception.
+/// </summary>
+/// <remarks>
+/// The R5.26 live gate (2026-12-06) observed <c>Worksheet.Unprotect</c> return after about 69 s
+/// without raising while the sheet stayed protected, so <see cref="ProtectionWriteOutcome.Succeeded"/>
+/// alone is not proof that the add-in can write. Every caller that claims ownership from a release
+/// re-reads the two flags and treats any remaining protection as a host refusal.
+/// </remarks>
+internal static class ProtectionReleaseObservation
+{
+    /// <summary>Whether the host reports the sheet observably unprotected.</summary>
+    /// <param name="observed">The protection state read after the release, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> only when both flags are false.</returns>
+    public static bool IsReleased(WorksheetProtectionState? observed) =>
+        observed is { ContentsProtected: false, ShapesProtected: false };
+
+    /// <summary>Describes the observed state for the one diagnostic line a refusal emits.</summary>
+    /// <param name="observed">The protection state read after the release, or <see langword="null"/>.</param>
+    /// <returns>A short deterministic description.</returns>
+    public static string Describe(WorksheetProtectionState? observed) =>
+        observed is null
+            ? "unreadable"
+            : "contents=" + observed.ContentsProtected + " shapes=" + observed.ShapesProtected;
+}

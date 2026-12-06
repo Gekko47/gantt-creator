@@ -22,6 +22,12 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
     /// <summary>The refusal <see cref="Unprotect"/> returns, or <see langword="null"/> to succeed.</summary>
     public ProtectionWriteRefusal? UnprotectRefusal { get; set; }
 
+    /// <summary>
+    /// Whether <see cref="Unprotect"/> returns success while the sheet stays protected, modelling the
+    /// live host that returned without raising while the protection remained (R5.26 gate, 2026-12-06).
+    /// </summary>
+    public bool UnprotectLeavesProtected { get; set; }
+
     /// <summary>Raised inside <see cref="Protect"/>, so a test can observe what had already run.</summary>
     public Action? OnProtect { get; set; }
 
@@ -80,7 +86,11 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
             return ProtectionWriteOutcome.Refused(refusal);
         }
 
-        State = new WorksheetProtectionState(false, false);
+        if (!UnprotectLeavesProtected)
+        {
+            State = new WorksheetProtectionState(false, false);
+        }
+
         return ProtectionWriteOutcome.Ok();
     }
 }

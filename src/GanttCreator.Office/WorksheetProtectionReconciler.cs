@@ -15,11 +15,13 @@ namespace GanttCreator.Office;
 /// <c>Read → Unprotect → Protect(repairCells: true)</c> cycle.
 /// </para>
 /// <para>
-/// <b>Success-gated, like <see cref="WorksheetProtectionArming"/>.</b> The chart is armed and owned
-/// only after the release AND the protect both succeeded. A refused release — typically a password
-/// the add-in does not have — and a refused protect both leave the chart unarmed and unowned, so
-/// the guard keeps the actionable <c>TargetProtected</c> refusal instead of authorising a write
-/// against protection the add-in cannot control.
+/// <b>Success-gated, and success is observed, like <see cref="WorksheetProtectionArming"/>.</b>
+/// The chart is armed and owned only after the release is re-read as unprotected AND the protect
+/// succeeded. A refused or unobserved release — typically a password the add-in does not have,
+/// or a host that returns without raising while the sheet stays protected — and a refused protect
+/// both leave the chart unarmed and unowned, so the guard keeps the actionable
+/// <c>TargetProtected</c> refusal instead of authorising a write against protection the add-in
+/// cannot control.
 /// </para>
 /// <para>
 /// <b>No shape port and no render.</b> The type takes only the protection port and the two session
@@ -86,6 +88,24 @@ public sealed class WorksheetProtectionReconciler(
         }
 
         ProtectionWriteOutcome released = _port.Unprotect(chart);
+
+        // Success must be OBSERVED, not inferred from Unprotect not throwing. The live host
+        // (R5.26 gate, 2026-12-06) returned from Unprotect without raising while the sheet stayed
+        // protected. Re-read the two flags: any remaining protection is a host refusal, and the
+        // chart must stay unowned so the guard keeps the actionable TargetProtected answer.
+        if (released.Succeeded)
+        {
+            WorksheetProtectionState? observed = _port.Read(chart);
+            if (!ProtectionReleaseObservation.IsReleased(observed))
+            {
+                _ownership.Set(false, chart);
+                _trace?.Invoke(
+                    "gantt.protection reconcile refused=" + ProtectionWriteRefusal.HostRejected
+                    + " step=release observed=" + ProtectionReleaseObservation.Describe(observed));
+                return false;
+            }
+        }
+
         if (!released.Succeeded)
         {
             // A password this add-in does not have, or another host refusal. The protection stays

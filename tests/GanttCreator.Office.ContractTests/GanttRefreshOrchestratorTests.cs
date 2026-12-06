@@ -2182,7 +2182,7 @@ public class GanttRefreshOrchestratorTests
         GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
 
         Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
-        Assert.Equal(["Read", "Unprotect"], fakes.SheetProtection.Calls);
+        Assert.Equal(["Read", "Unprotect", "Read"], fakes.SheetProtection.Calls);
         Assert.False(fakes.SheetProtection.State!.ContentsProtected);
     }
 
@@ -2285,6 +2285,38 @@ public class GanttRefreshOrchestratorTests
         Assert.False(fakes.SheetProtectionArming.IsArmed);
         Assert.False(fakes.ProtectionOwnership.AddInOwnsProtection);
         Assert.Equal(0, fakes.Shapes.LockOwnedShapesCallCount);
+    }
+
+    /// <summary>
+    /// A release that returns without raising while the sheet stays protected is still a refusal:
+    /// nothing is claimed and the guard keeps the actionable <c>TargetProtected</c> answer
+    /// (R5.26 live gate, 2026-12-06).
+    /// </summary>
+    [Fact]
+    public void A_refused_release_that_returns_silently_still_yields_target_protected()
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows = ValidRows(),
+            Protection = ProtectionGuardOutcome.SheetProtected,
+        };
+        fakes.SheetProtection.State = new WorksheetProtectionState(
+            ContentsProtected: true,
+            ShapesProtected: true);
+        fakes.SheetProtection.UnprotectLeavesProtected = true;
+        List<string> traces = [];
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection(traces.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.TargetProtected, outcome.Refusal);
+        Assert.False(fakes.SheetProtectionArming.IsArmed);
+        Assert.False(fakes.ProtectionOwnership.AddInOwnsProtection);
+        Assert.Equal(0, fakes.Shapes.LockOwnedShapesCallCount);
+        Assert.Equal(1, fakes.SheetProtection.UnprotectCount);
+        Assert.Contains(
+            traces,
+            line => line.Contains("release-unobserved", StringComparison.Ordinal));
     }
 
 }

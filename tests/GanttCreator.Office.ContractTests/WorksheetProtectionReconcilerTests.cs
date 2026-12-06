@@ -28,7 +28,7 @@ public class WorksheetProtectionReconcilerTests
         bool adopted = reconciler.TryAdopt(chart, protects: true);
 
         Assert.True(adopted);
-        Assert.Equal(["Read", "Unprotect", "Protect"], port.Calls);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
         Assert.True(port.RepairCellsRequested);
         Assert.True(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
         Assert.True(ownership.IsOwnedFor(chart));
@@ -61,6 +61,52 @@ public class WorksheetProtectionReconcilerTests
     }
 
     /// <summary>
+    /// A release that returns without raising while the sheet stays protected is not a release:
+    /// nothing may be claimed and the real observed state is recorded (R5.26 live gate, 2026-12-06).
+    /// </summary>
+    [Fact]
+    public void TryAdopt_does_not_claim_when_the_release_leaves_the_sheet_protected()
+    {
+        FakeWorksheetProtectionPort port = Protected();
+        port.UnprotectLeavesProtected = true;
+        List<string> traces = [];
+        WorksheetProtectionReconciler reconciler = Build(
+            port, out ProtectionArmingState arming, out ProtectionOwnershipSource ownership, traces.Add);
+        GanttChartRef chart = Chart('1', "Gantt 1");
+
+        bool adopted = reconciler.TryAdopt(chart, protects: true);
+
+        Assert.False(adopted);
+        Assert.Equal(["Read", "Unprotect", "Read"], port.Calls);
+        Assert.Equal(0, port.ProtectCount);
+        Assert.False(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
+        Assert.False(ownership.IsOwnedFor(chart));
+        _ = Assert.Single(traces);
+        Assert.Contains(
+            traces,
+            line => line.Contains("observed=contents=True shapes=True", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A release the host is observed to have applied is the proof that lets the chart be claimed.
+    /// </summary>
+    [Fact]
+    public void TryAdopt_claims_when_the_release_is_observably_effective()
+    {
+        FakeWorksheetProtectionPort port = Protected();
+        WorksheetProtectionReconciler reconciler = Build(
+            port, out ProtectionArmingState arming, out ProtectionOwnershipSource ownership);
+        GanttChartRef chart = Chart('1', "Gantt 1");
+
+        bool adopted = reconciler.TryAdopt(chart, protects: true);
+
+        Assert.True(adopted);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
+        Assert.True(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
+        Assert.True(ownership.IsOwnedFor(chart));
+    }
+
+    /// <summary>
     /// A refused protect after a successful release clears the arming and claims nothing.
     /// </summary>
     [Fact]
@@ -76,7 +122,7 @@ public class WorksheetProtectionReconcilerTests
         bool adopted = reconciler.TryAdopt(chart, protects: true);
 
         Assert.False(adopted);
-        Assert.Equal(["Read", "Unprotect", "Protect"], port.Calls);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
         Assert.False(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
         Assert.False(ownership.IsOwnedFor(chart));
         Assert.Contains(
@@ -191,7 +237,7 @@ public class WorksheetProtectionReconcilerTests
 
         _ = reconciler.TryAdopt(Chart('1', "Gantt 1"), protects: true);
 
-        Assert.Equal(["Read", "Unprotect", "Protect"], port.Calls);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
     }
 
     /// <summary>Adopting chart two leaves chart one armed and owned.</summary>
@@ -212,7 +258,9 @@ public class WorksheetProtectionReconcilerTests
         Assert.True(ownership.IsOwnedFor(chartOne));
         Assert.True(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chartTwo)));
         Assert.True(ownership.IsOwnedFor(chartTwo));
-        Assert.Equal([chartOne, chartOne, chartOne, chartTwo, chartTwo, chartTwo], port.ChartsRequested);
+        Assert.Equal(
+            [chartOne, chartOne, chartOne, chartOne, chartTwo, chartTwo, chartTwo, chartTwo],
+            port.ChartsRequested);
     }
 
     private static FakeWorksheetProtectionPort Protected() =>

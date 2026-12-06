@@ -33,6 +33,37 @@ public class WorksheetProtectionArmingTests
     }
 
     /// <summary>
+    /// A release that returns without raising while the sheet stays protected is not a release:
+    /// the chart stays unarmed, no shape is locked, and the observed state is recorded
+    /// (R5.26 live gate, 2026-12-06).
+    /// </summary>
+    [Fact]
+    public void Arm_does_not_mark_armed_when_the_release_leaves_the_sheet_protected()
+    {
+        FakeWorksheetProtectionPort port = new()
+        {
+            State = new WorksheetProtectionState(ContentsProtected: true, ShapesProtected: true),
+            UnprotectLeavesProtected = true,
+        };
+        List<string> traces = [];
+        WorksheetProtectionArming arming = Build(port, out FakeShapeWritePort shapes, out _, traces.Add);
+
+        arming.Arm(protects: true);
+
+        Assert.False(arming.IsArmed);
+        Assert.Equal(["Read", "Unprotect", "Read"], port.Calls);
+        Assert.Equal(0, shapes.LockOwnedShapesCallCount);
+        Assert.Contains(
+            traces,
+            line => line.Contains(
+                "release-unobserved observed=contents=True shapes=True",
+                StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            traces,
+            line => line.Contains("gantt.protection armed", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// A sheet that cannot be read is not a sheet the add-in can prove it owns.
     /// </summary>
     [Fact]
@@ -101,9 +132,9 @@ public class WorksheetProtectionArmingTests
         arming.Arm(protects: true);
 
         Assert.True(arming.IsArmed);
-        Assert.Equal(["Read", "Unprotect"], port.Calls);
+        Assert.Equal(["Read", "Unprotect", "Read"], port.Calls);
         Assert.Equal(1, shapes.LockOwnedShapesCallCount);
-        Assert.False(port.State!.ContentsProtected);
+        Assert.False(port.State.ContentsProtected);
     }
 
     /// <summary>
@@ -122,9 +153,9 @@ public class WorksheetProtectionArmingTests
 
         arming.Arm(protects: false);
 
-        Assert.Equal(["Read", "Unprotect", "Unprotect"], port.Calls);
+        Assert.Equal(["Read", "Unprotect", "Read", "Unprotect"], port.Calls);
         Assert.False(arming.IsArmed);
-        Assert.False(port.State!.ContentsProtected);
+        Assert.False(port.State.ContentsProtected);
     }
 
     private static WorksheetProtectionArming Build(

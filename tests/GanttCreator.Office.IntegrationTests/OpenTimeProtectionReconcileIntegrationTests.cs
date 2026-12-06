@@ -170,12 +170,23 @@ public class OpenTimeProtectionReconcileIntegrationTests(ITestOutputHelper outpu
             Assert.True(sheet.EnableOutlining);
             _output.WriteLine("reopened workbook adopted: armed, owned, re-protected with outlining");
 
+            // Wrap the exact materialiser the inserter would build, so the inner typed refusal is
+            // captured for the failure message without changing the insert's behaviour.
+            var typeOptions = new RecordingTypeOptionsMaterialiser(
+                new ExcelTypeOptionsMaterialiser(fixture.Excel, chart: chart));
             var inserter = new ExcelGanttRowInserter(
                 fixture.Excel,
-                new ExcelWorksheetProtectionGuard(fixture.Excel, ownership));
+                new ExcelWorksheetProtectionGuard(fixture.Excel, ownership),
+                typeOptions);
             GanttRowInsertOutcome insert = inserter.Insert(
                 GanttEntityType.AsPlannedActivity, () => RowId('1'));
-            Assert.True(insert.Succeeded, $"the adopted sheet refused the insert: {insert.Refusal}");
+            _output.WriteLine(
+                "insert outcome=" + insert.Refusal + " inner TypeOptions="
+                + typeOptions.DescribeLastEnsureCurrent());
+            Assert.True(
+                insert.Succeeded,
+                $"the adopted sheet refused the insert: {insert.Refusal}; "
+                + "inner TypeOptions outcome: " + typeOptions.DescribeLastEnsureCurrent());
             _output.WriteLine("the adopted sheet accepted a real row insert without a manual Refresh");
         }
         finally
@@ -387,6 +398,43 @@ public class OpenTimeProtectionReconcileIntegrationTests(ITestOutputHelper outpu
         {
             await fixture.DisposeAsync().ConfigureAwait(true);
         }
+    }
+
+    /// <summary>
+    /// Records the TypeOptions materialiser's own outcome, because the insert outcome reports only
+    /// <c>TypeOptionsUnavailable</c> and hides the inner typed refusal (R5.26 live gate, 2026-12-06).
+    /// Test-only; the materialiser itself is the production adapter, unchanged.
+    /// </summary>
+    private sealed class RecordingTypeOptionsMaterialiser(ITypeOptionsMaterialiser inner)
+        : ITypeOptionsMaterialiser
+    {
+        private TypeOptionsMaterialiseOutcome? _lastEnsureCurrent;
+        private string? _failure;
+
+        public TypeOptionsMaterialiseOutcome Materialise() => inner.Materialise();
+
+        public TypeOptionsMaterialiseOutcome MaterialiseForRepair() => inner.MaterialiseForRepair();
+
+        public TypeOptionsMaterialiseOutcome EnsureCurrent()
+        {
+            try
+            {
+                _lastEnsureCurrent = inner.EnsureCurrent();
+                return _lastEnsureCurrent;
+            }
+            catch (COMException ex)
+            {
+                _failure = ex.Message;
+                throw;
+            }
+        }
+
+        public string DescribeLastEnsureCurrent() =>
+            _failure is not null
+                ? "host exception: " + _failure
+                : _lastEnsureCurrent is { } outcome
+                    ? (outcome.Refusal?.ToString() ?? "ok")
+                    : "not called";
     }
 
     /// <summary>Finds a worksheet by name, case-insensitively (Excel's own rename rule).</summary>
