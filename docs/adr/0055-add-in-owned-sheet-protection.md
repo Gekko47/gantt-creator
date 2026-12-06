@@ -20,7 +20,9 @@ reference establishes four facts that the design has to obey:
   and nothing about the shapes changes.
 - **`UserInterfaceOnly` is not persisted.** After save and reopen the sheet is *fully* protected
   until `Protect` is called again, so code — including this add-in — is blocked in that window.
-- With no `Password` argument, `Unprotect()` succeeds without one.
+- With no `Password` argument, `Unprotect()` succeeds without one — and shows Excel's password dialog on a
+  sheet a user protected. **Superseded 2026-12-06 (amendment below): the release supplies a deterministic
+  namespaced sentinel, never `Type.Missing`.**
 
 ## Decision
 
@@ -149,6 +151,45 @@ reference establishes four facts that the design has to obey:
    protected sheet (measured below), so the chart cannot be damaged by a stray drag; the table row
    insert is still refused, which is why the structural commands keep their release window. What
    changed is only who may edit the *data*: the user, freely, at any time.
+
+## Amendment 2026-12-06 — release by deterministic sentinel
+
+The invariant in clause 1 is unchanged: **the add-in still sets no password on `Protect`.** Both
+`ExcelWorksheetProtectionPort.ApplyProtect` and every adopter re-apply protection with
+`Password = Type.Missing`, so no password this add-in does not store can ever lock the workbook.
+
+The *release* changes shape. `Unprotect(Type.Missing)` makes Excel show its password dialog on a
+sheet a user protected, and the R5.26 live probe measured the resulting stall at **6.6 s** in one
+run and **71.4 s** in another, with the host not reliably raising when the sheet stayed protected.
+Every release now supplies the one deterministic, namespaced sentinel
+`WorksheetProtectionReleaseSentinel.Value` instead:
+
+- exactly **240 ASCII characters**, `gantt-creator/release-sentinel/v1:` followed by a fixed `-` pad;
+- within Excel's 255-character password limit (a 292-character probe raised `0x800A03EC` even
+  against the add-in's own passwordless protection, so over-length is unusable);
+- far beyond any plausible user password.
+
+Measured on Excel 16.0.20625.20142 x64 (R5.26 probe, 2026-12-06):
+
+| call | observed |
+| --- | --- |
+| `Unprotect(sentinel)` on the add-in's own passwordless protection | released in **0.85 ms**, `contents=False shapes=False` |
+| `Unprotect(sentinel)` on a password-protected sheet | raised `0x800A03EC` in **53.2 ms**, `contents=True` |
+| `Unprotect(Type.Missing)` on a password-protected sheet | 6.6 s to 71.4 s, and did not always raise |
+
+**The theoretical collision is accepted.** A user who deliberately sets this exact 240-character
+string as their sheet password would be released by the sentinel. That does not turn the release
+into ownership: the observed-release rule remains the single success authority. After any
+`Unprotect`, the add-in re-reads `ProtectContents`/`ProtectDrawingObjects`; a still-protected sheet
+is `HostRejected` and nothing is armed or owned, and an observably unprotected sheet is immediately
+re-protected with the add-in's own arguments. The practical consequence of the collision is
+therefore that the add-in adopts a sheet whose password is the documented sentinel — the same
+outcome as a deliberately unlocked sheet — not that a user password is bypassed silently.
+
+**A user-set password is never guessed and never left unlocked.** The sentinel is not derived from,
+nor does it sweep, a user password: a different password raises immediately, the release is refused,
+the sheet keeps its protection, and the actionable `TargetProtected` refusal is returned. The
+add-in does not branch on the exception text; the observed protection flags decide success.
 
 ## Measured host behaviour (2026-11-04, live Excel 16.0.20527.20112 x64)
 
