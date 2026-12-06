@@ -206,3 +206,24 @@ QUESTIONS
 
 NEXT: code mode applies Steps 1 and 2 to produce the evidence and correct the staged claim.
 The host rebind (Step 3) follows only after the phase timings name the blocking line.
+
+RESOLUTION (2026-12-06, after this review)
+
+The review's chain was right about the requirement and the cold-host cost, and wrong about
+where the 61 s sits; the bisect settled it without the phase-timing step.
+
+- 113 bodies in 41 classes, one `dotnet test` process per class: 41/41 PASS, 844.4 s of test
+  time, no class timed out. Nothing hangs, so no case is redundant in the "it hangs" sense.
+- Two of the ~61 s lumps were pure waste, not host startup: `NoSlide` 61.5 s and
+  `ReadOnly` 61.8 s inside the typed view/`View.Slide` read that R7.2's precedence never
+  reaches. `PowerPointTransferAdapter` now reads the view only when the deck is not read-only
+  and `View.Slide` only when `SlideCount > 0`; re-measured 4.1 s and 5.2 s, class 166.5 s ->
+  117.0 s.
+- The remaining ~61 s lump in that class is host state, not a body: `Two_presentations…`
+  measures 61.7 s inside the class and 5.6 s alone. That is evidence for Step 3 (one shared
+  host per class), which remains deferred: it is not needed to fit the gate.
+- The full `verify-office.ps1` at 900 s passed 113/113 in 741.3 s, so Step 5's "lower the
+  bound" was not taken; 900 s stays, with the section bisect's 844 s as the worst observed.
+- Steps 1 (phase timings) and 4 (strengthened `Two_presentations`) are still open and are
+  deferred, not rejected: the first is now unnecessary for the gate, the second still
+  improves discrimination.

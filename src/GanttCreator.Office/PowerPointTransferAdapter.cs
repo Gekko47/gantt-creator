@@ -304,7 +304,10 @@ public sealed class PowerPointTransferAdapter
             int? activeViewType = null;
             int? activeSlideIndex = null;
 
-            if (activeWindow is not null && windowCount > 0)
+            // Read the view only when R7.2's precedence can still use it. Read-only is decided
+            // before any view fact, and a read-only deck's view read has measured ~61 s on the
+            // reference host (2026-12-06) while contributing nothing to the refusal.
+            if (activeWindow is not null && windowCount > 0 && !readOnly)
             {
                 PowerPoint.DocumentWindow window = activeWindow;
                 PowerPoint.View view = ReadStage(
@@ -312,16 +315,21 @@ public sealed class PowerPointTransferAdapter
                     () => transient.Acquire(window.View));
                 activeViewType = ReadStage("powerpoint target view type", () => (int)view.Type);
 
-                // The typed View.Slide getter raises the same 0x80048240 when the deck has no
-                // slide; absence is the fact the table classifies as NoSlide/NoActiveSlide.
-                PowerPoint.Slide? activeSlide = ReadOptionalStage(
-                    "powerpoint target view slide",
-                    () => view.Slide as PowerPoint.Slide);
-                if (activeSlide is not null)
+                // The typed View.Slide getter raises 0x80048240, and on a deck with no slide the
+                // reference host took ~61 s to raise it (measured 2026-12-06). The slide count is
+                // already known, and the table refuses SlideCount: 0 before it reads the
+                // active-slide index, so an empty deck never pays that host wait.
+                if (slideCount > 0)
                 {
-                    activeSlideIndex = ReadStage(
-                        "powerpoint target slide index",
-                        () => transient.Acquire(activeSlide).SlideIndex);
+                    PowerPoint.Slide? activeSlide = ReadOptionalStage(
+                        "powerpoint target view slide",
+                        () => view.Slide as PowerPoint.Slide);
+                    if (activeSlide is not null)
+                    {
+                        activeSlideIndex = ReadStage(
+                            "powerpoint target slide index",
+                            () => transient.Acquire(activeSlide).SlideIndex);
+                    }
                 }
             }
 

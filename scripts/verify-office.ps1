@@ -82,19 +82,21 @@ param(
     # the blocking line is NOT yet identified, and no product retry or sleep is on the path
     # (the retry loop loops on attempt count only). Three such lumps exceed 780 s, two fit.
     #
-    # THE 900 s BOUND DID NOT HOLD, later on 2026-12-06: a full run at 900 s also timed out
-    # with no trx. The shard's teardown log had written 69 of the ~73 Excel-fixture records
-    # when it was killed, and no body in that run exceeded 37 s, so this is not one hung
-    # test. Per-body fixture cost averaged 8.2 s (setup 0.9 + host 0.8 + body 3.5 +
-    # teardown 3.0), and 51 of the 69 teardowns paid the full 3 s graceful-exit grace before
-    # a forced kill; that grace alone is ~157 s over those 69 records. The green 113-body
-    # trx the same day summed 717.5 s, of which 162.7 s was two PowerPoint lumps and one
-    # clipboard body. At today's per-body cost the suite needs roughly 930 s before any
-    # PowerPoint lump, so 900 s is short by measurement, not by a hang. Two remedies are
-    # open and neither is applied here: a longer bound (about 1,200 s; needs an owner
-    # decision and a fresh measurement) or reducing the per-body host/teardown cost (one
-    # shared host per class, per plans/powerpoint-target-decision-test-review.md). Do not
-    # raise this number again without that decision and a fresh measurement.
+    # THE FIRST 900 s RUN DID NOT HOLD, later on 2026-12-06: it timed out with no trx. The
+    # shard's teardown log had written 69 of the ~73 Excel-fixture records when it was killed
+    # and no body in that run exceeded 37 s, so this was not one hung test. Per-body fixture
+    # cost averaged 8.2 s (setup 0.9 + host 0.8 + body 3.5 + teardown 3.0) and 51 of the 69
+    # teardowns paid the full 3 s graceful-exit grace; the green 113-body trx that day summed
+    # 717.5 s. A per-class bisect then ran all 113 bodies in 41 separate processes (41/41
+    # PASS, 844.4 s of test time) and put the overrun in PowerPoint: two bodies paid ~61 s
+    # each inside the typed View.Slide read that the R7.2 table never reaches (NoSlide
+    # 61.5 s, ReadOnly 61.8 s). PowerPointTransferAdapter now reads the view only for an
+    # editable deck and View.Slide only when the deck has a slide; those two bodies
+    # re-measured at 4.1 s and 5.2 s. The next full run passed 113/113 in 741.3 s (12 m
+    # 14 s), so 900 s holds with ~160 s of headroom. The same tree measured 844 s in the
+    # bisect and the remaining ~61 s lump moves between PowerPoint bodies run to run, so
+    # keep 900 s; one more such lump still fits. Do not raise this number again without a
+    # fresh measurement.
     [int]$DeadlineSeconds = 900,
     # Ratchet on the forced-exit signal. What the number MEANS was corrected on
     # 2026-11-18 by a body bisect, and what is GATED was corrected earlier the same
