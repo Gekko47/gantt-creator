@@ -35,11 +35,6 @@ public static class GanttProtectionSwitch
     /// <summary>The stored value meaning the sheet is left as the user saved it.</summary>
     public const string DisabledValue = "FALSE";
 
-    /// <summary>Returns the stored text for a switch state.</summary>
-    /// <param name="protects">Whether the add-in applies its own protection.</param>
-    /// <returns>The single stored form, so two workbooks' text differs only when the choice does.</returns>
-    public static string Format(bool protects) => protects ? EnabledValue : DisabledValue;
-
     /// <summary>Reads the stored switch.</summary>
     /// <param name="stored">The stored cell text, or null/blank when the key is absent.</param>
     /// <returns>
