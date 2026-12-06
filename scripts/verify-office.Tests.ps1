@@ -314,7 +314,7 @@ exit /b 0
     }
 
     It 'gives the smoke run its own 420 s bound unless a deadline is passed explicitly' {
-        # The plan's number, not an inherited 780: the smoke subset is ~4 minutes measured, and
+        # The plan's number, not an inherited 900: the smoke subset is ~4 minutes measured, and
         # an explicit -DeadlineSeconds must still win because diagnostic runs shorten or widen it.
         $raw = Get-Content -LiteralPath $script:scriptPath -Raw
         $codeOnly = $raw -replace '(?m)^\s*#.*$', ''

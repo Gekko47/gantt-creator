@@ -255,7 +255,8 @@ Retry only the measured transient COM rejections, with a bounded **attempt count
 measured HRESULT filter; `Stopwatch` elapsed time is diagnostics, not a loop condition.
 Never use arbitrary sleeps, a spin loop or `Task.Run` around COM. The 25-transfer soak is
 tagged `TransferSoak` and runs through its own measured gate; the routine
-`OfficeIntegration` gate keeps its 780 s deadline.
+`OfficeIntegration` gate keeps its 900 s deadline (raised from 780 s on 2026-12-06 against
+a measured 761.7 s suite plus PowerPoint's measured 22–281 s host-stall spread).
 
 ## PNG renderer
 

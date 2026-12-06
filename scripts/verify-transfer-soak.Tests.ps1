@@ -19,7 +19,7 @@ Describe 'verify-transfer-soak.ps1' {
 
     It 'selects Category=TransferSoak and never Category=OfficeIntegration' {
         # D4: the soak is its own category. A body that also carried OfficeIntegration
-        # would enter the routine 780 s gate instead of this one. The assertion targets the
+        # would enter the routine 900 s gate instead of this one. The assertion targets the
         # filter argument itself, so the block comment's legitimate mention of the routine
         # gate cannot make a negative assertion vacuous or spuriously red.
         $raw = Get-Content -LiteralPath $script:scriptPath -Raw
@@ -28,8 +28,8 @@ Describe 'verify-transfer-soak.ps1' {
         $codeOnly | Should -Not -Match "--filter', 'Category=OfficeIntegration'"
     }
 
-    It 'uses its own measured deadline, not the routine 780 s' {
-        # The routine OfficeIntegration gate keeps 780 s; the soak's bound is measured
+    It 'uses its own measured deadline, not the routine 900 s' {
+        # The routine OfficeIntegration gate keeps 900 s; the soak's bound is measured
         # (116 s on 2026-11-22) and must stay separate and documented.
         $raw = Get-Content -LiteralPath $script:scriptPath -Raw
         $codeOnly = $raw -replace '(?m)^\s*#.*$', ''

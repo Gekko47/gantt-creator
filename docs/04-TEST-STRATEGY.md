@@ -293,7 +293,9 @@ Required live tests:
 13. The 25-transfer soak is a separate `TransferSoak` category, runs under the same owned-PID manifest and watchdog, and records process, handle, working-set, shape and residue counters with a measured deadline. It is a **one-off** body: no routine gate selects it, and it is run on demand when the transfer path is edited (owner ruling 2026-11-25).
 
 > **Phase-7 gate split (2026-11-21).** The routine `verify-office.ps1` selects
-> `Category=OfficeIntegration` and keeps its 780 s deadline. The 25-transfer soak is
+> `Category=OfficeIntegration` and keeps its own deadline — 900 s since 2026-12-06
+> (raised from 780 s on a measured 761.7 s suite and PowerPoint's 22–281 s host-stall
+> spread). The 25-transfer soak is
 > tagged `TransferSoak` **only** and runs through the dedicated
 > `scripts/verify-transfer-soak.ps1` (created in R7.7) with its own measured deadline; a
 > soak body that also carries `OfficeIntegration` is a defect because it would enter the

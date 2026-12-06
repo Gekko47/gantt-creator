@@ -24,7 +24,7 @@
      11. fails (exit 4) when one teardown forced more than one exit
 
     D4: the routine verify-office.ps1 gate selects Category=OfficeIntegration and keeps
-    its 780 s deadline; this soak is tagged TransferSoak ONLY and runs here, never through
+    its 900 s deadline; this soak is tagged TransferSoak ONLY and runs here, never through
     verify.ps1 or the every-commit non-office run (both negated filters exclude it).
 #>
 

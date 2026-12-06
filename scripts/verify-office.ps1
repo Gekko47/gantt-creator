@@ -68,7 +68,34 @@ param(
     # not on a defect. 780 leaves just over a minute of headroom over 11 m 10 s. The cost of
     # the larger bound is stated plainly: a real hang now takes two minutes longer to surface.
     # Raise it again only with a fresh measurement, never to make a red run green.
-    [int]$DeadlineSeconds = 780,
+    #
+    # RAISED 780 -> 900 ON 2026-12-06, again on a measurement. The 113-body gate set measured
+    # 761.7 s of test duration on this tree (green run 717.5 s), i.e. 16 s inside 780, and the
+    # routine run then timed out twice at 780 s with no trx. The overrun is not a new slow
+    # test: every Excel class is within 0.5 s/test of the green run. It is the PowerPoint
+    # host: PowerPointTargetDecisionIntegrationTests alone measures 22 s to 281 s run over
+    # run, in lumps of ~61 s. The lump is host state, not one bad body: it has landed on
+    # A_presentation_with_no_slides_is_refused_NoSlide, which calls neither OpenProtectedView
+    # nor AddPresentation, and on Two_presentations_resolve_the_active_deck and
+    # A_foreground_protected_view_is_refused_over_an_open_deck. The only calls all three
+    # carriers share are a cold new PowerPoint.Application and a windowed Presentations.Add;
+    # the blocking line is NOT yet identified, and no product retry or sleep is on the path
+    # (the retry loop loops on attempt count only). Three such lumps exceed 780 s, two fit.
+    #
+    # THE 900 s BOUND DID NOT HOLD, later on 2026-12-06: a full run at 900 s also timed out
+    # with no trx. The shard's teardown log had written 69 of the ~73 Excel-fixture records
+    # when it was killed, and no body in that run exceeded 37 s, so this is not one hung
+    # test. Per-body fixture cost averaged 8.2 s (setup 0.9 + host 0.8 + body 3.5 +
+    # teardown 3.0), and 51 of the 69 teardowns paid the full 3 s graceful-exit grace before
+    # a forced kill; that grace alone is ~157 s over those 69 records. The green 113-body
+    # trx the same day summed 717.5 s, of which 162.7 s was two PowerPoint lumps and one
+    # clipboard body. At today's per-body cost the suite needs roughly 930 s before any
+    # PowerPoint lump, so 900 s is short by measurement, not by a hang. Two remedies are
+    # open and neither is applied here: a longer bound (about 1,200 s; needs an owner
+    # decision and a fresh measurement) or reducing the per-body host/teardown cost (one
+    # shared host per class, per plans/powerpoint-target-decision-test-review.md). Do not
+    # raise this number again without that decision and a fresh measurement.
+    [int]$DeadlineSeconds = 900,
     # Ratchet on the forced-exit signal. What the number MEANS was corrected on
     # 2026-11-18 by a body bisect, and what is GATED was corrected earlier the same
     # day from the measurement rather than from the total:
