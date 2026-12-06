@@ -150,6 +150,64 @@ public sealed class PowerPointPasteStageTests
         Assert.Equal("expectation", exception.ParamName);
     }
 
+    [Fact]
+    public void An_empty_clipboard_is_refused_before_the_paste_call()
+    {
+        RecordingPastePort port = new(ValidObservation());
+        PowerPointPasteStage stage = new(port, new StubClipboardFormats(EmptyClipboard()));
+
+        PowerPointPasteStageResult result = stage.Paste(HealthyExpectation());
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(PowerPointPasteStageRefusal.PastePayloadMissing, result.Refusal);
+        Assert.Null(result.HResult);
+        Assert.Equal(0, port.PasteCalls);
+    }
+
+    [Fact]
+    public void A_clipboard_with_a_format_still_asks_the_host()
+    {
+        RecordingPastePort port = new(ValidObservation());
+        PowerPointPasteStage stage = new(
+            port,
+            new StubClipboardFormats(
+                ClipboardFormatRead.ForSuccess(new ClipboardFormatSnapshot(7, ["PNG"]))));
+
+        PowerPointPasteStageResult result = stage.Paste(HealthyExpectation());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, port.PasteCalls);
+    }
+
+    [Fact]
+    public void A_busy_clipboard_still_asks_the_host_because_busy_is_not_empty()
+    {
+        RecordingPastePort port = new(ValidObservation());
+        PowerPointPasteStage stage = new(
+            port,
+            new StubClipboardFormats(ClipboardFormatRead.ForFailure("clipboard-unavailable:0x00000005")));
+
+        PowerPointPasteStageResult result = stage.Paste(HealthyExpectation());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, port.PasteCalls);
+    }
+
+    [Fact]
+    public void Without_a_clipboard_reader_the_host_still_answers()
+    {
+        RecordingPastePort port = new(ValidObservation());
+
+        PowerPointPasteStageResult result =
+            new PowerPointPasteStage(port).Paste(HealthyExpectation());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, port.PasteCalls);
+    }
+
+    private static ClipboardFormatRead EmptyClipboard() =>
+        ClipboardFormatRead.ForSuccess(new ClipboardFormatSnapshot(3, []));
+
     private static PowerPointPasteExpectation HealthyExpectation() =>
         new(_stagedChildCount, _stagedWidthPt, _stagedHeightPt);
 
@@ -178,5 +236,25 @@ public sealed class PowerPointPasteStageTests
 
         public PowerPointGroupDeleteResult DeletePastedGroup(int groupId) =>
             throw new InvalidOperationException("The paste stage never deletes residue.");
+    }
+
+    private sealed class RecordingPastePort(PowerPointPasteObservation observation)
+        : IPowerPointPastePort
+    {
+        internal int PasteCalls { get; private set; }
+
+        public PowerPointPasteObservation PasteSpecialShape()
+        {
+            PasteCalls++;
+            return observation;
+        }
+
+        public PowerPointGroupDeleteResult DeletePastedGroup(int groupId) =>
+            throw new InvalidOperationException("The paste stage never deletes residue.");
+    }
+
+    private sealed class StubClipboardFormats(ClipboardFormatRead read) : IClipboardFormatReader
+    {
+        public ClipboardFormatRead Read() => read;
     }
 }

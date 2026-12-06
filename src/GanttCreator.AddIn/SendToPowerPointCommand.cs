@@ -357,6 +357,7 @@ internal static class SendToPowerPointCommand
                 preparation,
                 powerPointApplication,
                 powerPointPaste,
+                clipboardReader,
                 request.TechnicalRecord,
                 () => presentationCreated = true));
 
@@ -416,6 +417,10 @@ internal static class SendToPowerPointCommand
     /// <param name="preparation">The shared pre-flight preparation (bounds).</param>
     /// <param name="application">The PowerPoint application port.</param>
     /// <param name="pastePort">The PowerPoint paste port.</param>
+    /// <param name="clipboardFormats">
+    /// The observe-only clipboard reader the verified copy used, so an empty clipboard is
+    /// refused before the paste call; <see langword="null"/> lets the host answer.
+    /// </param>
     /// <param name="technicalRecord">Receives one record per failure.</param>
     /// <param name="onPresentationCreated">Invoked once when a presentation was created.</param>
     /// <returns>The typed transfer result.</returns>
@@ -424,6 +429,7 @@ internal static class SendToPowerPointCommand
         EditableExportPreparation preparation,
         IPowerPointApplicationPort application,
         IPowerPointPastePort pastePort,
+        IClipboardFormatReader? clipboardFormats,
         Action<string>? technicalRecord,
         Action onPresentationCreated)
     {
@@ -456,7 +462,11 @@ internal static class SendToPowerPointCommand
             envelope.Width,
             envelope.Height);
 
-        PowerPointPasteStageResult paste = new PowerPointPasteStage(pastePort).Paste(expectation);
+        // The same observe-only reader the verified copy used lets the stage refuse an empty
+        // clipboard before PowerPoint's measured ~61 s failure path; a busy clipboard still
+        // goes to the host.
+        PowerPointPasteStageResult paste =
+            new PowerPointPasteStage(pastePort, clipboardFormats).Paste(expectation);
         failure = PowerPointTransferFailureMapper.MapPasteStage(paste);
         if (failure is not null)
         {

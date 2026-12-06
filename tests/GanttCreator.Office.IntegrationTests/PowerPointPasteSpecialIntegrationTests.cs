@@ -182,7 +182,8 @@ public sealed class PowerPointPasteSpecialIntegrationTests(ITestOutputHelper out
                 Assert.Equal(PowerPointTargetAction.ProceedWithActiveSlide, decision.Action);
 
                 PowerPointPasteStageResult result =
-                    new PowerPointPasteStage(adapter).Paste(new(1, 100, 100));
+                    new PowerPointPasteStage(adapter, new WindowsClipboardFormatReader())
+                        .Paste(new(1, 100, 100));
 
                 _output.WriteLine(string.Create(
                     CultureInfo.InvariantCulture,

@@ -149,7 +149,10 @@ public sealed class PowerPointTransferAdapter
             int? activeViewType = null;
             int? activeSlideIndex = null;
 
-            if (hasWindow)
+            // Read only what the facts can use. A read-only deck is decided before any view
+            // fact, and the reference host takes a measured ~61 s (2026-12-06) to answer the
+            // view read for it.
+            if (hasWindow && !readOnly)
             {
                 PowerPoint.DocumentWindow? window = application.ActiveWindow;
                 if (window is null)
@@ -162,10 +165,15 @@ public sealed class PowerPointTransferAdapter
                     activeViewType = (int)view.Type;
 
                     // View.Slide is declared object by this PIA; the typed pattern match is
-                    // the only safe read, and a non-slide view simply reports no index.
-                    if (view.Slide is PowerPoint.Slide slide)
+                    // the only safe read. It is read only for a pasteable view of a deck that
+                    // has a slide: other views have no slide to report and the host takes a
+                    // measured ~61 s to raise 0x80048240 (2026-12-06).
+                    if (slideCount > 0 && activeViewType is 1 or 3 or 9)
                     {
-                        activeSlideIndex = transient.Acquire(slide).SlideIndex;
+                        if (view.Slide is PowerPoint.Slide slide)
+                        {
+                            activeSlideIndex = transient.Acquire(slide).SlideIndex;
+                        }
                     }
                 }
             }
@@ -315,11 +323,12 @@ public sealed class PowerPointTransferAdapter
                     () => transient.Acquire(window.View));
                 activeViewType = ReadStage("powerpoint target view type", () => (int)view.Type);
 
-                // The typed View.Slide getter raises 0x80048240, and on a deck with no slide the
-                // reference host took ~61 s to raise it (measured 2026-12-06). The slide count is
-                // already known, and the table refuses SlideCount: 0 before it reads the
-                // active-slide index, so an empty deck never pays that host wait.
-                if (slideCount > 0)
+                // The typed View.Slide getter raises 0x80048240, and the reference host took a
+                // measured ~61 s to raise it (2026-12-06) for an empty deck or a non-slide view.
+                // The slide count and the view type are already known, and the table refuses
+                // SlideCount: 0 and a non-pasteable view before it reads the active-slide index,
+                // so neither case pays that host wait.
+                if (slideCount > 0 && activeViewType is 1 or 3 or 9)
                 {
                     PowerPoint.Slide? activeSlide = ReadOptionalStage(
                         "powerpoint target view slide",

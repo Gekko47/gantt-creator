@@ -158,14 +158,20 @@ internal static class PowerPointPasteFailureClassifier
 public sealed class PowerPointPasteStage
 {
     private readonly IPowerPointPastePort _port;
+    private readonly IClipboardFormatReader? _clipboardFormats;
 
     /// <summary>Creates a stage over the PowerPoint paste port.</summary>
     /// <param name="port">The port the stage drives.</param>
+    /// <param name="clipboardFormats">
+    /// The observe-only clipboard reader used to refuse an empty clipboard before the paste
+    /// call, or <see langword="null"/> to always let the host answer. Production passes one.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="port"/> is <see langword="null"/>.</exception>
-    public PowerPointPasteStage(IPowerPointPastePort port)
+    public PowerPointPasteStage(IPowerPointPastePort port, IClipboardFormatReader? clipboardFormats = null)
     {
         ArgumentNullException.ThrowIfNull(port);
         _port = port;
+        _clipboardFormats = clipboardFormats;
     }
 
     /// <summary>
@@ -177,6 +183,23 @@ public sealed class PowerPointPasteStage
     public PowerPointPasteStageResult Paste(PowerPointPasteExpectation expectation)
     {
         ArgumentNullException.ThrowIfNull(expectation);
+
+        // An empty clipboard is the one host state that costs a measured ~61 s to learn from
+        // PowerPoint itself (0x80048240, live 2026-12-06). Enumerating the clipboard is an
+        // immediate, observe-only read, so an empty clipboard is refused before the paste call.
+        // A busy or unreadable clipboard is NOT an empty one: it falls through to the host so
+        // the host's own outcome and HRESULT stay authoritative.
+        if (_clipboardFormats is not null
+            && _clipboardFormats.Read() is { Succeeded: true, Snapshot.FormatNames.Count: 0 })
+        {
+            return new PowerPointPasteStageResult(
+                Succeeded: false,
+                Refusal: PowerPointPasteStageRefusal.PastePayloadMissing,
+                HResult: null,
+                Validation: null,
+                GroupName: null,
+                GroupId: null);
+        }
 
         PowerPointPasteObservation observation = _port.PasteSpecialShape();
         if (!observation.PasteSucceeded)
