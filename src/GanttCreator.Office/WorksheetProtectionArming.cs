@@ -82,6 +82,14 @@ public sealed class WorksheetProtectionArming(
     /// before ADR-0055 can be reached.
     /// </para>
     /// <para>
+    /// <b>Arming is success-gated.</b> The chart is marked armed only after the sheet was read and
+    /// either was already unprotected or was released successfully. An unreadable sheet records
+    /// nothing, and a refused release — typically a password this add-in does not have — records
+    /// nothing and leaves the chart unarmed, so the guard keeps the actionable
+    /// <c>TargetProtected</c> refusal instead of authorising a write against protection the add-in
+    /// cannot release.
+    /// </para>
+    /// <para>
     /// <b>Arming deliberately ends with the sheet RELEASED.</b> Measured live: a protected sheet
     /// refuses shape creation, shape movement and row insertion, so protecting here would stop the
     /// very write the arming exists to enable. <see cref="WorksheetProtectionWindow"/> re-applies the
@@ -96,18 +104,20 @@ public sealed class WorksheetProtectionArming(
     /// </remarks>
     public void Arm(bool protects, GanttChartRef? chart = null)
     {
+        GanttChartId key = ProtectionArmingState.ArmingKeyFor(chart);
+
         if (!protects)
         {
-            if (_state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)))
+            if (_state.IsArmedFor(key))
             {
                 Record(_port.Unprotect(chart), "release");
-                _state.InvalidateFor(ProtectionArmingState.ArmingKeyFor(chart));
+                _state.InvalidateFor(key);
             }
 
             return;
         }
 
-        if (_state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)))
+        if (_state.IsArmedFor(key))
         {
             return;
         }
@@ -121,9 +131,28 @@ public sealed class WorksheetProtectionArming(
             "gantt.protection arm contents=" + (live?.ContentsProtected.ToString() ?? "unknown") +
             " shapes=" + (live?.ShapesProtected.ToString() ?? "unknown"));
 
-        if (live is { } current && (current.ContentsProtected || current.ShapesProtected))
+        if (live is null)
         {
-            Record(_port.Unprotect(chart), "reprotect");
+            // The sheet cannot be read, so the add-in cannot prove it holds the protection. Claiming
+            // arming here would authorise the write phase over a state that was never observed.
+            _state.InvalidateFor(key);
+            _trace?.Invoke("gantt.protection arm refused=WorksheetMissing");
+            return;
+        }
+
+        if (live.ContentsProtected || live.ShapesProtected)
+        {
+            ProtectionWriteOutcome released = _port.Unprotect(chart);
+            Record(released, "reprotect");
+            if (!released.Succeeded)
+            {
+                // A password this add-in does not have, or another host refusal. The protection
+                // stays the user's; claiming it would turn the actionable TargetProtected refusal
+                // into a host error halfway through the write.
+                _state.InvalidateFor(key);
+                _trace?.Invoke("gantt.protection arm not-owned reason=release-refused");
+                return;
+            }
         }
 
         if (_preferences.ChartLocked)
@@ -139,7 +168,7 @@ public sealed class WorksheetProtectionArming(
 
         // No Protect here, on purpose: the window that wraps the write phase re-applies it. See the
         // remarks above and the measured table in ADR-0055.
-        _state.MarkArmedFor(ProtectionArmingState.ArmingKeyFor(chart));
+        _state.MarkArmedFor(key);
         _trace?.Invoke("gantt.protection armed");
     }
 

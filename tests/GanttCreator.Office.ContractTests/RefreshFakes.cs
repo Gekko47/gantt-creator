@@ -117,6 +117,12 @@ internal sealed class RefreshFakes
     /// </summary>
     public ProtectionArmingState SheetProtectionArming { get; } = new();
 
+    /// <summary>
+    /// The ownership memory the protection builder records into, so a test can prove a refused
+    /// release claims nothing (R5.26 D1).
+    /// </summary>
+    public ProtectionOwnershipSource ProtectionOwnership { get; } = new();
+
     /// <summary>Whether the panel measurement refuses.</summary>
     public bool MeasurementRefused { get; set; }
 
@@ -463,6 +469,7 @@ internal sealed class RefreshFakes
             Highlighter,
             null,
             trace: trace,
+            protectionOwnership: ProtectionOwnership,
             protectionArming: new WorksheetProtectionArming(SheetProtection, Shapes, SheetProtectionArming, trace));
 
     /// <summary>Builds the orchestrator with a pending worksheet change batch.</summary>

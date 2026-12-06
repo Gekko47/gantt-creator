@@ -2256,4 +2256,35 @@ public class GanttRefreshOrchestratorTests
         Assert.False(fakes.SheetProtection.State!.ContentsProtected);
     }
 
+    /// <summary>
+    /// The P0 regression (R5.26 D1): a release the host refuses claims nothing, so the guard keeps
+    /// the actionable <c>TargetProtected</c> refusal instead of authorising a write.
+    /// </summary>
+    /// <remarks>
+    /// The old arm path marked the chart armed even when <c>Unprotect</c> was refused, and the
+    /// orchestrator records ownership as <c>protects && IsArmedFor(chart)</c>. Ownership then
+    /// made the guard answer <c>NotProtected</c> for a password-protected sheet, turning the refusal
+    /// into a raw host error halfway through the write.
+    /// </remarks>
+    [Fact]
+    public void A_refused_release_does_not_claim_ownership_and_keeps_the_target_protected_refusal()
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows = ValidRows(),
+            Protection = ProtectionGuardOutcome.SheetProtected,
+        };
+        fakes.SheetProtection.State = new WorksheetProtectionState(
+            ContentsProtected: true,
+            ShapesProtected: true);
+        fakes.SheetProtection.UnprotectRefusal = ProtectionWriteRefusal.HostRejected;
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.TargetProtected, outcome.Refusal);
+        Assert.False(fakes.SheetProtectionArming.IsArmed);
+        Assert.False(fakes.ProtectionOwnership.AddInOwnsProtection);
+        Assert.Equal(0, fakes.Shapes.LockOwnedShapesCallCount);
+    }
+
 }

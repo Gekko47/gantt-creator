@@ -85,9 +85,17 @@ public sealed class ProtectionArmingState
     /// <summary>Records that the add-in's protection is in force on one chart.</summary>
     /// <param name="chart">The arming bucket, resolved through <see cref="ArmingKeyFor"/>.</param>
     /// <remarks>
-    /// Called only after a successful <see cref="IWorksheetProtectionPort.Protect"/>. A refusal
-    /// leaves the chart unarmed so the next refresh tries again rather than assuming a lock that
-    /// was never applied.
+    /// <para>
+    /// Two callers, both success-gated. The refresh arm path calls it after a successful release
+    /// (or an already-unprotected sheet), before the window's protect; the open-time reconcile calls
+    /// it after a successful <see cref="IWorksheetProtectionPort.Protect"/>. A refused release or a
+    /// refused protect never calls it, so the chart stays unarmed and the next refresh retries
+    /// rather than assuming a lock that was never applied.
+    /// </para>
+    /// <para>
+    /// The refresh path deliberately ends with the sheet RELEASED — its protect is applied by the
+    /// write-phase window — so "armed" means "this protection is ours", not "a protect just ran".
+    /// </para>
     /// </remarks>
     public void MarkArmedFor(GanttChartId chart)
     {
