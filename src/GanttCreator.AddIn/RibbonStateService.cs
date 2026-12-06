@@ -75,6 +75,17 @@ internal class RibbonStateService
     private IColumnVisibilityPort? _columnVisibilityPort;
 
     /// <summary>
+    /// The open-time protection reconcile (R5.26 D5), or null until the host injects the live one.
+    /// </summary>
+    /// <remarks>
+    /// Injected rather than a static call over <c>ExcelDnaUtil.Application</c>: the AddIn tests must
+    /// be able to raise workbook events without releasing or re-protecting the developer's live
+    /// workbook. The live composition supplies <see cref="WorksheetProtectionReconciler"/>; a test
+    /// supplies an inert fake.
+    /// </remarks>
+    private IWorksheetProtectionReconciler? _protectionReconciler;
+
+    /// <summary>
     /// The columns the user has hidden through the column dropdown (R5.18h). Seeded
     /// from the live worksheet so the items state the real state, and replaced
     /// whenever the dropdown changes it.
@@ -101,6 +112,18 @@ internal class RibbonStateService
     /// reopened.
     /// </remarks>
     private bool _seedPersistedSwitches = true;
+
+    /// <summary>
+    /// The parsed <c>ProtectGanttSheet</c> marker for the chart the last settings read described,
+    /// or <see langword="null"/> when that read refused (R5.26 D4).
+    /// </summary>
+    /// <remarks>
+    /// Cached from the one configuration read <see cref="LoadPlotSettingsFromWorkbook"/> already
+    /// performs, so the reconcile spends no second read. A refused read leaves it null, and the
+    /// reconcile then does nothing: an unreadable configuration is never evidence that the sheet
+    /// should be adopted.
+    /// </remarks>
+    private bool? _activeChartProtectsGanttSheet;
     private RibbonState _state = RibbonState.Initial;
     private IReadOnlyList<SceneWarning> _lastSuccessfulSceneWarnings = [];
     private IReadOnlyList<GanttValidationIssue> _currentValidationIssues = [];
@@ -313,6 +336,14 @@ internal class RibbonStateService
     internal void SetCatalogueReader(IConfigCatalogueReader? reader) => _catalogueReader = reader;
 
     /// <summary>
+    /// Injects the open-time protection reconcile (R5.26 D5). A null reconciler leaves activation
+    /// and chart entry as pure snapshot refreshes, which is the test default.
+    /// </summary>
+    /// <param name="reconciler">The reconciler, or null when unavailable.</param>
+    internal void SetProtectionReconciler(IWorksheetProtectionReconciler? reconciler) =>
+        _protectionReconciler = reconciler;
+
+    /// <summary>
     /// Injects the panel-grid measurement port that supplies the live text-panel
     /// width the plot-width display reads (R5.2). A null port leaves the width
     /// and height displays showing nothing rather than a guess, because there
@@ -371,6 +402,43 @@ internal class RibbonStateService
         catch
         {
             return null;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
+    /// Reconciles the add-in's own protection for the active chart, when a marker was read and a
+    /// reconciler was injected (R5.26 D5/D6). Never throws and never renders.
+    /// </summary>
+    /// <remarks>
+    /// The marker is the one the last <see cref="LoadPlotSettingsFromWorkbook"/> read; a refused read
+    /// leaves it null and this returns without a host call. The active chart is resolved afresh so
+    /// entering a second chart adopts that chart only. A failure in the injected reconciler is
+    /// recorded once and does not escape into Excel's event dispatcher.
+    /// </remarks>
+    private void ReconcileProtection()
+    {
+        if (_protectionReconciler is not { } reconciler
+            || _activeChartProtectsGanttSheet is not bool protects)
+        {
+            return;
+        }
+
+        GanttChartRef? chart = ActiveChart();
+        if (chart is null)
+        {
+            return;
+        }
+
+#pragma warning disable CA1031 // The reconcile runs inside Excel events; a failure is recorded.
+        try
+        {
+            _ = reconciler.TryAdopt(chart, protects);
+        }
+        catch (Exception exception)
+        {
+            _commandBoundary.WriteTechnicalRecord(
+                $"gantt.protection reconcile failed type={exception.GetType().FullName}");
         }
 #pragma warning restore CA1031
     }
@@ -2186,6 +2254,10 @@ internal class RibbonStateService
 
     private void LoadPlotSettingsFromWorkbook()
     {
+        // R5.26 D4: a refused or skipped read is not evidence that the sheet should be adopted, so
+        // the marker is cleared first and set only by a successful read below.
+        _activeChartProtectsGanttSheet = null;
+
         if (_catalogueReader is null)
         {
             return;
@@ -2207,6 +2279,12 @@ internal class RibbonStateService
                 IReadOnlyDictionary<string, string> settings = activeChart is null
                     ? outcome.Settings
                     : outcome.SettingsFor(activeChart.Id);
+
+                // R5.26 D4/D10: the one read caches the marker the reconcile consumes. The parse is
+                // Core's single ProtectGanttSheet authority, so the refresh path and the open path
+                // cannot disagree about what the stored text means.
+                _activeChartProtectsGanttSheet = GanttProtectionSwitch.Protects(settings);
+
                 string startMode = settings.TryGetValue("PlotStartMode", out string? startModeVal) ? startModeVal : string.Empty;
                 string finishMode = settings.TryGetValue("PlotFinishMode", out string? finishModeVal) ? finishModeVal : string.Empty;
                 string startDate = PlotRangeProjection.NormaliseStoredPlotDate(
@@ -2364,7 +2442,8 @@ internal class RibbonStateService
             _selectionIdentifier,
             OnSelectionChanged,
             OnSheetActivated,
-            OnWorkbookStateChanged);
+            OnWorkbookStateChanged,
+            OnWorkbookActivated);
         _eventWiring.Subscribe();
         LoadPlotSettingsFromWorkbook();
 
@@ -2376,6 +2455,11 @@ internal class RibbonStateService
         // workbook-state handler repairs before its refresh (3ef5507), and a chart refresh
         // re-applies the option through the protect cycle (5a44c4d).
         Refresh();
+
+        // R5.26 D3/D5: a cold start may load into an already-open workbook, where the activation
+        // event was delivered before this subscription existed. The reconciler is injected, so this
+        // is inert until the host wires the live one and a test can never touch live Excel.
+        ReconcileProtection();
     }
 
     /// <summary>
@@ -2390,12 +2474,6 @@ internal class RibbonStateService
     internal virtual object? ResolveHostApplication() => ExcelDna.Integration.ExcelDnaUtil.Application;
 
     /// <summary>
-    /// Captures a fresh snapshot from the injected sources and invalidates the
-    /// Ribbon. A source that reports "not determinable" (or throws) leaves the
-    /// previous value in place, so a transient COM failure cannot grey a control.
-    /// Never throws.
-    /// </summary>
-    /// <summary>
     /// Whether **Undo paste** has anything to undo on the chart the user is looking at.
     /// </summary>
     /// <remarks>
@@ -2406,9 +2484,20 @@ internal class RibbonStateService
     /// <returns><see langword="true"/> when the armed ids belong to the active chart.</returns>
     internal bool IsPasteUndoAvailable() => PasteUndoSession.Current.IsAvailableFor(ActiveChart());
 
-    internal void Refresh()
+    /// <summary>
+    /// Captures a fresh snapshot from the injected sources and invalidates the Ribbon.
+    /// </summary>
+    /// <param name="reloadSettings">
+    /// Whether to re-read the workbook's plot settings first. The activation handler passes
+    /// <see langword="false"/> after its own read (R5.26 D4/D9), so one activation spends one read.
+    /// Every pre-existing caller keeps the re-reading behaviour.
+    /// </param>
+    internal void Refresh(bool reloadSettings = true)
     {
-        LoadPlotSettingsFromWorkbook();
+        if (reloadSettings)
+        {
+            LoadPlotSettingsFromWorkbook();
+        }
 
         _state = CaptureSnapshot(_state, ReadSnapshotFacts());
 
@@ -3577,7 +3666,12 @@ internal class RibbonStateService
     private void OnSheetActivated()
     {
         _eventWiring?.CancelPendingRefresh();
+
+        // The read happens first, so the chart-entry reconcile sees the entered chart's marker
+        // (R5.26 D3/D4). Refresh is a snapshot read, not a chart render, so entry still renders
+        // nothing (ADR-0058).
         Refresh();
+        ReconcileProtection();
     }
 
     /// <summary>
@@ -3601,9 +3695,48 @@ internal class RibbonStateService
     }
 
     /// <summary>
+    /// Handles one workbook activation: the activation-only reconcile (R5.26 D2/D3/D4/D7) plus a
+    /// snapshot refresh, with no chart render and no scheduled pass.
+    /// </summary>
+    /// <remarks>
+    /// The fixed order is: forget the previous session's arming and workbook-scoped facts, reset the
+    /// two protection toggles, read the configuration once, reconcile the active chart, then repaint
+    /// the ribbon from that same read. The toggles are reset BEFORE the protect so a
+    /// <c>ChartLocked=false</c> from the previous workbook cannot decide this workbook's
+    /// <c>DrawingObjects</c> (review finding 4). Deactivate and new-workbook stay on
+    /// <see cref="OnWorkbookStateChanged"/> and never reach this path.
+    /// </remarks>
+    private void OnWorkbookActivated()
+    {
+        _eventWiring?.CancelPendingRefresh();
+        RefreshSheetCommand.ResetDeltaCache();
+
+        // The persisted switches and the chart-current fact belong to the workbook that is now
+        // active, exactly as on any other workbook change.
+        _seedPersistedSwitches = true;
+        ChartRenderCurrent = false;
+        _lastSuccessfulSceneWarnings = [];
+        _currentValidationIssues = [];
+        _lastSuccessfulRenderAtUtc = null;
+
+        RefreshSheetCommand.ResetProtectionArming();
+        ProtectionPreferences.Shared.Reset();
+
+        LoadPlotSettingsFromWorkbook();
+        ReconcileProtection();
+        Refresh(reloadSettings: false);
+    }
+
+    /// <summary>
     /// Handles one workbook-state change: a single refresh (snapshot capture
     /// plus one ribbon invalidation). Never throws.
     /// </summary>
+    /// <remarks>
+    /// This is the deactivate/new-workbook path. It deliberately does NOT reconcile protection: a
+    /// deactivation names the workbook being left, and reconciling there would run the release/
+    /// protect cycle twice per switch (review finding 2, R5.26 D2). Activation has its own
+    /// subscription and handler above.
+    /// </remarks>
     private void OnWorkbookStateChanged()
     {
         _eventWiring?.CancelPendingRefresh();
@@ -3686,6 +3819,8 @@ internal class RibbonStateService
         _chartLocator = null;
         _panelGridMeasurementPort = null;
         _columnVisibilityPort = null;
+        _protectionReconciler = null;
+        _activeChartProtectsGanttSheet = null;
         _hiddenColumns = new HashSet<string>(StringComparer.Ordinal);
 
         // The presenters are restored to their defaults too. An injected

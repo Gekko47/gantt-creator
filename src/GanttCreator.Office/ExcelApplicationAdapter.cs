@@ -219,6 +219,149 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
             : new SheetActivateSubscription(events, handler);
     }
 
+    /// <inheritdoc />
+    public IDisposable SubscribeWorkbookActivated(Action handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+
+        Excel.AppEvents_Event? events = _events;
+        return events is null
+            ? InertSheetChangeSubscription.Instance
+            : new WorkbookActivatedSubscription(events, handler);
+    }
+
+    /// <summary>
+    /// Owns one activation-only connection: exactly one <c>WorkbookActivate</c> handler and one
+    /// <c>WorkbookOpen</c> handler, both removed once on dispose (R5.26 D2).
+    /// </summary>
+    /// <remarks>
+    /// The two events are deliberately separate from the snapshot-only
+    /// <c>WorkbookStateSubscription</c>: deactivation and new-workbook creation must not reconcile,
+    /// because the shared handler cannot tell which event fired and a switch would then run the
+    /// release/protect cycle twice. Each handler is added and removed independently, so a failure on
+    /// one does not strand the other.
+    /// </remarks>
+    private sealed class WorkbookActivatedSubscription : IDisposable
+    {
+        private readonly Excel.AppEvents_Event _events;
+        private Action? _handler;
+        private Excel.AppEvents_WorkbookActivateEventHandler? _onWorkbookActivate;
+        private Excel.AppEvents_WorkbookOpenEventHandler? _onWorkbookOpen;
+        private bool _activateAttached;
+        private bool _openAttached;
+        private bool _disposed;
+
+        internal WorkbookActivatedSubscription(Excel.AppEvents_Event events, Action handler)
+        {
+            _events = events;
+            _handler = handler;
+            _onWorkbookActivate = _ => Invoke();
+            _onWorkbookOpen = _ => Invoke();
+
+            // CA1031: attaching to a live Excel object can fail (busy host, object in teardown,
+            // refused COM connection). A failed connection degrades to no open-time reconcile; the
+            // explicit Refresh remains the recovery, so this must not fail the add-in load.
+#pragma warning disable CA1031
+            try
+            {
+                _events.WorkbookActivate += _onWorkbookActivate;
+                _activateAttached = true;
+                _events.WorkbookOpen += _onWorkbookOpen;
+                _openAttached = true;
+            }
+            catch
+            {
+                Dispose();
+            }
+#pragma warning restore CA1031
+        }
+
+        private void Invoke()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            // CA1031: the notification degrades to none rather than surfacing as a host error.
+#pragma warning disable CA1031
+            try
+            {
+                _handler?.Invoke();
+            }
+            catch
+            {
+                // Intentionally empty: the activation notification is skipped.
+            }
+#pragma warning restore CA1031
+        }
+
+        public void Dispose()
+        {
+            // Callbacks stay disabled after the first disposal, and each removal is attempted once:
+            // a second Dispose is a no-op rather than a retry, so an event source that already
+            // dropped the handler is never asked to drop it twice.
+            _disposed = true;
+            DetachActivate();
+            DetachOpen();
+            _handler = null;
+        }
+
+        private void DetachActivate()
+        {
+            Excel.AppEvents_WorkbookActivateEventHandler? handler = _onWorkbookActivate;
+            _onWorkbookActivate = null;
+            if (!_activateAttached)
+            {
+                return;
+            }
+
+            _activateAttached = false;
+
+            // CA1031: teardown must never throw into Excel.
+#pragma warning disable CA1031
+            try
+            {
+                if (handler is not null)
+                {
+                    _events.WorkbookActivate -= handler;
+                }
+            }
+            catch
+            {
+                // Intentionally empty: see the teardown rationale above.
+            }
+#pragma warning restore CA1031
+        }
+
+        private void DetachOpen()
+        {
+            Excel.AppEvents_WorkbookOpenEventHandler? handler = _onWorkbookOpen;
+            _onWorkbookOpen = null;
+            if (!_openAttached)
+            {
+                return;
+            }
+
+            _openAttached = false;
+
+            // CA1031: teardown must never throw into Excel.
+#pragma warning disable CA1031
+            try
+            {
+                if (handler is not null)
+                {
+                    _events.WorkbookOpen -= handler;
+                }
+            }
+            catch
+            {
+                // Intentionally empty: see the teardown rationale above.
+            }
+#pragma warning restore CA1031
+        }
+    }
+
     /// <summary>
     /// Owns one application-level <c>SheetActivate</c> connection. The activated
     /// sheet argument is deliberately ignored: the subscriber re-reads the

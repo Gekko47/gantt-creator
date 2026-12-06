@@ -87,3 +87,52 @@ internal static class RibbonStateTestSupport
             true,
             null);
 }
+
+/// <summary>
+/// A reconciler substitute that records every adoption request and can fail on demand (R5.26 D5).
+/// </summary>
+/// <remarks>
+/// The live reconciler is never constructed in the AddIn tests: raising a workbook event must not
+/// release or re-protect the developer's Excel workbook (review finding 6). This fake keeps the
+/// production seam observable and inert.
+/// </remarks>
+internal sealed class TestProtectionReconciler : IWorksheetProtectionReconciler
+{
+    /// <summary>Gets every request, in order.</summary>
+    public List<(GanttChartRef? Chart, bool Protects)> Calls { get; } = [];
+
+    /// <summary>Gets the chart toggle's value at the moment the last request arrived.</summary>
+    public bool? ChartLockedWhenCalled { get; private set; }
+
+    /// <summary>Gets or sets whether the reconcile throws, as a broken host port would.</summary>
+    public bool Throw { get; set; }
+
+    /// <inheritdoc />
+    public bool TryAdopt(GanttChartRef? chart, bool protects)
+    {
+        Calls.Add((chart, protects));
+        ChartLockedWhenCalled = ProtectionPreferences.Shared.ChartLocked;
+
+        return Throw ? throw new InvalidOperationException("the reconciler failed") : true;
+    }
+}
+
+/// <summary>A chart locator that names one fixed chart, or none.</summary>
+/// <param name="chart">The chart on the active sheet, or <see langword="null"/> for none.</param>
+internal sealed class TestChartLocator(GanttChartRef? chart) : IGanttChartLocator
+{
+    /// <inheritdoc />
+    public GanttChartRef? FindActiveChart() => chart;
+
+    /// <inheritdoc />
+    public IReadOnlyList<GanttChartRef> FindAllCharts() => chart is null ? [] : [chart];
+
+    /// <inheritdoc />
+    public IReadOnlyList<GanttChartAmbiguousCopy> FindAmbiguousCopies() => [];
+
+    /// <inheritdoc />
+    public GanttChartRef? FindChartForSheet(string sheetName) =>
+        chart is not null && string.Equals(chart.SheetName, sheetName, StringComparison.Ordinal)
+            ? chart
+            : null;
+}

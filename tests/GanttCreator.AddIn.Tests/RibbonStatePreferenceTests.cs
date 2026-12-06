@@ -577,4 +577,95 @@ public sealed class RibbonStatePreferenceTests : IDisposable
         service.SetSizeWidthCm(50.0);
         Assert.Equal(50.0, service.GetSizeWidthCm(), 3);
     }
+
+    // ---------------------------------------------------------------------
+    // R5.26 — chart entry reconciles the entered chart only (D3).
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void Chart_entry_reconciles_the_active_chart()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        var chart = Chart();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(chart));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseSheetActivated();
+
+        var call = Assert.Single(reconciler.Calls);
+        Assert.Same(chart, call.Chart);
+        Assert.True(call.Protects);
+    }
+
+    [Fact]
+    public void Chart_entry_with_no_chart_does_not_reconcile()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(null));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseSheetActivated();
+
+        Assert.Empty(reconciler.Calls);
+    }
+
+    [Fact]
+    public void An_unreadable_configuration_does_not_reconcile()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        var reader = new Mock<IConfigCatalogueReader>();
+        _ = reader.Setup(r => r.Read())
+            .Returns(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ConfigSheetMissing));
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(reader.Object);
+
+        adapter.RaiseSheetActivated();
+
+        Assert.Empty(reconciler.Calls);
+    }
+
+    [Fact]
+    public void A_workbook_with_the_marker_off_passes_false_to_the_reconciler()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "FALSE")).Object);
+
+        adapter.RaiseWorkbookActivated();
+
+        var call = Assert.Single(reconciler.Calls);
+        Assert.False(call.Protects);
+    }
+
+    private static GanttChartRef Chart(char digit = '1') =>
+        new(GanttChartId.Parse("C-" + new string(digit, 32)), "Gantt Data", "tblGanttData");
+
+    private static Mock<IConfigCatalogueReader> ReaderWith(params (string Key, string Value)[] settings)
+    {
+        Dictionary<string, string> map = new(StringComparer.Ordinal);
+        foreach ((string key, string value) in settings)
+        {
+            map[key] = value;
+        }
+
+        var reader = new Mock<IConfigCatalogueReader>();
+        _ = reader.Setup(r => r.Read()).Returns(ConfigReadOutcome.Ok(
+            "wb",
+            map,
+            GanttStyleRegistry.Empty,
+            new Dictionary<string, double>()));
+        return reader;
+    }
 }

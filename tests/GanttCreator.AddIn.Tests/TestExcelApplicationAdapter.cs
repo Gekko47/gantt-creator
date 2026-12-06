@@ -78,6 +78,7 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
 {
     private readonly List<string> _statusBarMessages = [];
     private Action? _workbookStateHandler;
+    private Action? _workbookActivatedHandler;
     private Action? _sheetActivatedHandler;
     private Action<string?>? _sheetChangedHandler;
 
@@ -96,6 +97,9 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
     /// <summary>Gets or sets whether <see cref="SubscribeWorkbookStateChanged"/> throws.</summary>
     public bool RefuseWorkbookStateSubscribe { get; set; }
 
+    /// <summary>Gets or sets whether <see cref="SubscribeWorkbookActivated"/> throws.</summary>
+    public bool RefuseWorkbookActivatedSubscribe { get; set; }
+
     /// <summary>Gets or sets whether <see cref="SubscribeSheetActivated"/> throws.</summary>
     public bool RefuseSheetActivationSubscribe { get; set; }
 
@@ -110,6 +114,12 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
 
     /// <summary>Gets how many workbook-state subscriptions were disposed.</summary>
     public int WorkbookStateDisposeCount { get; private set; }
+
+    /// <summary>Gets how many activation-only subscriptions were made.</summary>
+    public int WorkbookActivatedSubscribeCount { get; private set; }
+
+    /// <summary>Gets how many activation-only subscriptions were disposed.</summary>
+    public int WorkbookActivatedDisposeCount { get; private set; }
 
     /// <summary>Gets how many sheet-activation subscriptions were made.</summary>
     public int SheetActivationSubscribeCount { get; private set; }
@@ -175,6 +185,24 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
     }
 
     /// <inheritdoc />
+    public IDisposable SubscribeWorkbookActivated(Action handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        WorkbookActivatedSubscribeCount++;
+        if (RefuseWorkbookActivatedSubscribe)
+        {
+            throw new InvalidOperationException("the host refused the connection");
+        }
+
+        _workbookActivatedHandler = handler;
+        return new CountingSubscription(() =>
+        {
+            _workbookActivatedHandler = null;
+            WorkbookActivatedDisposeCount++;
+        });
+    }
+
+    /// <inheritdoc />
     public IDisposable SubscribeSheetActivated(Action handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
@@ -194,6 +222,24 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
 
     /// <summary>Raises one workbook-state change, as Excel would.</summary>
     public void RaiseWorkbookStateChanged() => _workbookStateHandler?.Invoke();
+
+    /// <summary>
+    /// Raises one activation-only event, as Excel would for <c>WorkbookActivate</c> or
+    /// <c>WorkbookOpen</c>.
+    /// </summary>
+    public void RaiseWorkbookActivated() => _workbookActivatedHandler?.Invoke();
+
+    /// <summary>
+    /// Raises one deactivation through the shared handler only, so a test can prove the
+    /// activation-only path ignores it.
+    /// </summary>
+    public void RaiseWorkbookDeactivated() => _workbookStateHandler?.Invoke();
+
+    /// <summary>
+    /// Raises one new-workbook event through the shared handler only, so a test can prove the
+    /// activation-only path ignores it.
+    /// </summary>
+    public void RaiseNewWorkbook() => _workbookStateHandler?.Invoke();
 
     /// <summary>Raises one sheet activation, as Excel would.</summary>
     public void RaiseSheetActivated() => _sheetActivatedHandler?.Invoke();

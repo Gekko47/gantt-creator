@@ -170,6 +170,18 @@ public sealed class AddInHost(
                 new ExcelConfigCatalogueReader(
                     ExcelDnaUtil.Application,
                     CommandBoundary.Instance.WriteTechnicalRecord));
+            // R5.26 D5: the open-time reconcile is injected, never a static live-Excel call, so a
+            // test can substitute an inert fake. It shares the session arming and ownership
+            // memories the refresh path uses, so the first command after open sees the adoption.
+            RibbonStateService.Instance.SetProtectionReconciler(
+                new WorksheetProtectionReconciler(
+                    new ExcelWorksheetProtectionPort(
+                        ExcelDnaUtil.Application,
+                        CommandBoundary.Instance.WriteTechnicalRecord),
+                    ProtectionArmingState.Shared,
+                    ProtectionOwnershipSource.Shared,
+                    CommandBoundary.Instance.WriteTechnicalRecord));
+
             // R5.18h: the column dropdown applies its choice to the live table through
             // this port, so the ribbon and the repair paths write the same columns.
             RibbonStateService.Instance.SetColumnVisibilityPort(

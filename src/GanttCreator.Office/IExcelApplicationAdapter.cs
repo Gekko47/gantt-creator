@@ -174,6 +174,29 @@ public interface IExcelApplicationAdapter
         ArgumentNullException.ThrowIfNull(handler);
         return InertSheetChangeSubscription.Instance;
     }
+
+    /// <summary>
+    /// Subscribes <paramref name="handler"/> to workbook activation only: a workbook becoming
+    /// active and a workbook opening (R5.26 D2).
+    /// </summary>
+    /// <param name="handler">
+    /// Invoked with no arguments for either event, on Excel's main thread. Deactivation and
+    /// new-workbook creation deliberately stay on the existing snapshot-only
+    /// <see cref="SubscribeWorkbookStateChanged"/> path, so this subscription cannot run twice per
+    /// workbook switch. The handler must not throw; the adapter guards the invocation so a throw
+    /// cannot escape into Excel's event dispatch.
+    /// </param>
+    /// <returns>
+    /// A subscription that detaches both handlers exactly once when disposed; disposing it again is
+    /// a no-op. Implementations without application events return an inert subscription, so callers
+    /// never special-case them.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
+    IDisposable SubscribeWorkbookActivated(Action handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return InertSheetChangeSubscription.Instance;
+    }
 }
 
 /// <summary>An inert sheet subscription for adapters without Excel events.</summary>

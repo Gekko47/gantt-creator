@@ -1,5 +1,7 @@
 
 using ExcelDna.Integration.CustomUI;
+using GanttCreator.Core;
+using GanttCreator.Core.Logging;
 using GanttCreator.Office;
 using Moq;
 using static GanttCreator.AddIn.Tests.RibbonStateTestSupport;
@@ -122,7 +124,7 @@ public sealed class RibbonStateActivationTests : IDisposable
         var service = Arm(adapter, () => true);
         adapter.ThrowOnHasActiveWorkbook = true;
 
-        var exception = Record.Exception(service.Refresh);
+        var exception = Record.Exception(() => service.Refresh());
 
         Assert.Null(exception);
         Assert.True(service.GetEnabled(RibbonControlIds.Diagnostics));
@@ -201,6 +203,188 @@ public sealed class RibbonStateActivationTests : IDisposable
         var exception = Record.Exception(() => service.InvalidateControl(RibbonControlIds.Diagnostics));
 
         Assert.Null(exception);
+    }
+
+    // ---------------------------------------------------------------------
+    // R5.26 — the activation-only reconcile (D2, D3, D4).
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void A_workbook_activation_reconciles_the_active_chart()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        var chart = Chart();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(chart));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseWorkbookActivated();
+
+        var call = Assert.Single(reconciler.Calls);
+        Assert.Same(chart, call.Chart);
+        Assert.True(call.Protects);
+    }
+
+    [Fact]
+    public void A_workbook_state_change_does_not_reconcile()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseWorkbookStateChanged();
+
+        Assert.Empty(reconciler.Calls);
+    }
+
+    [Fact]
+    public void A_deactivate_event_does_not_reconcile()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseWorkbookDeactivated();
+
+        Assert.Empty(reconciler.Calls);
+    }
+
+    [Fact]
+    public void A_new_workbook_event_does_not_reconcile()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseNewWorkbook();
+
+        Assert.Empty(reconciler.Calls);
+    }
+
+    [Fact]
+    public void Activate_reconciles_the_active_chart()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = new RibbonStateService();
+        var reconciler = new TestProtectionReconciler();
+        var chart = Chart();
+        service.SetApplicationAdapter(adapter);
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(chart));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        service.Activate();
+
+        var call = Assert.Single(reconciler.Calls);
+        Assert.Same(chart, call.Chart);
+        Assert.True(call.Protects);
+    }
+
+    [Fact]
+    public void Activation_on_a_non_chart_sheet_does_not_reconcile()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(null));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseWorkbookActivated();
+
+        Assert.Empty(reconciler.Calls);
+    }
+
+    [Fact]
+    public void A_workbook_state_change_reads_the_configuration_once()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reader = ReaderWith(("ProtectGanttSheet", "TRUE"));
+        service.SetCatalogueReader(reader.Object);
+        int before = reader.Invocations.Count(
+            invocation => invocation.Method.Name == nameof(IConfigCatalogueReader.Read));
+
+        adapter.RaiseWorkbookStateChanged();
+
+        int after = reader.Invocations.Count(
+            invocation => invocation.Method.Name == nameof(IConfigCatalogueReader.Read));
+        Assert.Equal(before + 1, after);
+    }
+
+    [Fact]
+    public void A_throwing_reconciler_does_not_escape_the_activation_handler()
+    {
+        List<string> records = [];
+        Mock<IRollingLog> log = new();
+        _ = log
+            .Setup(m => m.Write(It.IsAny<string>(), It.IsAny<object[]>()))
+            .Callback<string, object[]>((_, args) => records.Add(args[0]?.ToString() ?? string.Empty));
+        CommandBoundary boundary = new(presenter: _ => { });
+        boundary.SetLog(log.Object);
+
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        service.SetCommandBoundary(boundary);
+        service.SetProtectionReconciler(new TestProtectionReconciler { Throw = true });
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        var exception = Record.Exception(adapter.RaiseWorkbookActivated);
+
+        Assert.Null(exception);
+        Assert.Contains(
+            records,
+            record => record.Contains("gantt.protection reconcile failed type=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_reconcile_schedules_no_refresh()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseWorkbookActivated();
+
+        Assert.Single(reconciler.Calls);
+
+        // A completed chart pass would mark the render current; activation reconciles without one.
+        Assert.False(service.ChartRenderCurrent);
+    }
+
+    private static GanttChartRef Chart(char digit = '1') =>
+        new(GanttChartId.Parse("C-" + new string(digit, 32)), "Gantt Data", "tblGanttData");
+
+    private static Mock<IConfigCatalogueReader> ReaderWith(params (string Key, string Value)[] settings)
+    {
+        Dictionary<string, string> map = new(StringComparer.Ordinal);
+        foreach ((string key, string value) in settings)
+        {
+            map[key] = value;
+        }
+
+        var reader = new Mock<IConfigCatalogueReader>();
+        _ = reader.Setup(r => r.Read()).Returns(ConfigReadOutcome.Ok(
+            "wb",
+            map,
+            GanttStyleRegistry.Empty,
+            new Dictionary<string, double>()));
+        return reader;
     }
 
     /// <summary>

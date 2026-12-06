@@ -27,6 +27,7 @@ internal sealed class RibbonEventWiring
     private readonly Action _onSelectionChanged;
     private readonly Action _onSheetActivated;
     private readonly Action _onWorkbookStateChanged;
+    private readonly Action _onWorkbookActivated;
 
     /// <summary>The selection-change subscription, detached exactly once.</summary>
     private IDisposable? _selectionSubscription;
@@ -37,6 +38,9 @@ internal sealed class RibbonEventWiring
     /// <summary>The sheet-activation subscription (R5.16b), detached exactly once.</summary>
     private IDisposable? _sheetActivationSubscription;
 
+    /// <summary>The activation-only subscription (R5.26), detached exactly once.</summary>
+    private IDisposable? _workbookActivatedSubscription;
+
     private GanttRefreshScheduler? _refreshScheduler;
 
     /// <summary>Creates the wiring over one activation's sources and handlers.</summary>
@@ -45,17 +49,24 @@ internal sealed class RibbonEventWiring
     /// <param name="onSelectionChanged">The service's selection handler.</param>
     /// <param name="onSheetActivated">The service's sheet-activation handler.</param>
     /// <param name="onWorkbookStateChanged">The service's workbook-state handler.</param>
+    /// <param name="onWorkbookActivated">
+    /// The service's activation-only handler (R5.26 D2). Separate from
+    /// <paramref name="onWorkbookStateChanged"/> because the shared handler also serves deactivation
+    /// and new-workbook creation, which must never reconcile protection.
+    /// </param>
     /// <exception cref="ArgumentNullException">A handler is <see langword="null"/>.</exception>
     internal RibbonEventWiring(
         IExcelApplicationAdapter? applicationAdapter,
         ISelectionIdentifier? selectionIdentifier,
         Action onSelectionChanged,
         Action onSheetActivated,
-        Action onWorkbookStateChanged)
+        Action onWorkbookStateChanged,
+        Action onWorkbookActivated)
     {
         _onSelectionChanged = onSelectionChanged ?? throw new ArgumentNullException(nameof(onSelectionChanged));
         _onSheetActivated = onSheetActivated ?? throw new ArgumentNullException(nameof(onSheetActivated));
         _onWorkbookStateChanged = onWorkbookStateChanged ?? throw new ArgumentNullException(nameof(onWorkbookStateChanged));
+        _onWorkbookActivated = onWorkbookActivated ?? throw new ArgumentNullException(nameof(onWorkbookActivated));
         _applicationAdapter = applicationAdapter;
         _selectionIdentifier = selectionIdentifier;
     }
@@ -84,12 +95,14 @@ internal sealed class RibbonEventWiring
         // Detach first, in any order: each attach below replaces the field, and the original
         // detach-immediately-before-attach sequence differs only in which connection is dead
         // for a few instructions inside one activation.
+        DetachWorkbookActivated();
         DetachWorkbookState();
         DisposeRefreshScheduler();
         DetachSheetActivation();
         DetachSelection();
 
         AttachWorkbookState();
+        AttachWorkbookActivated();
         CreateScheduler();
         AttachSheetActivation();
         AttachSelection();
@@ -109,6 +122,7 @@ internal sealed class RibbonEventWiring
         DetachSheetActivation();
         DetachSelection();
         DetachWorkbookState();
+        DetachWorkbookActivated();
     }
 
     private void AttachWorkbookState()
@@ -120,6 +134,17 @@ internal sealed class RibbonEventWiring
 
         _workbookStateSubscription = TrySubscribe(
             () => adapter.SubscribeWorkbookStateChanged(_onWorkbookStateChanged));
+    }
+
+    private void AttachWorkbookActivated()
+    {
+        if (_applicationAdapter is not { } adapter)
+        {
+            return;
+        }
+
+        _workbookActivatedSubscription = TrySubscribe(
+            () => adapter.SubscribeWorkbookActivated(_onWorkbookActivated));
     }
 
     private void AttachSheetActivation()
@@ -199,6 +224,8 @@ internal sealed class RibbonEventWiring
     private void DetachSelection() => Detach(ref _selectionSubscription);
 
     private void DetachWorkbookState() => Detach(ref _workbookStateSubscription);
+
+    private void DetachWorkbookActivated() => Detach(ref _workbookActivatedSubscription);
 
     private void DetachSheetActivation() => Detach(ref _sheetActivationSubscription);
 

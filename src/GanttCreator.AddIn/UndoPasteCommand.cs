@@ -40,7 +40,7 @@ internal static class UndoPasteCommand
             CommandErrorDialog.Show,
             RibbonStateService.WriteStatusBar,
             RibbonStateService.Instance.ScheduleAutomaticRefresh,
-            RibbonStateService.Instance.Refresh);
+            () => RibbonStateService.Instance.Refresh());
     }
 
     /// <summary>Runs an injected undo command.</summary>

@@ -455,4 +455,104 @@ public class ExcelApplicationAdapterTests
 
         Assert.Null(Record.Exception(subscription.Dispose));
     }
+
+    [Fact]
+    public void SubscribeWorkbookActivated_rejects_a_null_handler()
+    {
+        var adapter = new ExcelApplicationAdapter(null);
+
+        Assert.Throws<ArgumentNullException>(() => adapter.SubscribeWorkbookActivated(null!));
+    }
+
+    [Fact]
+    public void SubscribeWorkbookActivated_without_an_application_returns_an_inert_subscription()
+    {
+        var subscription = new ExcelApplicationAdapter(null).SubscribeWorkbookActivated(() => { });
+
+        Assert.Null(Record.Exception(subscription.Dispose));
+        Assert.Null(Record.Exception(subscription.Dispose));
+    }
+
+    [Fact]
+    public void SubscribeWorkbookActivated_invokes_the_handler_on_workbook_activate()
+    {
+        var application = new Mock<Excel.Application>();
+        var events = application.As<Excel.AppEvents_Event>();
+        var calls = 0;
+        using var subscription = new ExcelApplicationAdapter(application.Object)
+            .SubscribeWorkbookActivated(() => calls++);
+
+        events.Raise(e => e.WorkbookActivate += null, new Mock<Excel.Workbook>().Object);
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void SubscribeWorkbookActivated_invokes_the_handler_on_workbook_open()
+    {
+        var application = new Mock<Excel.Application>();
+        var events = application.As<Excel.AppEvents_Event>();
+        var calls = 0;
+        using var subscription = new ExcelApplicationAdapter(application.Object)
+            .SubscribeWorkbookActivated(() => calls++);
+
+        events.Raise(e => e.WorkbookOpen += null, new Mock<Excel.Workbook>().Object);
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void SubscribeWorkbookActivated_swallows_a_failing_handler()
+    {
+        var application = new Mock<Excel.Application>();
+        var events = application.As<Excel.AppEvents_Event>();
+        using var subscription = new ExcelApplicationAdapter(application.Object)
+            .SubscribeWorkbookActivated(() => throw new InvalidOperationException("handler failed"));
+
+        var exception = Record.Exception(
+            () => events.Raise(e => e.WorkbookOpen += null, new Mock<Excel.Workbook>().Object));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void SubscribeWorkbookActivated_stops_invoking_after_dispose()
+    {
+        var application = new Mock<Excel.Application>();
+        var events = application.As<Excel.AppEvents_Event>();
+        var calls = 0;
+        var subscription = new ExcelApplicationAdapter(application.Object)
+            .SubscribeWorkbookActivated(() => calls++);
+
+        subscription.Dispose();
+        events.Raise(e => e.WorkbookActivate += null, new Mock<Excel.Workbook>().Object);
+        events.Raise(e => e.WorkbookOpen += null, new Mock<Excel.Workbook>().Object);
+
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void SubscribeWorkbookActivated_removes_both_handlers_exactly_once()
+    {
+        var application = new Mock<Excel.Application>();
+        var events = application.As<Excel.AppEvents_Event>();
+        var subscription = new ExcelApplicationAdapter(application.Object)
+            .SubscribeWorkbookActivated(() => { });
+
+        subscription.Dispose();
+        subscription.Dispose();
+
+        events.VerifyAdd(
+            e => e.WorkbookActivate += It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(),
+            Times.Once);
+        events.VerifyAdd(
+            e => e.WorkbookOpen += It.IsAny<Excel.AppEvents_WorkbookOpenEventHandler>(),
+            Times.Once);
+        events.VerifyRemove(
+            e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(),
+            Times.Once);
+        events.VerifyRemove(
+            e => e.WorkbookOpen -= It.IsAny<Excel.AppEvents_WorkbookOpenEventHandler>(),
+            Times.Once);
+    }
 }

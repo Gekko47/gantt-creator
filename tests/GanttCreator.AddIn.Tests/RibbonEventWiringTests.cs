@@ -1,5 +1,3 @@
-using GanttCreator.Office;
-
 namespace GanttCreator.AddIn.Tests;
 
 /// <summary>
@@ -14,11 +12,12 @@ public class RibbonEventWiringTests
     {
         TestExcelApplicationAdapter adapter = new();
         TestSelectionIdentifier selection = new();
-        RibbonEventWiring wiring = new(adapter, selection, () => { }, () => { }, () => { });
+        RibbonEventWiring wiring = new(adapter, selection, () => { }, () => { }, () => { }, () => { });
 
         wiring.Subscribe();
 
         Assert.Equal(1, adapter.WorkbookStateSubscribeCount);
+        Assert.Equal(1, adapter.WorkbookActivatedSubscribeCount);
         Assert.Equal(1, adapter.SheetActivationSubscribeCount);
         Assert.Equal(1, selection.SubscribeCount);
 
@@ -26,6 +25,7 @@ public class RibbonEventWiringTests
         wiring.DetachAll();
 
         Assert.Equal(1, adapter.WorkbookStateDisposeCount);
+        Assert.Equal(1, adapter.WorkbookActivatedDisposeCount);
         Assert.Equal(1, adapter.SheetActivationDisposeCount);
         Assert.Equal(1, selection.DisposeCount);
     }
@@ -35,18 +35,21 @@ public class RibbonEventWiringTests
     {
         TestExcelApplicationAdapter adapter = new();
         TestSelectionIdentifier selection = new();
-        RibbonEventWiring wiring = new(adapter, selection, () => { }, () => { }, () => { });
+        RibbonEventWiring wiring = new(adapter, selection, () => { }, () => { }, () => { }, () => { });
 
         wiring.Subscribe();
         wiring.Subscribe();
 
         Assert.Equal(2, adapter.WorkbookStateSubscribeCount);
         Assert.Equal(1, adapter.WorkbookStateDisposeCount);
+        Assert.Equal(2, adapter.WorkbookActivatedSubscribeCount);
+        Assert.Equal(1, adapter.WorkbookActivatedDisposeCount);
         Assert.Equal(1, selection.DisposeCount);
 
         wiring.DetachAll();
 
         Assert.Equal(2, adapter.WorkbookStateDisposeCount);
+        Assert.Equal(2, adapter.WorkbookActivatedDisposeCount);
         Assert.Equal(2, selection.DisposeCount);
     }
 
@@ -56,9 +59,10 @@ public class RibbonEventWiringTests
         TestExcelApplicationAdapter adapter = new()
         {
             RefuseWorkbookStateSubscribe = true,
+            RefuseWorkbookActivatedSubscribe = true,
             RefuseSheetActivationSubscribe = true,
         };
-        RibbonEventWiring wiring = new(adapter, new TestSelectionIdentifier(), () => { }, () => { }, () => { });
+        RibbonEventWiring wiring = new(adapter, new TestSelectionIdentifier(), () => { }, () => { }, () => { }, () => { });
 
         wiring.Subscribe();
 
@@ -77,7 +81,7 @@ public class RibbonEventWiringTests
     {
         // No sources at all stands in for the test host, where no scheduler can be created: the
         // two request paths must stay no-ops rather than throw into a command or an event.
-        RibbonEventWiring wiring = new(null, null, () => { }, () => { }, () => { });
+        RibbonEventWiring wiring = new(null, null, () => { }, () => { }, () => { }, () => { });
         wiring.Subscribe();
 
         wiring.ScheduleCommandRefresh();
@@ -89,11 +93,31 @@ public class RibbonEventWiringTests
     public void Null_handlers_are_rejected()
     {
         _ = Assert.Throws<ArgumentNullException>(
-            () => _ = new RibbonEventWiring(null, null, null!, () => { }, () => { }));
+            () => _ = new RibbonEventWiring(null, null, null!, () => { }, () => { }, () => { }));
         _ = Assert.Throws<ArgumentNullException>(
-            () => _ = new RibbonEventWiring(null, null, () => { }, null!, () => { }));
+            () => _ = new RibbonEventWiring(null, null, () => { }, null!, () => { }, () => { }));
         _ = Assert.Throws<ArgumentNullException>(
-            () => _ = new RibbonEventWiring(null, null, () => { }, () => { }, null!));
+            () => _ = new RibbonEventWiring(null, null, () => { }, () => { }, null!, () => { }));
+    }
+
+    [Fact]
+    public void The_activation_handler_is_required()
+    {
+        _ = Assert.Throws<ArgumentNullException>(
+            () => _ = new RibbonEventWiring(null, null, () => { }, () => { }, () => { }, null!));
+    }
+
+    [Fact]
+    public void The_activation_subscription_is_disposed_with_the_wiring()
+    {
+        TestExcelApplicationAdapter adapter = new();
+        RibbonEventWiring wiring = new(adapter, null, () => { }, () => { }, () => { }, () => { });
+
+        wiring.Subscribe();
+        wiring.DetachAll();
+
+        Assert.Equal(1, adapter.WorkbookActivatedSubscribeCount);
+        Assert.Equal(1, adapter.WorkbookActivatedDisposeCount);
     }
 
 }
