@@ -24,11 +24,13 @@ public enum EventHandlerState
 /// The port still returns <see cref="IDisposable"/>; callers that need to
 /// confirm teardown cast to this interface.
 /// </summary>
+/// <remarks>
+/// <c>WorkbookActivate</c> is deliberately absent: it belongs to the separate activation-only
+/// subscription (<see cref="IExcelApplicationAdapter.SubscribeWorkbookActivated"/>), so one
+/// activation has exactly one delivery path (R5.26 D2, review F1).
+/// </remarks>
 public interface IWorkbookStateSubscriptionStatus
 {
-    /// <summary>Gets the state of the WorkbookActivate handler.</summary>
-    EventHandlerState WorkbookActivateState { get; }
-
     /// <summary>Gets the state of the WorkbookDeactivate handler.</summary>
     EventHandlerState WorkbookDeactivateState { get; }
 

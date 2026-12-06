@@ -519,8 +519,10 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
 
     /// <summary>
     /// The one owned resource: the event connection. It adds exactly one handler
-    /// to each of the three workbook-state events and removes exactly those
-    /// instances. Callbacks are disabled by the first dispose; a removal that
+    /// to the two snapshot-only workbook-state events and removes exactly those
+    /// instances. <c>WorkbookActivate</c> is not attached here: activation has its
+    /// own subscription (R5.26 D2, review F1), so one activation never runs this
+    /// handler. Callbacks are disabled by the first dispose; a removal that
     /// failed keeps its delegate so a later <see cref="Dispose"/> can retry it.
     /// </summary>
     /// <param name="events">The Excel application event interface (a shared root; not owned).</param>
@@ -528,16 +530,11 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
     private sealed class WorkbookStateSubscription(Excel.AppEvents_Event events, Action handler)
         : IDisposable, IWorkbookStateSubscriptionStatus
     {
-        private Excel.AppEvents_WorkbookActivateEventHandler? _onWorkbookActivate;
         private Excel.AppEvents_WorkbookDeactivateEventHandler? _onWorkbookDeactivate;
         private Excel.AppEvents_NewWorkbookEventHandler? _onNewWorkbook;
         private bool _disposed;
-        private EventHandlerState _workbookActivateState = EventHandlerState.Detached;
         private EventHandlerState _workbookDeactivateState = EventHandlerState.Detached;
         private EventHandlerState _newWorkbookState = EventHandlerState.Detached;
-
-        /// <inheritdoc />
-        public EventHandlerState WorkbookActivateState => _workbookActivateState;
 
         /// <inheritdoc />
         public EventHandlerState WorkbookDeactivateState => _workbookDeactivateState;
@@ -547,12 +544,11 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
 
         /// <inheritdoc />
         public bool AllDetached =>
-            _workbookActivateState == EventHandlerState.Detached
-            && _workbookDeactivateState == EventHandlerState.Detached
+            _workbookDeactivateState == EventHandlerState.Detached
             && _newWorkbookState == EventHandlerState.Detached;
 
         /// <summary>
-        /// Attaches the three handlers. A failure degrades to "no automatic
+        /// Attaches the two snapshot-only handlers. A failure degrades to "no automatic
         /// invalidation" and detaches whatever was already attached, so the
         /// subscription stays inert rather than half-connected.
         /// </summary>
@@ -565,12 +561,9 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
 #pragma warning disable CA1031
             try
             {
-                _onWorkbookActivate = _ => Invoke();
                 _onWorkbookDeactivate = _ => Invoke();
                 _onNewWorkbook = _ => Invoke();
 
-                events.WorkbookActivate += _onWorkbookActivate;
-                _workbookActivateState = EventHandlerState.Attached;
                 events.WorkbookDeactivate += _onWorkbookDeactivate;
                 _workbookDeactivateState = EventHandlerState.Attached;
                 events.NewWorkbook += _onNewWorkbook;
@@ -622,16 +615,6 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
             // event does not prevent the remaining removals, and a failed removal
             // is recorded as DetachFailed rather than reported as a success.
             Detach(
-                ref _workbookActivateState,
-                () =>
-                {
-                    if (_onWorkbookActivate is not null)
-                    {
-                        events.WorkbookActivate -= _onWorkbookActivate;
-                    }
-                });
-
-            Detach(
                 ref _workbookDeactivateState,
                 () =>
                 {
@@ -655,7 +638,6 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
             // whose removal failed is retained so a later Dispose can retry the
             // removal; the recorded DetachFailed state stays the honest signal
             // that the event source may still hold the handler.
-            Release(ref _onWorkbookActivate, _workbookActivateState);
             Release(ref _onWorkbookDeactivate, _workbookDeactivateState);
             Release(ref _onNewWorkbook, _newWorkbookState);
         }
@@ -723,9 +705,6 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
 
         /// <summary>Gets the shared instance; the type holds no state.</summary>
         internal static InertSubscription Instance { get; } = new();
-
-        /// <inheritdoc />
-        public EventHandlerState WorkbookActivateState => EventHandlerState.Detached;
 
         /// <inheritdoc />
         public EventHandlerState WorkbookDeactivateState => EventHandlerState.Detached;

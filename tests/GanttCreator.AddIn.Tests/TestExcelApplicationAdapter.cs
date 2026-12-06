@@ -77,8 +77,15 @@ internal sealed class TestSelectionIdentifier : ISelectionIdentifier
 internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
 {
     private readonly List<string> _statusBarMessages = [];
-    private Action? _workbookStateHandler;
-    private Action? _workbookActivatedHandler;
+
+    // The real adapter routes WorkbookActivate to the activation-only subscription and
+    // WorkbookDeactivate/NewWorkbook to the snapshot subscription (R5.26 D2, review F1).
+    // Modelling the EVENTS here makes one activation one delivery: a test cannot pass by
+    // raising two independent sinks that production never raises together.
+    private readonly List<Action> _workbookDeactivateHandlers = [];
+    private readonly List<Action> _newWorkbookHandlers = [];
+    private readonly List<Action> _workbookActivateHandlers = [];
+    private readonly List<Action> _workbookOpenHandlers = [];
     private Action? _sheetActivatedHandler;
     private Action<string?>? _sheetChangedHandler;
 
@@ -172,10 +179,12 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
             throw new InvalidOperationException("the host refused the connection");
         }
 
-        _workbookStateHandler = handler;
+        _workbookDeactivateHandlers.Add(handler);
+        _newWorkbookHandlers.Add(handler);
         return new CountingSubscription(() =>
         {
-            _workbookStateHandler = null;
+            _ = _workbookDeactivateHandlers.Remove(handler);
+            _ = _newWorkbookHandlers.Remove(handler);
             WorkbookStateDisposeCount++;
             if (ThrowOnWorkbookStateDispose)
             {
@@ -194,10 +203,12 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
             throw new InvalidOperationException("the host refused the connection");
         }
 
-        _workbookActivatedHandler = handler;
+        _workbookActivateHandlers.Add(handler);
+        _workbookOpenHandlers.Add(handler);
         return new CountingSubscription(() =>
         {
-            _workbookActivatedHandler = null;
+            _ = _workbookActivateHandlers.Remove(handler);
+            _ = _workbookOpenHandlers.Remove(handler);
             WorkbookActivatedDisposeCount++;
         });
     }
@@ -220,26 +231,29 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
         });
     }
 
-    /// <summary>Raises one workbook-state change, as Excel would.</summary>
-    public void RaiseWorkbookStateChanged() => _workbookStateHandler?.Invoke();
+    /// <summary>Raises one snapshot-only workbook-state change, as Excel would.</summary>
+    public void RaiseWorkbookStateChanged() => Raise(_workbookDeactivateHandlers);
 
     /// <summary>
-    /// Raises one activation-only event, as Excel would for <c>WorkbookActivate</c> or
-    /// <c>WorkbookOpen</c>.
+    /// Raises one <c>WorkbookActivate</c>, as Excel would. The fixed adapter attaches only the
+    /// activation-only subscription to this event, so this is exactly one delivery (review F5).
     /// </summary>
-    public void RaiseWorkbookActivated() => _workbookActivatedHandler?.Invoke();
+    public void RaiseWorkbookActivated() => Raise(_workbookActivateHandlers);
+
+    /// <summary>Raises one <c>WorkbookOpen</c>, as Excel would.</summary>
+    public void RaiseWorkbookOpened() => Raise(_workbookOpenHandlers);
 
     /// <summary>
     /// Raises one deactivation through the shared handler only, so a test can prove the
     /// activation-only path ignores it.
     /// </summary>
-    public void RaiseWorkbookDeactivated() => _workbookStateHandler?.Invoke();
+    public void RaiseWorkbookDeactivated() => Raise(_workbookDeactivateHandlers);
 
     /// <summary>
     /// Raises one new-workbook event through the shared handler only, so a test can prove the
     /// activation-only path ignores it.
     /// </summary>
-    public void RaiseNewWorkbook() => _workbookStateHandler?.Invoke();
+    public void RaiseNewWorkbook() => Raise(_newWorkbookHandlers);
 
     /// <summary>Raises one sheet activation, as Excel would.</summary>
     public void RaiseSheetActivated() => _sheetActivatedHandler?.Invoke();
@@ -247,4 +261,14 @@ internal sealed class TestExcelApplicationAdapter : IExcelApplicationAdapter
     /// <summary>Raises one worksheet cell change, as Excel would.</summary>
     /// <param name="address">The qualified address Excel reports.</param>
     public void RaiseSheetChanged(string? address) => _sheetChangedHandler?.Invoke(address);
+
+    private static void Raise(List<Action> handlers)
+    {
+        // A snapshot, so a handler that disposes its own subscription cannot mutate the set
+        // being enumerated.
+        foreach (Action handler in handlers.ToArray())
+        {
+            handler();
+        }
+    }
 }

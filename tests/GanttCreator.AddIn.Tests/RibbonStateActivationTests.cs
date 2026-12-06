@@ -4,6 +4,7 @@ using GanttCreator.Core;
 using GanttCreator.Core.Logging;
 using GanttCreator.Office;
 using Moq;
+using Excel = Microsoft.Office.Interop.Excel;
 using static GanttCreator.AddIn.Tests.RibbonStateTestSupport;
 
 namespace GanttCreator.AddIn.Tests;
@@ -321,6 +322,104 @@ public sealed class RibbonStateActivationTests : IDisposable
         int after = reader.Invocations.Count(
             invocation => invocation.Method.Name == nameof(IConfigCatalogueReader.Read));
         Assert.Equal(before + 1, after);
+    }
+
+    /// <summary>
+    /// One activation reads the configuration once (R5.26 D4, review F1/F5). The fake models one
+    /// real <c>WorkbookActivate</c> as one delivery, so a second subscriptions's handler would show
+    /// up as a second read here.
+    /// </summary>
+    [Fact]
+    public void A_workbook_activation_reads_the_configuration_once()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reader = ReaderWith(("ProtectGanttSheet", "TRUE"));
+        service.SetCatalogueReader(reader.Object);
+        int before = reader.Invocations.Count(
+            invocation => invocation.Method.Name == nameof(IConfigCatalogueReader.Read));
+
+        adapter.RaiseWorkbookActivated();
+
+        int after = reader.Invocations.Count(
+            invocation => invocation.Method.Name == nameof(IConfigCatalogueReader.Read));
+        Assert.Equal(before + 1, after);
+    }
+
+    /// <summary>One activation reconciles exactly once (R5.26 D2, review F1/F5).</summary>
+    [Fact]
+    public void A_workbook_activation_reconciles_once()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+        var reconciler = new TestProtectionReconciler();
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+
+        adapter.RaiseWorkbookActivated();
+
+        _ = Assert.Single(reconciler.Calls);
+    }
+
+    /// <summary>One activation republishes the snapshot exactly once (review F1/F5).</summary>
+    [Fact]
+    public void A_workbook_activation_captures_the_snapshot_once()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var ribbon = new Mock<IRibbonUI>();
+        var service = Arm(adapter, ribbon: ribbon.Object);
+        service.SetProtectionReconciler(new TestProtectionReconciler());
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(ReaderWith(("ProtectGanttSheet", "TRUE")).Object);
+        var capturesBefore = adapter.ActiveWorkbookReads;
+        var invalidationsBefore = CountInvalidations(ribbon);
+
+        adapter.RaiseWorkbookActivated();
+
+        Assert.Equal(capturesBefore + 1, adapter.ActiveWorkbookReads);
+        Assert.Equal(invalidationsBefore + 1, CountInvalidations(ribbon));
+    }
+
+    /// <summary>
+    /// The falsifying test for the duplicate subscription (review F1): a real
+    /// <see cref="ExcelApplicationAdapter"/> over a mocked Excel event source. If
+    /// <c>SubscribeWorkbookStateChanged</c> attaches <c>WorkbookActivate</c> again, one raised
+    /// activation runs both handlers and this sees two reads, two reconciles and two refreshes.
+    /// </summary>
+    [Fact]
+    public void One_real_workbook_activate_delivers_one_activation_path()
+    {
+        RibbonStateService service = RibbonStateService.Instance;
+        var application = new Mock<Excel.Application>();
+        var events = application.As<Excel.AppEvents_Event>();
+        var workbook = new Mock<Excel.Workbook>();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        var adapter = new ExcelApplicationAdapter(application.Object);
+        var ribbon = new Mock<IRibbonUI>();
+        service.SetApplicationAdapter(adapter);
+        service.SetRibbon(ribbon.Object);
+
+        var reconciler = new TestProtectionReconciler();
+        var reader = ReaderWith(("ProtectGanttSheet", "TRUE"));
+        service.SetProtectionReconciler(reconciler);
+        service.SetChartLocator(new TestChartLocator(Chart()));
+        service.SetCatalogueReader(reader.Object);
+        service.Activate();
+
+        int readsBefore = reader.Invocations.Count(
+            invocation => invocation.Method.Name == nameof(IConfigCatalogueReader.Read));
+        int invalidationsBefore = CountInvalidations(ribbon);
+        int reconcilesBefore = reconciler.Calls.Count;
+
+        events.Raise(e => e.WorkbookActivate += null, workbook.Object);
+
+        Assert.Equal(
+            readsBefore + 1,
+            reader.Invocations.Count(
+                invocation => invocation.Method.Name == nameof(IConfigCatalogueReader.Read)));
+        Assert.Equal(reconcilesBefore + 1, reconciler.Calls.Count);
+        Assert.Equal(invalidationsBefore + 1, CountInvalidations(ribbon));
     }
 
     [Fact]

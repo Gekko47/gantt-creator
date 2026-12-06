@@ -108,7 +108,7 @@ public class ExcelApplicationAdapterTests
     }
 
     [Fact]
-    public void Subscribe_attaches_exactly_one_handler_to_each_workbook_state_event()
+    public void Subscribe_attaches_exactly_one_handler_to_each_snapshot_only_event()
     {
         var application = new Mock<Excel.Application>();
         var events = application.As<Excel.AppEvents_Event>();
@@ -116,9 +116,26 @@ public class ExcelApplicationAdapterTests
         using var subscription = new ExcelApplicationAdapter(application.Object)
             .SubscribeWorkbookStateChanged(() => { });
 
-        events.VerifyAdd(e => e.WorkbookActivate += It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(), Times.Once);
         events.VerifyAdd(e => e.WorkbookDeactivate += It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>(), Times.Once);
         events.VerifyAdd(e => e.NewWorkbook += It.IsAny<Excel.AppEvents_NewWorkbookEventHandler>(), Times.Once);
+    }
+
+    /// <summary>
+    /// The duplicate-delivery regression (review F1): the snapshot subscription must not attach
+    /// <c>WorkbookActivate</c>, because the activation-only subscription already owns it.
+    /// </summary>
+    [Fact]
+    public void SubscribeWorkbookStateChanged_does_not_attach_workbook_activate()
+    {
+        var application = new Mock<Excel.Application>();
+        var events = application.As<Excel.AppEvents_Event>();
+
+        using var subscription = new ExcelApplicationAdapter(application.Object)
+            .SubscribeWorkbookStateChanged(() => { });
+
+        events.VerifyAdd(
+            e => e.WorkbookActivate += It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(),
+            Times.Never);
     }
 
     [Fact]
@@ -131,9 +148,11 @@ public class ExcelApplicationAdapterTests
 
         subscription.Dispose();
 
-        events.VerifyRemove(e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(), Times.Once);
         events.VerifyRemove(e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>(), Times.Once);
         events.VerifyRemove(e => e.NewWorkbook -= It.IsAny<Excel.AppEvents_NewWorkbookEventHandler>(), Times.Once);
+        events.VerifyRemove(
+            e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(),
+            Times.Never);
     }
 
     [Fact]
@@ -147,13 +166,19 @@ public class ExcelApplicationAdapterTests
         subscription.Dispose();
 
         Assert.Null(Record.Exception(subscription.Dispose));
-        events.VerifyRemove(e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(), Times.Once);
         events.VerifyRemove(e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>(), Times.Once);
         events.VerifyRemove(e => e.NewWorkbook -= It.IsAny<Excel.AppEvents_NewWorkbookEventHandler>(), Times.Once);
+        events.VerifyRemove(
+            e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(),
+            Times.Never);
     }
 
+    /// <summary>
+    /// One real <c>WorkbookActivate</c> must not reach the snapshot handler (review F1); the two
+    /// snapshot-only events still invoke it exactly once each.
+    /// </summary>
     [Fact]
-    public void A_workbook_state_change_invokes_the_handler_once_per_event()
+    public void A_workbook_state_change_ignores_workbook_activate_and_invokes_the_snapshot_events_once()
     {
         var application = new Mock<Excel.Application>();
         var events = application.As<Excel.AppEvents_Event>();
@@ -166,7 +191,7 @@ public class ExcelApplicationAdapterTests
         events.Raise(e => e.NewWorkbook += null, new Mock<Excel.Workbook>().Object);
         events.Raise(e => e.WorkbookDeactivate += null, new Mock<Excel.Workbook>().Object);
 
-        Assert.Equal(3, calls);
+        Assert.Equal(2, calls);
     }
 
     [Fact]
@@ -194,20 +219,19 @@ public class ExcelApplicationAdapterTests
             .SubscribeWorkbookStateChanged(() => calls++);
 
         subscription.Dispose();
-        events.Raise(e => e.WorkbookActivate += null, new Mock<Excel.Workbook>().Object);
+        events.Raise(e => e.WorkbookDeactivate += null, new Mock<Excel.Workbook>().Object);
 
         Assert.Equal(0, calls);
     }
 
     [Fact]
-    public void An_attached_subscription_reports_each_handler_as_attached()
+    public void An_attached_subscription_reports_each_snapshot_handler_as_attached()
     {
         var application = new Mock<Excel.Application>();
         using var subscription = new ExcelApplicationAdapter(application.Object)
             .SubscribeWorkbookStateChanged(() => { });
 
         var status = Assert.IsAssignableFrom<IWorkbookStateSubscriptionStatus>(subscription);
-        Assert.Equal(EventHandlerState.Attached, status.WorkbookActivateState);
         Assert.Equal(EventHandlerState.Attached, status.WorkbookDeactivateState);
         Assert.Equal(EventHandlerState.Attached, status.NewWorkbookState);
         Assert.False(status.AllDetached);
@@ -223,7 +247,6 @@ public class ExcelApplicationAdapterTests
         subscription.Dispose();
 
         var status = Assert.IsAssignableFrom<IWorkbookStateSubscriptionStatus>(subscription);
-        Assert.Equal(EventHandlerState.Detached, status.WorkbookActivateState);
         Assert.Equal(EventHandlerState.Detached, status.WorkbookDeactivateState);
         Assert.Equal(EventHandlerState.Detached, status.NewWorkbookState);
         Assert.True(status.AllDetached);
@@ -238,7 +261,7 @@ public class ExcelApplicationAdapterTests
         var application = new Mock<Excel.Application>();
         var events = application.As<Excel.AppEvents_Event>();
         _ = events
-            .SetupRemove(e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>())
+            .SetupRemove(e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>())
             .Throws(new InvalidOperationException("removal refused"));
         var subscription = new ExcelApplicationAdapter(application.Object)
             .SubscribeWorkbookStateChanged(() => { });
@@ -246,15 +269,11 @@ public class ExcelApplicationAdapterTests
         Assert.Null(Record.Exception(subscription.Dispose));
 
         var status = Assert.IsAssignableFrom<IWorkbookStateSubscriptionStatus>(subscription);
-        Assert.Equal(EventHandlerState.DetachFailed, status.WorkbookActivateState);
+        Assert.Equal(EventHandlerState.DetachFailed, status.WorkbookDeactivateState);
         Assert.False(status.AllDetached);
 
         // One failure must not skip the remaining removals.
-        Assert.Equal(EventHandlerState.Detached, status.WorkbookDeactivateState);
         Assert.Equal(EventHandlerState.Detached, status.NewWorkbookState);
-        events.VerifyRemove(
-            e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>(),
-            Times.Once);
         events.VerifyRemove(
             e => e.NewWorkbook -= It.IsAny<Excel.AppEvents_NewWorkbookEventHandler>(),
             Times.Once);
@@ -269,7 +288,7 @@ public class ExcelApplicationAdapterTests
         var events = application.As<Excel.AppEvents_Event>();
         var attempts = 0;
         _ = events
-            .SetupRemove(e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>())
+            .SetupRemove(e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>())
             .Callback(() =>
             {
                 attempts++;
@@ -283,12 +302,12 @@ public class ExcelApplicationAdapterTests
 
         subscription.Dispose();
         var status = Assert.IsAssignableFrom<IWorkbookStateSubscriptionStatus>(subscription);
-        Assert.Equal(EventHandlerState.DetachFailed, status.WorkbookActivateState);
+        Assert.Equal(EventHandlerState.DetachFailed, status.WorkbookDeactivateState);
 
         Assert.Null(Record.Exception(subscription.Dispose));
 
         Assert.Equal(2, attempts);
-        Assert.Equal(EventHandlerState.Detached, status.WorkbookActivateState);
+        Assert.Equal(EventHandlerState.Detached, status.WorkbookDeactivateState);
         Assert.True(status.AllDetached);
     }
 
@@ -301,14 +320,14 @@ public class ExcelApplicationAdapterTests
         var events = application.As<Excel.AppEvents_Event>();
         var calls = 0;
         _ = events
-            .SetupRemove(e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>())
+            .SetupRemove(e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>())
             .Throws(new InvalidOperationException("removal refused"));
         var subscription = new ExcelApplicationAdapter(application.Object)
             .SubscribeWorkbookStateChanged(() => calls++);
 
         subscription.Dispose();
         subscription.Dispose();
-        events.Raise(e => e.WorkbookActivate += null, new Mock<Excel.Workbook>().Object);
+        events.Raise(e => e.WorkbookDeactivate += null, new Mock<Excel.Workbook>().Object);
 
         Assert.Equal(0, calls);
     }
@@ -320,7 +339,7 @@ public class ExcelApplicationAdapterTests
         var application = new Mock<Excel.Application>();
         var events = application.As<Excel.AppEvents_Event>();
         _ = events
-            .SetupRemove(e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>())
+            .SetupRemove(e => e.NewWorkbook -= It.IsAny<Excel.AppEvents_NewWorkbookEventHandler>())
             .Throws(new InvalidOperationException("removal refused"));
         var subscription = new ExcelApplicationAdapter(application.Object)
             .SubscribeWorkbookStateChanged(() => { });
@@ -329,10 +348,10 @@ public class ExcelApplicationAdapterTests
         subscription.Dispose();
 
         events.VerifyRemove(
-            e => e.WorkbookActivate -= It.IsAny<Excel.AppEvents_WorkbookActivateEventHandler>(),
+            e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>(),
             Times.Once);
         events.VerifyRemove(
-            e => e.WorkbookDeactivate -= It.IsAny<Excel.AppEvents_WorkbookDeactivateEventHandler>(),
+            e => e.NewWorkbook -= It.IsAny<Excel.AppEvents_NewWorkbookEventHandler>(),
             Times.Exactly(2));
     }
 
