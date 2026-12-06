@@ -237,6 +237,23 @@ public sealed class ExcelChartSheetDuplicatorTests
         }
     }
 
+    /// <summary>
+    /// The copy release supplies the one deterministic sentinel, never <c>Type.Missing</c>: a
+    /// user-password source refuses immediately instead of prompting (review F8).
+    /// </summary>
+    [Fact]
+    public void The_copy_release_passes_the_namespaced_sentinel()
+    {
+        var worksheet = new Mock<Excel.Worksheet>();
+        var duplicator = new ExcelChartSheetDuplicator(new Mock<Excel.Application>().Object);
+
+        duplicator.UnprotectCopy(worksheet.Object);
+
+        worksheet.Verify(
+            w => w.Unprotect(WorksheetProtectionReleaseSentinel.Value),
+            Times.Once);
+    }
+
     /// <summary>The adapter with every COM seam substituted by the graph.</summary>
     private sealed class TestableDuplicator(Graph graph, IWorksheetProtectionGuard guard)
         : ExcelChartSheetDuplicator(graph.Application.Object, guard)
