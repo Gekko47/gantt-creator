@@ -169,13 +169,6 @@ public sealed class GanttRefreshOrchestrator(
     /// </remarks>
     private readonly WorksheetProtectionArming? _protectionArming = options?.ProtectionArming;
 
-    /// <summary>
-    /// The setting key that records whether the add-in owns the Gantt worksheet's protection
-    /// (ADR-0055). Part of the workbook schema, so it is named here rather than restated at the
-    /// read site.
-    /// </summary>
-    private const string _protectGanttSheetSettingKey = "ProtectGanttSheet";
-
     /// <summary>Tracks pending automatic changes until a complete render succeeds.</summary>
     private readonly ChangeTracker? _changeTracker = options?.ChangeTracker;
     private readonly ShapeDeltaCache? _shapeDeltaCache = options?.ShapeDeltaCache;
@@ -374,7 +367,7 @@ public sealed class GanttRefreshOrchestrator(
         // reads a bool. It cannot refuse the refresh — a chart that renders without the lock is the
         // previous behaviour and is strictly better than no chart at all — so a refused write is
         // recorded and retried next pass.
-        bool protects = ProtectsGanttSheet(settings);
+        bool protects = GanttProtectionSwitch.Protects(settings);
         _protectionArming?.Arm(protects, chart);
 
         // Step 2c. Record protection ownership from the configuration just read (ADR-0055), so the
@@ -1110,20 +1103,6 @@ public sealed class GanttRefreshOrchestrator(
     /// </remarks>
     private static double ThemedMetric(IReadOnlyDictionary<string, double> metrics, string tokenName) =>
         metrics.TryGetValue(tokenName, out double value) ? value : GanttCatalogues.MetricDefault(tokenName);
-
-    /// <summary>
-    /// Reads whether the workbook records that the add-in owns the Gantt worksheet's protection.
-    /// </summary>
-    /// <param name="settings">The effective settings for this pass's chart.</param>
-    /// <returns><see langword="true"/> unless the setting is explicitly <c>FALSE</c>.</returns>
-    /// <remarks>
-    /// Absent means "on", which is the key's catalogue default: a workbook written before schema 22
-    /// reports a schema mismatch and is repaired by Initialise, so the fallback only matters while
-    /// a configuration is being built.
-    /// </remarks>
-    private static bool ProtectsGanttSheet(IReadOnlyDictionary<string, string> settings) =>
-        !settings.TryGetValue(_protectGanttSheetSettingKey, out string? value)
-        || !string.Equals(value, "FALSE", StringComparison.Ordinal);
 
     /// <summary>
     /// Writes one diagnostic line summarising the delta decision this run will take,

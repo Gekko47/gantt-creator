@@ -1,0 +1,116 @@
+using GanttCreator.Core;
+
+namespace GanttCreator.Office;
+
+/// <summary>
+/// Adopts a reopened workbook's passwordless worksheet protection as the add-in's own, one chart at
+/// a time (R5.26, ADR-0055, ADR-0078 D7).
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why the cycle exists.</b> Excel persists <c>ProtectContents</c> and
+/// <c>ProtectDrawingObjects</c> but not <c>UserInterfaceOnly</c>, so a sheet the add-in protected
+/// before saving reopens fully protected and refuses the first command. The add-in can only re-apply
+/// its own protection to an unprotected sheet, so the recovery is exactly one
+/// <c>Read → Unprotect → Protect(repairCells: true)</c> cycle.
+/// </para>
+/// <para>
+/// <b>Success-gated, like <see cref="WorksheetProtectionArming"/>.</b> The chart is armed and owned
+/// only after the release AND the protect both succeeded. A refused release — typically a password
+/// the add-in does not have — and a refused protect both leave the chart unarmed and unowned, so
+/// the guard keeps the actionable <c>TargetProtected</c> refusal instead of authorising a write
+/// against protection the add-in cannot control.
+/// </para>
+/// <para>
+/// <b>No shape port and no render.</b> The type takes only the protection port and the two session
+/// memories. It cannot read, create, move or lock a shape, and it never builds a scene or schedules
+/// a refresh (ADR-0058: entering a chart may re-assert protection, but never renders).
+/// </para>
+/// <para>
+/// <b>Per-chart, and idempotent.</b> Arming and ownership are keyed by the chart's id, so adopting
+/// chart two leaves chart one untouched, and a second reconcile for an already-armed chart costs a
+/// set lookup and makes no host call.
+/// </para>
+/// </remarks>
+public sealed class WorksheetProtectionReconciler(
+    IWorksheetProtectionPort port,
+    ProtectionArmingState arming,
+    ProtectionOwnershipSource ownership,
+    Action<string>? trace = null) : IWorksheetProtectionReconciler
+{
+    private readonly IWorksheetProtectionPort _port =
+        port ?? throw new ArgumentNullException(nameof(port));
+
+    private readonly ProtectionArmingState _arming =
+        arming ?? throw new ArgumentNullException(nameof(arming));
+
+    private readonly ProtectionOwnershipSource _ownership =
+        ownership ?? throw new ArgumentNullException(nameof(ownership));
+
+    private readonly Action<string>? _trace = trace;
+
+    /// <inheritdoc />
+    public bool TryAdopt(GanttChartRef? chart, bool protects)
+    {
+        GanttChartId key = ProtectionArmingState.ArmingKeyFor(chart);
+
+        if (!protects)
+        {
+            _trace?.Invoke("gantt.protection reconcile noop reason=marker-off");
+            return false;
+        }
+
+        if (_arming.IsArmedFor(key))
+        {
+            // Entry is idempotent: re-entering a chart the session already adopted costs one set
+            // lookup and no host call.
+            _trace?.Invoke("gantt.protection reconcile noop reason=already-armed");
+            return false;
+        }
+
+        WorksheetProtectionState? live = _port.Read(chart);
+        if (live is null)
+        {
+            // The sheet cannot be read, so the add-in cannot prove it holds the protection. Claiming
+            // it here would authorise the next write over a state that was never observed.
+            _trace?.Invoke("gantt.protection reconcile refused=WorksheetMissing");
+            return false;
+        }
+
+        if (!live.ContentsProtected && !live.ShapesProtected)
+        {
+            // The user's sheet is already unprotected (or was unlocked deliberately). There is
+            // nothing to release, and re-protecting would undo that choice.
+            _trace?.Invoke("gantt.protection reconcile noop reason=not-protected");
+            return false;
+        }
+
+        ProtectionWriteOutcome released = _port.Unprotect(chart);
+        if (!released.Succeeded)
+        {
+            // A password this add-in does not have, or another host refusal. The protection stays
+            // the user's; clear any stale ownership fact so the guard still refuses truthfully.
+            _ownership.Set(false, chart);
+            _trace?.Invoke(
+                "gantt.protection reconcile refused=" + released.Refusal + " step=release");
+            return false;
+        }
+
+        ProtectionWriteOutcome protectedOutcome = _port.Protect(repairCells: true, chart);
+        if (!protectedOutcome.Succeeded)
+        {
+            // The sheet is now released but not protected by the add-in. Claiming either fact would
+            // describe a state the host refused, so clear both memories.
+            _ownership.Set(false, chart);
+            _arming.InvalidateFor(key);
+            _trace?.Invoke(
+                "gantt.protection reconcile refused=" + protectedOutcome.Refusal + " step=protect");
+            return false;
+        }
+
+        _arming.MarkArmedFor(key);
+        _ownership.Set(true, chart);
+        _trace?.Invoke("gantt.protection reconcile adopted chart=" + key.Value);
+        return true;
+    }
+}

@@ -211,6 +211,13 @@ public sealed class ProtectionGuardFirstTests
         // Its whole job is the state the guard refuses, and it holds no COM of its own - it talks to
         // IWorksheetProtectionPort only.
         "src/GanttCreator.Office/WorksheetProtectionWindow.cs",
+        // R5.26: the open-time reconcile. Same declared exception: its one job is to release a sheet
+        // protected in an earlier session and re-apply the add-in's protection, which is exactly the
+        // state the guard refuses, so a guard-first rule would make the recovery unreachable. It takes
+        // no shape port and holds no COM of its own - it talks to IWorksheetProtectionPort only - and
+        // its own success gate (release and protect must both succeed before arming or ownership) is
+        // what keeps the exception safe.
+        "src/GanttCreator.Office/WorksheetProtectionReconciler.cs",
     ];
 
     /// <summary>
@@ -507,6 +514,9 @@ public sealed class ProtectionGuardFirstTests
         // implementation is the one declared protection-control adapter, which cannot
         // consult the guard for the reason recorded on ProtectionControlAdapters.
         "src/GanttCreator.Office/IWorksheetProtectionPort.cs",
+        // R5.26: the reconciler's narrow interface. One declaration, no interop proxy, no statement,
+        // nothing to guard. Its implementation is declared in ProtectionControlAdapters above.
+        "src/GanttCreator.Office/IWorksheetProtectionReconciler.cs",
         // ADR-0055: the protection-ownership fact the guard reads. An interface plus a
         // single volatile boolean - no interop proxy, no host call, and nothing to
         // guard. It exists precisely so the ownership decision costs the refresh no
