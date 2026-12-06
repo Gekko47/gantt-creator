@@ -211,13 +211,9 @@ public sealed class ProtectionGuardFirstTests
         // Its whole job is the state the guard refuses, and it holds no COM of its own - it talks to
         // IWorksheetProtectionPort only.
         "src/GanttCreator.Office/WorksheetProtectionWindow.cs",
-        // R5.26: the open-time reconcile. Same declared exception: its one job is to release a sheet
-        // protected in an earlier session and re-apply the add-in's protection, which is exactly the
-        // state the guard refuses, so a guard-first rule would make the recovery unreachable. It takes
-        // no shape port and holds no COM of its own - it talks to IWorksheetProtectionPort only - and
-        // its own success gate (release and protect must both succeed before arming or ownership) is
-        // what keeps the exception safe.
-        "src/GanttCreator.Office/WorksheetProtectionReconciler.cs",
+        // R5.26: the open-time reconcile is policy over that window. It owns no protection mutation
+        // of its own after review F2 delegated the cycle to WorksheetProtectionWindow, so it is
+        // classified with the no-mutation sources rather than kept here for a shape it no longer has.
     ];
 
     /// <summary>
@@ -253,6 +249,10 @@ public sealed class ProtectionGuardFirstTests
         // sequence and restores it afterwards, so there is no mutation for a guard-first rule to
         // precede.
         "src/GanttCreator.Office/WorkbookRepairProtectionScope.cs",
+        // R5.26: the open-time reconcile is policy over WorksheetProtectionWindow (review F2). It
+        // owns no COM and no protection call of its own; the window is the declared protection-control
+        // adapter that actually releases and re-applies the sheet.
+        "src/GanttCreator.Office/WorksheetProtectionReconciler.cs",
         "src/GanttCreator.Office/ExcelGanttTableReader.cs",
         // Refactor Phase 3: the shared single-cell write path. It holds no COM proxy
         // and performs no direct mutation of its own: every read and write goes through
