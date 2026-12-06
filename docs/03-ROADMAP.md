@@ -279,8 +279,11 @@ Goal: complete the main authoring workflow and the screenshot-equivalent Ribbon 
 > **Status (2026-12-06):** all implementation slices landed (phases 0-8), including the four
 > live-host cases in `OpenTimeProtectionReconcileIntegrationTests`. `verify-quick.ps1` **PASS in
 > 236.8 s** and `verify.ps1` **PASS in 348.2 s** on the clean tree at `7b7a28f3` (changed-code
-> mutation 100%, 2/2). The live `verify-office.ps1` host gate remains this row's open work and is
-> **Not run** (human host), so no verified-in-Excel behaviour is claimed.
+> mutation 100%, 2/2). The live `verify-office.ps1` gate was then run on 2026-12-06 and **did not
+> pass**: the shard hit its 780 s deadline (exit 6, no trx), the reopened-workbook insert refused
+> `TypeOptionsUnavailable`, and the password case adopted a password-protected sheet in one run
+> and refused it correctly in the next. This row stays open; the observed lines, findings and the
+> smallest corrective changes are in `docs/work-items/R5.26-open-time-protection-reconcile.md`.
 
 > **Phase 5 notes (revision 15):** inserts one row, `R5.25`, which makes the engine-owned
 > `Duration` value displayable as calendar days (`n c/d`) or working days (`n w/d`) and adds a
