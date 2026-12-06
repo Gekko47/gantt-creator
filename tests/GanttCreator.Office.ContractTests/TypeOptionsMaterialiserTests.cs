@@ -217,6 +217,86 @@ public class TypeOptionsMaterialiserTests
     }
 
     /// <summary>
+    /// Live 2026-12-06: <c>Validation.Add</c> raises <c>0x800A03EC</c> on a sheet carrying the
+    /// add-in's own <c>UserInterfaceOnly</c> protection. The write must run inside the ADR-0055
+    /// release window and the sheet must be protected again when it closes.
+    /// </summary>
+    [Fact]
+    public void Ensure_current_releases_a_protected_sheet_before_the_validation_write_and_reprotects()
+    {
+        var port = new FakeWorksheetProtectionPort
+        {
+            State = new WorksheetProtectionState(true, true),
+        };
+        var arming = new ProtectionArmingState();
+        arming.MarkArmed();
+        var graph = new TypeOptionsGraph(
+            storedNameRefersTo: "=_GanttCreatorConfig!$B$2:$B$17",
+            protectionPort: port,
+            armingState: arming);
+
+        Assert.Equal(TypeOptionsMaterialiseOutcome.Ok(), graph.Build().EnsureCurrent());
+
+        Assert.NotNull(graph.ProtectionAtValidationWrite);
+        Assert.False(graph.ProtectionAtValidationWrite!.ContentsProtected);
+        Assert.False(graph.ProtectionAtValidationWrite.ShapesProtected);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
+        Assert.True(port.State!.ContentsProtected);
+        Assert.True(port.State.ShapesProtected);
+    }
+
+    /// <summary>
+    /// A release the host refuses must not become a raw host exception from the validation write:
+    /// the materialiser keeps the same actionable <c>TargetProtected</c> refusal the guard uses.
+    /// </summary>
+    [Fact]
+    public void Ensure_current_returns_target_protected_when_the_release_is_refused()
+    {
+        var port = new FakeWorksheetProtectionPort
+        {
+            State = new WorksheetProtectionState(true, true),
+            UnprotectRefusal = ProtectionWriteRefusal.HostRejected,
+        };
+        var arming = new ProtectionArmingState();
+        arming.MarkArmed();
+        var graph = new TypeOptionsGraph(
+            storedNameRefersTo: "=_GanttCreatorConfig!$B$2:$B$17",
+            protectionPort: port,
+            armingState: arming);
+
+        TypeOptionsMaterialiseOutcome outcome = graph.Build().EnsureCurrent();
+
+        Assert.Equal(
+            TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.TargetProtected),
+            outcome);
+        graph.VerifyValidationApplied(Times.Never());
+    }
+
+    /// <summary>
+    /// A structural command already holds a release window, so the sheet is observably unprotected
+    /// when the materialiser runs. It must not open a second window or re-protect under the caller.
+    /// </summary>
+    [Fact]
+    public void Ensure_current_leaves_an_already_released_sheet_to_the_outer_window()
+    {
+        var port = new FakeWorksheetProtectionPort
+        {
+            State = new WorksheetProtectionState(false, false),
+        };
+        var arming = new ProtectionArmingState();
+        arming.MarkArmed();
+        var graph = new TypeOptionsGraph(
+            storedNameRefersTo: "=_GanttCreatorConfig!$B$2:$B$17",
+            protectionPort: port,
+            armingState: arming);
+
+        Assert.Equal(TypeOptionsMaterialiseOutcome.Ok(), graph.Build().EnsureCurrent());
+
+        Assert.Equal(["Read"], port.Calls);
+        graph.VerifyValidationApplied(Times.Once());
+    }
+
+    /// <summary>
     /// A minimal live-shaped COM graph: a workbook that already has the config
     /// sheet, the Gantt sheet, both tables, and a stored TypeOptions name, so
     /// the materialiser reaches the name-target decision instead of an early
@@ -226,15 +306,21 @@ public class TypeOptionsMaterialiserTests
     {
         private string? _storedRefersTo;
         private int _validationApplyCalls;
+        private readonly FakeWorksheetProtectionPort? _protectionPort;
+        private readonly ProtectionArmingState? _armingState;
         private readonly Mock<Excel.Name> _name = new();
         private readonly Mock<Excel.Workbook> _workbook = new();
 
         public TypeOptionsGraph(
             string? storedNameRefersTo,
             string? validationFormula = null,
-            Excel.XlDVType validationType = Excel.XlDVType.xlValidateInputOnly)
+            Excel.XlDVType validationType = Excel.XlDVType.xlValidateInputOnly,
+            FakeWorksheetProtectionPort? protectionPort = null,
+            ProtectionArmingState? armingState = null)
         {
             _storedRefersTo = storedNameRefersTo;
+            _protectionPort = protectionPort;
+            _armingState = armingState;
             _ = _name.SetupGet(n => n.Name).Returns(GanttWorkbookContract.TypeOptionsDefinedName);
             _ = _name.SetupGet(n => n.RefersTo).Returns(() => _storedRefersTo ?? string.Empty);
             // The PIA types RefersTo as object, so the callback takes object.
@@ -283,6 +369,12 @@ public class TypeOptionsMaterialiserTests
 
         /// <summary>Gets the Type-column validation mock, for write verification.</summary>
         public Mock<Excel.Validation> Validation { get; }
+
+        /// <summary>
+        /// Gets the protection state the fake port reported at the moment the validation write ran,
+        /// or <see langword="null"/> when the test supplied no protection port.
+        /// </summary>
+        public WorksheetProtectionState? ProtectionAtValidationWrite { get; private set; }
 
         /// <summary>Gets the TypeOptions name target as currently stored.</summary>
         public string? StoredRefersTo => _storedRefersTo;
@@ -349,7 +441,13 @@ public class TypeOptionsMaterialiserTests
                     "workbook",
                     new Dictionary<string, string>(),
                     GanttStyleRegistry.Empty, new Dictionary<string, double>()));
-            return new TestableTypeOptionsMaterialiser(application.Object, catalogue.Object, guard.Object, this);
+            return new TestableTypeOptionsMaterialiser(
+                application.Object,
+                catalogue.Object,
+                guard.Object,
+                this,
+                _protectionPort,
+                _armingState);
         }
 
         /// <summary>
@@ -361,13 +459,24 @@ public class TypeOptionsMaterialiserTests
             object? application,
             IConfigCatalogueReader catalogueReader,
             IWorksheetProtectionGuard protectionGuard,
-            TypeOptionsGraph graph)
-            : ExcelTypeOptionsMaterialiser(application, catalogueReader, protectionGuard)
+            TypeOptionsGraph graph,
+            FakeWorksheetProtectionPort? protectionPort,
+            ProtectionArmingState? armingState)
+            : ExcelTypeOptionsMaterialiser(
+                application,
+                catalogueReader,
+                protectionGuard,
+                protectionPort: protectionPort,
+                armingState: armingState)
         {
             internal override string GetRefersTo(string sheetName, Excel.Range range) =>
                 $"='{sheetName.Replace("'", "''", StringComparison.Ordinal)}'!$B$2:$B$17";
-            internal override void ApplyColumnValidation(Excel.Range typeRange) =>
+
+            internal override void ApplyColumnValidation(Excel.Range typeRange)
+            {
                 graph._validationApplyCalls++;
+                graph.ProtectionAtValidationWrite = graph._protectionPort?.State;
+            }
         }
     }
 }

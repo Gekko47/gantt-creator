@@ -184,7 +184,10 @@ public class OpenTimeProtectionReconcileIntegrationTests(ITestOutputHelper outpu
                 new ExcelTypeOptionsMaterialiser(
                     fixture.Excel,
                     protectionGuard: new ExcelWorksheetProtectionGuard(fixture.Excel, ownership),
-                    chart: chart));
+                    chart: chart,
+                    trace: _output.WriteLine,
+                    protectionPort: port,
+                    armingState: arming));
             var inserter = new ExcelGanttRowInserter(
                 fixture.Excel,
                 new ExcelWorksheetProtectionGuard(fixture.Excel, ownership),

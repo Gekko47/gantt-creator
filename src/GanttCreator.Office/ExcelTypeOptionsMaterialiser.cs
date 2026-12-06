@@ -9,9 +9,40 @@ public class ExcelTypeOptionsMaterialiser(
     object? application,
     IConfigCatalogueReader? catalogueReader = null,
     IWorksheetProtectionGuard? protectionGuard = null,
-    GanttChartRef? chart = null) : ITypeOptionsMaterialiser
+    GanttChartRef? chart = null,
+    Action<string>? trace = null,
+    IWorksheetProtectionPort? protectionPort = null,
+    ProtectionArmingState? armingState = null) : ITypeOptionsMaterialiser
 {
     private readonly Excel.Application? _application = application as Excel.Application;
+
+    /// <summary>
+    /// Optional diagnostic sink for the individual host operations this adapter performs, or
+    /// <see langword="null"/> for no trace.
+    /// </summary>
+    /// <remarks>
+    /// The R5.26 live gate surfaced <c>0x800A03EC</c> from inside this class without naming the
+    /// call. The sink exists so the token emitted before each COM operation identifies the one that
+    /// raised; it never changes what the adapter does.
+    /// </remarks>
+    private readonly Action<string>? _trace = trace;
+
+    /// <summary>
+    /// The port the release window uses to read, release and re-apply the chart's protection.
+    /// </summary>
+    /// <remarks>
+    /// Live 2026-12-06: <c>Validation.Add</c> is refused with <c>0x800A03EC</c> on a sheet carrying
+    /// the add-in's own <c>UserInterfaceOnly</c> protection. The write is therefore routed through
+    /// the ADR-0055 release window, exactly like every other structural write.
+    /// </remarks>
+    private readonly IWorksheetProtectionPort _protectionPort =
+        protectionPort ?? new ExcelWorksheetProtectionPort(application);
+
+    /// <summary>
+    /// The session arming memory the release window consults, or
+    /// <see cref="ProtectionArmingState.Shared"/> for the live composition.
+    /// </summary>
+    private readonly ProtectionArmingState _armingState = armingState ?? ProtectionArmingState.Shared;
 
     /// <summary>
     /// The chart whose Type column is validated, or <see langword="null"/> for the workbook's
@@ -80,6 +111,8 @@ public class ExcelTypeOptionsMaterialiser(
             return TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.NoActiveWorkbook);
         }
 
+        TraceEntryProtection(workbook);
+
         ConfigReadOutcome catalogue = _catalogueReader.Read();
         if (!catalogue.Succeeded)
         {
@@ -91,8 +124,11 @@ public class ExcelTypeOptionsMaterialiser(
                         : TypeOptionsRefusalReason.CatalogueHashMismatch);
         }
 
+        _trace?.Invoke("gantt.typeoptions read sheets");
         Excel.Sheets sheets = workbook.Sheets;
+        _trace?.Invoke("gantt.typeoptions find config-sheet");
         Excel.Worksheet? config = FindSheet(sheets, GanttWorkbookContract.ConfigSheetName);
+        _trace?.Invoke("gantt.typeoptions find gantt-sheet");
         Excel.Worksheet? gantt = _chart is { } chart
             ? FindSheet(sheets, chart.SheetName)
             : FindTableSheet(sheets, GanttTableSchema.TableName);
@@ -104,6 +140,7 @@ public class ExcelTypeOptionsMaterialiser(
                     : TypeOptionsRefusalReason.TableMissing);
         }
 
+        _trace?.Invoke("gantt.typeoptions query target-protection");
         ProtectionGuardOutcome protection = _protectionGuard.QueryTarget(config);
         if (protection != ProtectionGuardOutcome.NotProtected)
         {
@@ -113,29 +150,38 @@ public class ExcelTypeOptionsMaterialiser(
                     : TypeOptionsRefusalReason.TargetProtected);
         }
 
+        _trace?.Invoke("gantt.typeoptions find types-table");
         Excel.ListObject? types = FindTable(config, GanttCatalogues.TypesTableName);
+        _trace?.Invoke("gantt.typeoptions find data-table");
         Excel.ListObject? data = FindTable(gantt, _chart?.DataTableName ?? GanttTableSchema.TableName);
         if (types is null || data is null)
         {
             return TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.TableMissing);
         }
 
+        _trace?.Invoke("gantt.typeoptions find type-column");
         Excel.ListColumn? typeColumn = FindColumn(data, "Type");
+        _trace?.Invoke("gantt.typeoptions find display-name-column");
         Excel.ListColumn? displayNameColumn = FindColumn(types, "DisplayName");
         if (typeColumn is null || displayNameColumn is null)
         {
             return TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.TableMissing);
         }
 
+        _trace?.Invoke("gantt.typeoptions read options-body");
         Excel.Range? optionsRange = displayNameColumn.DataBodyRange;
         if (optionsRange is null)
         {
             return TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.CatalogueHashMismatch);
         }
 
+        _trace?.Invoke("gantt.typeoptions read names");
         Excel.Names names = workbook.Names;
+        _trace?.Invoke("gantt.typeoptions read existing-name");
         Excel.Name? existingName = FindName(names, GanttWorkbookContract.TypeOptionsDefinedName);
+        _trace?.Invoke("gantt.typeoptions read name-target");
         string expectedRefersTo = GetRefersTo(config.Name, optionsRange);
+        _trace?.Invoke("gantt.typeoptions read stored-name-target");
         bool nameIsCurrent =
             existingName is not null && RefersToMatches(existingName.RefersTo, expectedRefersTo);
 
@@ -144,34 +190,85 @@ public class ExcelTypeOptionsMaterialiser(
             return TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.NameTargetInvalid);
         }
 
+        _trace?.Invoke("gantt.typeoptions read type-body");
         Excel.Range? typeRange = typeColumn.DataBodyRange;
         if (skipWhenCurrent && nameIsCurrent && ValidationIsCurrent(typeRange))
         {
             return TypeOptionsMaterialiseOutcome.Ok();
         }
 
-        SetName(names, GanttWorkbookContract.TypeOptionsDefinedName, expectedRefersTo);
-        if (typeRange is not null)
+        using (IDisposable? releaseWindow = OpenReleaseWindowWhenProtected())
         {
-            ApplyColumnValidation(typeRange);
+            if (releaseWindow is not null && IsStillProtected())
+            {
+                // The host kept the sheet protected after the release, so the validation write would
+                // be refused. Return the same actionable refusal the guard uses rather than letting
+                // a raw host exception escape from the write.
+                return TypeOptionsMaterialiseOutcome.Refused(TypeOptionsRefusalReason.TargetProtected);
+            }
+
+            SetName(names, GanttWorkbookContract.TypeOptionsDefinedName, expectedRefersTo, _trace);
+            if (typeRange is not null)
+            {
+                ApplyColumnValidation(typeRange);
+            }
         }
 
         return TypeOptionsMaterialiseOutcome.Ok();
     }
 
+    /// <summary>
+    /// Opens the ADR-0055 release window only when the host still reports the chart's sheet
+    /// protected, and returns the scope that closes it.
+    /// </summary>
+    /// <returns>The window scope, or <see langword="null"/> when no release is needed.</returns>
+    /// <remarks>
+    /// A structural command such as Add Row already holds a release window when it reaches this
+    /// adapter, so the sheet is observably unprotected here and this makes no host write: the outer
+    /// window owns both the release and the re-protect. When nothing has released the sheet — the
+    /// reopened-insert path — this window releases before the validation write and re-applies the
+    /// add-in's protection on close.
+    /// </remarks>
+    private IDisposable? OpenReleaseWindowWhenProtected()
+    {
+        WorksheetProtectionState? observed = _protectionPort.Read(_chart);
+        if (observed is not { } state || (!state.ContentsProtected && !state.ShapesProtected))
+        {
+            return null;
+        }
+
+        _trace?.Invoke("gantt.typeoptions release window open");
+        return new WorksheetProtectionWindow(_protectionPort, _armingState, _chart, _trace).Open();
+    }
+
+    /// <summary>Whether the host still reports the chart's sheet protected after a release.</summary>
+    /// <returns><see langword="true"/> when either flag is set or the state cannot be read.</returns>
+    private bool IsStillProtected()
+    {
+        WorksheetProtectionState? observed = _protectionPort.Read(_chart);
+        return observed is null || observed.ContentsProtected || observed.ShapesProtected;
+    }
+
     internal virtual void ApplyColumnValidation(Excel.Range typeRange)
     {
+        _trace?.Invoke("gantt.typeoptions validation read");
         Excel.Validation validation = typeRange.Validation;
+        _trace?.Invoke("gantt.typeoptions validation delete");
         validation.Delete();
+        _trace?.Invoke("gantt.typeoptions validation add");
         validation.Add(
             Excel.XlDVType.xlValidateList,
             Excel.XlDVAlertStyle.xlValidAlertStop,
             Type.Missing,
             $"={GanttWorkbookContract.TypeOptionsDefinedName}",
             Type.Missing);
+        _trace?.Invoke("gantt.typeoptions validation in-cell-dropdown");
         validation.InCellDropdown = true;
+        _trace?.Invoke("gantt.typeoptions validation ignore-blank");
         validation.IgnoreBlank = false;
+        _trace?.Invoke("gantt.typeoptions validation show-error");
         validation.ShowError = true;
+        _trace?.Invoke("gantt.typeoptions validation applied");
     }
 
     /// <summary>
@@ -307,6 +404,25 @@ public class ExcelTypeOptionsMaterialiser(
         return new NameTarget(sheet, address);
     }
 
+    /// <summary>
+    /// Records the worksheet protection state the materialiser starts from, so a live failure can
+    /// distinguish a write refused by a protected sheet from a refusal with another cause.
+    /// </summary>
+    /// <param name="workbook">The active workbook.</param>
+    /// <remarks>Diagnostic only: it reads two flags and never changes protection.</remarks>
+    private void TraceEntryProtection(Excel.Workbook workbook)
+    {
+        if (_trace is null)
+        {
+            return;
+        }
+
+        string state = workbook.ActiveSheet is Excel._Worksheet sheet
+            ? "contents=" + sheet.ProtectContents + " shapes=" + sheet.ProtectDrawingObjects
+            : "unreadable";
+        _trace.Invoke("gantt.typeoptions ensure entry " + state);
+    }
+
     private static Excel.Name? FindName(Excel.Names names, string nameText)
     {
         int count = names.Count;
@@ -322,15 +438,21 @@ public class ExcelTypeOptionsMaterialiser(
         return null;
     }
 
-    private static void SetName(Excel.Names names, string nameText, string refersTo)
+    private static void SetName(
+        Excel.Names names,
+        string nameText,
+        string refersTo,
+        Action<string>? trace = null)
     {
         Excel.Name? existing = FindName(names, nameText);
         if (existing is null)
         {
+            trace?.Invoke("gantt.typeoptions name add");
             _ = names.Add(nameText, refersTo);
         }
         else
         {
+            trace?.Invoke("gantt.typeoptions name set-refers-to");
             existing.RefersTo = refersTo;
         }
     }
