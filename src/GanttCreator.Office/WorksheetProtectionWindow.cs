@@ -53,6 +53,23 @@ public sealed class WorksheetProtectionWindow(
     private int _depth;
 
     /// <summary>
+    /// The protection state the outermost foreign release read before it decided to release, or
+    /// <see langword="null"/> when no such read was needed.
+    /// </summary>
+    /// <remarks>
+    /// The open-time reconciler needs the same state to decide "not protected" versus "cannot be
+    /// read", so it can use this window for the whole cycle without spending a second read (R5.26
+    /// D6, review F2).
+    /// </remarks>
+    public WorksheetProtectionState? ProtectionAtOpen { get; private set; }
+
+    /// <summary>The outermost release's typed outcome, or <see langword="null"/> when none ran.</summary>
+    public ProtectionWriteOutcome? ReleaseOutcome { get; private set; }
+
+    /// <summary>The outermost close protect's typed outcome, or <see langword="null"/> when none ran.</summary>
+    public ProtectionWriteOutcome? CloseOutcome { get; private set; }
+
+    /// <summary>
     /// Whether the outermost scope unlocks the table's cells when it re-applies protection.
     /// </summary>
     /// <remarks>
@@ -127,10 +144,21 @@ public sealed class WorksheetProtectionWindow(
             _repairCellsOnClose = repairCells;
             _releaseForeignProtection = releaseForeignProtection;
             _releasedForeignProtection = false;
+            ProtectionAtOpen = null;
+            ReleaseOutcome = null;
+            CloseOutcome = null;
         }
 
         bool armed = _state.IsArmedFor(ProtectionArmingState.ArmingKeyFor(_chart));
-        bool foreign = _depth == 0 && _releaseForeignProtection && !armed && IsPortProtected();
+        bool foreign = false;
+        if (_depth == 0 && _releaseForeignProtection && !armed)
+        {
+            // One read answers both "is a foreign release needed" and the reconciler's
+            // "not protected" / "unreadable" decision, preserving the one-cycle contract.
+            ProtectionAtOpen = _port.Read(_chart);
+            foreign = ProtectionAtOpen is { ContentsProtected: true } or { ShapesProtected: true };
+        }
+
         if (_depth == 0 && (armed || foreign))
         {
             // The release is one host call and it is on the click-to-plot path, so its cost is
@@ -138,6 +166,7 @@ public sealed class WorksheetProtectionWindow(
             // converged pass to "the window or the ribbon", and this separates the two.
             long started = Stopwatch.GetTimestamp();
             ProtectionWriteOutcome released = _port.Unprotect(_chart);
+            ReleaseOutcome = released;
             Record(released, "window release");
             _releasedForeignProtection = foreign && released.Succeeded;
             _trace?.Invoke(string.Create(
@@ -162,6 +191,7 @@ public sealed class WorksheetProtectionWindow(
         {
             long started = Stopwatch.GetTimestamp();
             ProtectionWriteOutcome protectedOutcome = _port.Protect(_repairCellsOnClose, _chart);
+            CloseOutcome = protectedOutcome;
             if (protectedOutcome.Refusal is { } refusal)
             {
                 // A failed close protect leaves the sheet released while the session believed the
@@ -186,15 +216,6 @@ public sealed class WorksheetProtectionWindow(
                 $"gantt.protection window close protected={protectedOutcome.Succeeded} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
         }
     }
-
-    /// <summary>Whether the port reports a protected sheet, without changing it.</summary>
-    /// <returns><see langword="true"/> when either protection flag is set.</returns>
-    /// <remarks>
-    /// Read only when the caller asked for a foreign release: the arm path already knows the answer
-    /// (the add-in armed it), so it spends no host call on this.
-    /// </remarks>
-    private bool IsPortProtected() =>
-        _port.Read(_chart) is { } state && (state.ContentsProtected || state.ShapesProtected);
 
     /// <summary>Records a protection write that did not succeed, or nothing when it did.</summary>
     /// <param name="outcome">The typed result of the write.</param>

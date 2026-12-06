@@ -70,31 +70,46 @@ public sealed class WorksheetProtectionReconciler(
             return false;
         }
 
-        WorksheetProtectionState? live = _port.Read(chart);
-        if (live is null)
+        // The whole cycle runs inside the same depth-nested window the commands use, so every exit
+        // path after a successful release re-applies protection on the way out (review F2). Its
+        // trace is suppressed because the reconcile owns the one diagnostic line per outcome.
+        WorksheetProtectionWindow window = new(_port, _arming, chart, trace: null);
+        using (window.Open(repairCells: true, releaseForeignProtection: true))
         {
-            // The sheet cannot be read, so the add-in cannot prove it holds the protection. Claiming
-            // it here would authorise the next write over a state that was never observed.
-            _trace?.Invoke("gantt.protection reconcile refused=WorksheetMissing");
-            return false;
-        }
+            WorksheetProtectionState? live = window.ProtectionAtOpen;
+            if (live is null)
+            {
+                // The sheet cannot be read, so the add-in cannot prove it holds the protection.
+                // Claiming it here would authorise the next write over a state never observed.
+                _trace?.Invoke("gantt.protection reconcile refused=WorksheetMissing");
+                return false;
+            }
 
-        if (!live.ContentsProtected && !live.ShapesProtected)
-        {
-            // The user's sheet is already unprotected (or was unlocked deliberately). There is
-            // nothing to release, and re-protecting would undo that choice.
-            _trace?.Invoke("gantt.protection reconcile noop reason=not-protected");
-            return false;
-        }
+            if (!live.ContentsProtected && !live.ShapesProtected)
+            {
+                // The user's sheet is already unprotected (or was unlocked deliberately). There is
+                // nothing to release, and re-protecting would undo that choice.
+                _trace?.Invoke("gantt.protection reconcile noop reason=not-protected");
+                return false;
+            }
 
-        ProtectionWriteOutcome released = _port.Unprotect(chart);
+            if (window.ReleaseOutcome is not { Succeeded: true })
+            {
+                // A password this add-in does not have, or another host refusal. The window never
+                // released the sheet, so its close leaves the host's protection untouched.
+                _ownership.Set(false, chart);
+                _trace?.Invoke(
+                    "gantt.protection reconcile refused="
+                    + (window.ReleaseOutcome?.Refusal ?? ProtectionWriteRefusal.HostRejected)
+                    + " step=release");
+                return false;
+            }
 
-        // Success must be OBSERVED, not inferred from Unprotect not throwing. The live host
-        // (R5.26 gate, 2026-12-06) returned from Unprotect without raising while the sheet stayed
-        // protected. Re-read the two flags: any remaining protection is a host refusal, and the
-        // chart must stay unowned so the guard keeps the actionable TargetProtected answer.
-        if (released.Succeeded)
-        {
+            // Success must be OBSERVED, not inferred from Unprotect not throwing. The live host
+            // (R5.26 gate, 2026-12-06) returned from Unprotect without raising while the sheet
+            // stayed protected. Re-read the two flags: any remaining protection is a host refusal,
+            // and the chart must stay unowned so the guard keeps the actionable TargetProtected
+            // answer. The window released, so its close re-protects on this exit path too.
             WorksheetProtectionState? observed = _port.Read(chart);
             if (!ProtectionReleaseObservation.IsReleased(observed))
             {
@@ -104,33 +119,28 @@ public sealed class WorksheetProtectionReconciler(
                     + " step=release observed=" + ProtectionReleaseObservation.Describe(observed));
                 return false;
             }
+
+            // Observed release. Claim the cycle now; the close applies the protect, and a refused
+            // protect invalidates the claim before this method returns.
+            _arming.MarkArmedFor(key);
+            _ownership.Set(true, chart);
         }
 
-        if (!released.Succeeded)
+        if (window.CloseOutcome is { Succeeded: true })
         {
-            // A password this add-in does not have, or another host refusal. The protection stays
-            // the user's; clear any stale ownership fact so the guard still refuses truthfully.
-            _ownership.Set(false, chart);
-            _trace?.Invoke(
-                "gantt.protection reconcile refused=" + released.Refusal + " step=release");
-            return false;
+            _trace?.Invoke("gantt.protection reconcile adopted chart=" + key.Value);
+            return true;
         }
 
-        ProtectionWriteOutcome protectedOutcome = _port.Protect(repairCells: true, chart);
-        if (!protectedOutcome.Succeeded)
-        {
-            // The sheet is now released but not protected by the add-in. Claiming either fact would
-            // describe a state the host refused, so clear both memories.
-            _ownership.Set(false, chart);
-            _arming.InvalidateFor(key);
-            _trace?.Invoke(
-                "gantt.protection reconcile refused=" + protectedOutcome.Refusal + " step=protect");
-            return false;
-        }
-
-        _arming.MarkArmedFor(key);
-        _ownership.Set(true, chart);
-        _trace?.Invoke("gantt.protection reconcile adopted chart=" + key.Value);
-        return true;
+        // The sheet is now released but not protected by the add-in. Claiming either fact would
+        // describe a state the host refused, so clear both memories (the window does too, from F4)
+        // and record the one protect-refusal line.
+        _ownership.Set(false, chart);
+        _arming.InvalidateFor(key);
+        _trace?.Invoke(
+            "gantt.protection reconcile refused="
+            + (window.CloseOutcome?.Refusal ?? ProtectionWriteRefusal.HostRejected)
+            + " step=protect");
+        return false;
     }
 }

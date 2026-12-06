@@ -28,6 +28,12 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
     /// </summary>
     public bool UnprotectLeavesProtected { get; set; }
 
+    /// <summary>
+    /// Whether every <see cref="Read"/> after the first returns <see langword="null"/>, modelling a
+    /// sheet that becomes unreadable between the release and the post-release observation.
+    /// </summary>
+    public bool UnreadableAfterRelease { get; set; }
+
     /// <summary>Raised inside <see cref="Protect"/>, so a test can observe what had already run.</summary>
     public Action? OnProtect { get; set; }
 
@@ -55,7 +61,8 @@ internal sealed class FakeWorksheetProtectionPort : IWorksheetProtectionPort
         Calls.Add("Read");
         LastChartRequested = chart;
         ChartsRequested.Add(chart);
-        return State;
+        int reads = Calls.Count(call => call == "Read");
+        return UnreadableAfterRelease && reads > 1 ? null : State;
     }
 
     /// <inheritdoc />

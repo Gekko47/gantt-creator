@@ -62,10 +62,11 @@ public class WorksheetProtectionReconcilerTests
 
     /// <summary>
     /// A release that returns without raising while the sheet stays protected is not a release:
-    /// nothing may be claimed and the real observed state is recorded (R5.26 live gate, 2026-12-06).
+    /// nothing may be claimed, the window re-protects on the way out, and the real observed state is
+    /// recorded (R5.26 live gate 2026-12-06; review F2).
     /// </summary>
     [Fact]
-    public void TryAdopt_does_not_claim_when_the_release_leaves_the_sheet_protected()
+    public void TryAdopt_reprotects_when_the_release_cannot_be_confirmed()
     {
         FakeWorksheetProtectionPort port = Protected();
         port.UnprotectLeavesProtected = true;
@@ -77,14 +78,44 @@ public class WorksheetProtectionReconcilerTests
         bool adopted = reconciler.TryAdopt(chart, protects: true);
 
         Assert.False(adopted);
-        Assert.Equal(["Read", "Unprotect", "Read"], port.Calls);
-        Assert.Equal(0, port.ProtectCount);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
+        Assert.Equal(1, port.ProtectCount);
+        Assert.True(port.State!.ContentsProtected);
+        Assert.True(port.State.ShapesProtected);
         Assert.False(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
         Assert.False(ownership.IsOwnedFor(chart));
         _ = Assert.Single(traces);
         Assert.Contains(
             traces,
             line => line.Contains("observed=contents=True shapes=True", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A post-release re-read that cannot read the sheet must still leave it protected: the window
+    /// re-applies protection on the way out (review F2).
+    /// </summary>
+    [Fact]
+    public void TryAdopt_reprotects_when_the_post_release_read_is_unreadable()
+    {
+        FakeWorksheetProtectionPort port = Protected();
+        port.UnreadableAfterRelease = true;
+        List<string> traces = [];
+        WorksheetProtectionReconciler reconciler = Build(
+            port, out ProtectionArmingState arming, out ProtectionOwnershipSource ownership, traces.Add);
+        GanttChartRef chart = Chart('1', "Gantt 1");
+
+        bool adopted = reconciler.TryAdopt(chart, protects: true);
+
+        Assert.False(adopted);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
+        Assert.Equal(1, port.ProtectCount);
+        Assert.True(port.State!.ContentsProtected);
+        Assert.True(port.State.ShapesProtected);
+        Assert.False(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
+        Assert.False(ownership.IsOwnedFor(chart));
+        Assert.Contains(
+            traces,
+            line => line.Contains("step=release observed=unreadable", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -282,8 +313,10 @@ public class WorksheetProtectionReconcilerTests
         bool adopted = reconciler.TryAdopt(chart, protects: true);
 
         Assert.False(adopted);
-        Assert.Equal(["Read", "Unprotect", "Read"], port.Calls);
-        Assert.Equal(0, port.ProtectCount);
+        Assert.Equal(["Read", "Unprotect", "Read", "Protect"], port.Calls);
+        Assert.Equal(1, port.ProtectCount);
+        Assert.True(port.State!.ContentsProtected);
+        Assert.True(port.State.ShapesProtected);
         Assert.False(arming.IsArmedFor(ProtectionArmingState.ArmingKeyFor(chart)));
         Assert.False(ownership.IsOwnedFor(chart));
         Assert.Contains(
