@@ -45,8 +45,10 @@ reference establishes four facts that the design has to obey:
    collapse/expand control that the outline pass exists to build (ADR-0026 D5), which is a
    user-facing regression rather than a lock.
 2. **Ownership is recorded in the workbook** as the `ProtectGanttSheet` setting (schema version
-   **22**). The key is both the ownership record and the user's switch: `FALSE` means the add-in
-   neither protects nor re-protects, and the sheet behaves exactly as it did before.
+   **22**). The key is the user's switch and the record of intent: `FALSE` means the add-in neither
+   protects nor re-protects, and the sheet behaves exactly as it did before. The key alone is **not**
+   proof that the protection currently on the sheet is the add-in's — the successful
+   release-and-protect in clause 3 is that proof.
 3. **The guard authorises our own protection.** `ExcelWorksheetProtectionGuard` returns
    `NotProtected` when the sheet is protected **and** the workbook records that we own it; every
    other protected state keeps returning `SheetProtected`. The existing enum member is reused
@@ -61,6 +63,16 @@ reference establishes four facts that the design has to obey:
    actionable `TargetProtected` refusal is kept rather than replaced by a host error halfway
    through a write.
 
+   Ownership is also established when the add-in re-applies protection on workbook activation or on
+   entry to a chart sheet. When the workbook's `ProtectGanttSheet` marker is `TRUE` and the sheet is
+   protected, the add-in reads the state, releases the sheet, re-applies its own
+   `Protect(DrawingObjects, Contents, UserInterfaceOnly)` with no password, and **only then** records
+   arming and ownership. A release the host refuses (a password this add-in does not have) records
+   nothing and keeps the actionable `TargetProtected` refusal. A protect the host refuses records
+   nothing. The marker is the user's switch, not proof; the successful release-and-protect is the
+   proof. The same rule gates the refresh's arming path: a refused release never marks the chart
+   armed, so ownership is never claimed over protection the add-in cannot release.
+
    `ProtectDrawingObjects` is deliberately **not** part of the authorisation test. It describes the
    lock's behaviour, not whose protection this is, and requiring it would refuse writes to a sheet
    we own whose shape flag had been lost — exactly the state a refresh must repair. The ownership
@@ -72,6 +84,10 @@ reference establishes four facts that the design has to obey:
    change. It is a separate operation rather than something `ListOwned` does, because `ListOwned`
    runs on every refresh and reading `Locked` once per shape per pass would cost more than the write
    it avoids. `Shape.Locked` is a `Boolean` on this PIA, not an `MsoTriState`.
+
+   The open-time reconcile deliberately does **not** sweep: `Locked` persists in the saved file, and
+   the sweep remains the refresh path's one-time back-fill, not a per-open host read of every owned
+   shape.
 5. **Every write phase runs inside a release window (owner ruling, 2026-11-04).** The live measurement
    below shows a protected sheet refuses shape creation, shape movement and table-row insertion, so
    the feature cannot simply "protect and let code through". The shape is:
@@ -79,6 +95,11 @@ reference establishes four facts that the design has to obey:
    - **Arm once per session** (`WorksheetProtectionArming`): read the state → release if protected →
      lock the owned shapes → record the arming. It ends with the sheet **released**, because
      protecting here would stop the first write the arming exists to enable.
+
+   The open-time reconcile is the second arming path and has the opposite end state: because it runs
+   with no write phase to enable, it releases and immediately re-protects, then records the arming.
+   Both paths are success-gated; neither records arming after a refused release, and the reconcile
+   additionally records nothing after a refused protect.
    - **Write inside the window** (`WorksheetProtectionWindow`): `Open()` releases once, the outermost
      scope's `Dispose()` re-applies `Protect(DrawingObjects, Contents, UserInterfaceOnly)` once, and
      nesting is by depth so a command that triggers a render still releases exactly once. The scope is
@@ -151,9 +172,13 @@ with the sheet protected, and neither can Add activity, Add child, Promote, Demo
 which is why clause 5 makes every one of those run inside the release window, and why the window was
 accepted despite costing two host calls.
 
-Two further facts from the same run: a workbook protected by an earlier session refuses a command
-that runs before the first refresh (`TargetProtected`), because ownership is only established by a
-refresh; and the "out of range" message names no cause, so the log line matters more than the text.
+Two further facts from the same run: a command that runs on a workbook protected by an earlier
+session refuses `TargetProtected` when the open-time reconcile cannot adopt that protection — the
+marker is `FALSE`, the configuration is unreadable, no chart is active, or the host refuses the
+release (typically a password) or the protect; and the "out of range" message names no cause, so
+the log line matters more than the text. A workbook whose marker is `TRUE` and whose sheet the
+add-in can release is adopted on activation or on first entry to the chart, so its first command
+no longer waits for a manual Refresh.
 
 ## Why not an exemption set
 
@@ -173,10 +198,20 @@ flag.
   and it is confined to one port (`IWorksheetProtectionPort`) so it can be tested and audited.
 - A user who protects the sheet themselves with "protect shapes" but without our marker still
   gets `SheetProtected`: we only authorise protection we can prove we own.
+- Open-time adoption of **passwordless** protection is intended. A user who protects the sheet by
+  hand for the session and saves it, with the workbook's marker left at its default `TRUE`, gives
+  the add-in a release it can perform; the add-in re-applies its own `Protect` arguments and claims
+  ownership, because this feature is accident protection, not a security boundary (clause 1). A
+  sheet protected with a password is **never** adopted: the release is refused, nothing is
+  claimed, and the `TargetProtected` refusal is kept.
 - Another add-in or VBA can still write (UI-only protects the interface, not macros).
-- Losing `UserInterfaceOnly` on reopen is silent; the recovery is the next refresh, so a workbook
-  opened and never refreshed stays fully protected. Accepted: that is the desired user-visible
-  state.
+- Losing `UserInterfaceOnly` on reopen is silent. When `ProtectGanttSheet` is `TRUE` and the
+  release succeeds, the add-in re-applies protection and claims ownership on workbook activation
+  and on entry to a chart sheet, so the first command needs no manual Refresh. A workbook whose
+  marker is `FALSE`, whose configuration is unreadable, whose active sheet names no chart, or
+  whose protection cannot be released stays fully protected, and its commands refuse
+  `TargetProtected` until an explicit Refresh (or until the user enters the chart, which
+  reconciles it).
 - The `Shape.Locked` back-fill is a one-time write per shape and must not repeat once locked.
 - The arming memory is **process state, not workbook state**: a second Excel instance, or the same
   workbook reached by another add-in process, re-arms on its first refresh. That is the honest

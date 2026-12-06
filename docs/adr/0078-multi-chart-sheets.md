@@ -95,6 +95,10 @@ is reported as foreign; it is not hashed and not part of the catalogue contract.
 ownership are keyed by `ChartId`; the workbook-scoped highlight name gains the chart id for non-default
 charts and keeps its current name for the default chart.
 
+Arming at open is per chart: a workbook opened on a non-chart sheet arms a chart when the user
+first enters it, not every chart at open, and ownership is recorded for exactly the chart whose
+sheet was released and re-protected (R5.26).
+
 **D8 — Duplicate means copy the sheet and normalise it.** Rows are copied unchanged and keep their `Id`
 values, because uniqueness is enforced per table
 ([`GanttRowValidator`](../../src/GanttCreator.Core/GanttRowValidator.cs)) and a copy that rescrambles

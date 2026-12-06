@@ -5,6 +5,10 @@
 - **Context**: R2.7/R2.9 materialise `_GanttCreatorConfig` and R2.2/R2.3 defer plot-anchor integrity and visible row-identity repair. Configuration damage can be detected by the existing catalogue reader, but its single typed refusal cannot classify several simultaneous damage classes. Repair can also touch user-authored style/settings or visible `Id` cells, so a blind rewrite would violate the configuration and user-data preservation contracts.
 - **Decision**:
   - Repair is an explicit **Repair configuration** command. It is never run on workbook open, normal cell edits, Type changes, or Validate.
+  - Reading `ProtectGanttSheet` and re-asserting the add-in's own worksheet protection on workbook
+    activation or chart entry is **not** a configuration repair. It writes no configuration row,
+    creates, deletes and renames nothing, and leaves the VeryHidden configuration worksheet
+    untouched. It is ADR-0055's protection lifecycle, not the repair pipeline.
   - The command performs check → pure Core plan → ordered repair. Cancellation before the first mutation writes nothing.
   - Auto-repair is limited to add-in-owned, loss-free damage: wrong `_GanttCreatorConfig` visibility; missing/corrupt code-owned type or metric catalogues; stale catalogue hash; plot-anchor disagreement; and missing/invalid `GanttCreator.TypeOptions` after the catalogue is valid.
   - Confirm-required is limited to older-version migration, possible user-authored style damage, and visible `tblGanttData` identity repair. Confirmation text contains counts/categories only, never schedule content.

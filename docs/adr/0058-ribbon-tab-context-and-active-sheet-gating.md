@@ -123,3 +123,12 @@ the selection with `Range.Select()`) and after the commands whose own selection 
 re-activate Table Design (Copy editable, Send to PowerPoint, Export PNG) — the cases this ADR's
 first amendment was written for. A settings command that later grows a selection restore or a
 table structural change must bring the restore back with the live evidence that requires it.
+
+## Amendment — 2026-12-06: entering a chart also reconciles its protection
+
+Entering a chart sheet may re-assert that sheet's protection under ADR-0055's open-time reconcile
+(R5.26). This is the one worksheet write the activation path performs. It is still **not** a
+render: no scene is built, no shape is created, moved or deleted, no automatic refresh is
+scheduled, and the add-in tab activation rule is unchanged. A workbook opened on a non-chart sheet
+performs no protection write until the user enters a chart sheet, and a multi-chart workbook
+touches only the chart that was entered.
