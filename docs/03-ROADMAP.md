@@ -275,6 +275,12 @@ Goal: complete the main authoring workflow and the screenshot-equivalent Ribbon 
 > adds no worksheet: the `ProtectGanttSheet` marker, the per-chart arming memory and the one
 > `_GanttCreatorConfig` sheet already exist. Only worksheet protection state changes, and no
 > chart is rendered or scheduled at open.
+>
+> **Status (2026-12-06):** all implementation slices landed (phases 0-8), including the four
+> live-host cases in `OpenTimeProtectionReconcileIntegrationTests`. `verify-quick.ps1` **PASS in
+> 236.8 s** and `verify.ps1` **PASS in 348.2 s** on the clean tree at `7b7a28f3` (changed-code
+> mutation 100%, 2/2). The live `verify-office.ps1` host gate remains this row's open work and is
+> **Not run** (human host), so no verified-in-Excel behaviour is claimed.
 
 > **Phase 5 notes (revision 15):** inserts one row, `R5.25`, which makes the engine-owned
 > `Duration` value displayable as calendar days (`n c/d`) or working days (`n w/d`) and adds a
