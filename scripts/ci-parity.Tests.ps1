@@ -29,6 +29,15 @@ BeforeAll {
     # Extracts the body of one workflow step (from its `- name:` line to the
     # next `- name:` line) so assertions are scoped to a single step instead
     # of matching anywhere in the file.
+    # Parses a step block and asserts it is present. Returns the block so a
+    # caller can chain a further Should -Match against the same text.
+    function Get-CiStep {
+        param([string]$Text, [string]$StepName)
+        $block = Get-CiStepBlock -Text $Text -StepName $StepName
+        $block | Should -Not -BeNullOrEmpty
+        return $block
+    }
+
     function Get-CiStepBlock {
         param([string]$Text, [string]$StepName)
         $lines = $Text -split "`r?`n"
@@ -58,8 +67,7 @@ BeforeAll {
 
 Describe 'ci.yml parity tripwires (W8)' {
     It 'has a Script lint (Pester) step' {
-        $block = Get-CiStepBlock -Text $script:ciText -StepName 'Script lint (Pester)'
-        $block | Should -Not -BeNullOrEmpty
+        Get-CiStep -Text $script:ciText -StepName 'Script lint (Pester)'
     }
 
     It 'script lint step delegates to scripts/test-scripts.ps1 (verify-quick parity)' {
@@ -78,8 +86,7 @@ Describe 'ci.yml parity tripwires (W8)' {
     }
 
     It 'format step delegates to dotnet format (allow-listed: native MSBuild command, not a script duplicate)' {
-        $block = Get-CiStepBlock -Text $script:ciText -StepName 'Format check (production only; tests/ tolerated per tests/Directory.Build.props)'
-        $block | Should -Not -BeNullOrEmpty
+        $block = Get-CiStep -Text $script:ciText -StepName 'Format check (production only; tests/ tolerated per tests/Directory.Build.props)'
         $block | Should -Match 'dotnet format'
     }
 
@@ -87,8 +94,7 @@ Describe 'ci.yml parity tripwires (W8)' {
         # W15 moved the scan from verify.ps1 to CI. It must still be one script
         # entry point rather than an inline `dotnet list`, for the same W8
         # reason as the build/test/publish steps.
-        $block = Get-CiStepBlock -Text $script:ciText -StepName 'Package vulnerability scan (informational)'
-        $block | Should -Not -BeNullOrEmpty
+        $block = Get-CiStep -Text $script:ciText -StepName 'Package vulnerability scan (informational)'
         $block | Should -Match 'scan-vulnerable-packages\.ps1'
     }
 
@@ -159,8 +165,7 @@ steps:
         # test projects without obj/project.assets.json, and the Release build
         # then fails with "Assets file ... not found". Every restore that feeds a
         # Release build must name the same configuration.
-        $block = Get-CiStepBlock -Text $script:ciText -StepName 'Restore (locked mode)'
-        $block | Should -Not -BeNullOrEmpty
+        $block = Get-CiStep -Text $script:ciText -StepName 'Restore (locked mode)'
         $block | Should -Match 'dotnet restore .*--locked-mode'
         $block | Should -Match '-p:Configuration=Release'
 
@@ -174,8 +179,7 @@ steps:
         # The non-Office dotnet test command is version-sensitive and must
         # not be re-implemented inline in the workflow; the step points at
         # the same entry point verify-quick.ps1 step 12 runs.
-        $block = Get-CiStepBlock -Text $script:ciText -StepName 'Test (OfficeIntegration excluded)'
-        $block | Should -Not -BeNullOrEmpty
+        $block = Get-CiStep -Text $script:ciText -StepName 'Test (OfficeIntegration excluded)'
         $block | Should -Match 'test-non-office\.ps1'
     }
 
@@ -1038,8 +1042,7 @@ Describe 'PSScriptAnalyzer gate delegates to Invoke-PssaGate (W13)' {
         # Tee/ForEach pipeline in Invoke-Step. The verify scripts route
         # through Invoke-PssaGate (scripts/verify-helpers.ps1); CI must do the
         # same or it re-introduces the W13 defect via a divergent path.
-        $block = Get-CiStepBlock -Text $script:ciText -StepName 'Script analyzer (PSScriptAnalyzer)'
-        $block | Should -Not -BeNullOrEmpty
+        $block = Get-CiStep -Text $script:ciText -StepName 'Script analyzer (PSScriptAnalyzer)'
         $block | Should -Match 'Invoke-PssaGate'
         # Strip comment lines (full-line # comments) before asserting the
         # gate is not invoked via -EnableExit: the step comment legitimately
@@ -1106,8 +1109,7 @@ Describe 'tool-versions.psd1 single source of truth (W11)' {
 # (mirroring the PSScriptAnalyzer test below), scoped to the
 # actionlint step block so it cannot be satisfied by the PSScriptAnalyzer
 # step's import.
-        $block = Get-CiStepBlock -Text $script:ciText -StepName 'Workflow lint (actionlint)'
-        $block | Should -Not -BeNullOrEmpty
+        $block = Get-CiStep -Text $script:ciText -StepName 'Workflow lint (actionlint)'
         $block | Should -Match 'lint-ci\.ps1'
     }
 
