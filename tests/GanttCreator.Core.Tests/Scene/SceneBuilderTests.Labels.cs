@@ -578,6 +578,31 @@ public sealed partial class SceneBuilderTests
     }
 
     [Fact]
+    public void Same_lane_occupants_before_and_after_a_skipped_occupant_still_block()
+    {
+        // Occupants list order: same-lane (kept), different-lane (skipped), same-lane (kept).
+        // This exercises the relevant-list copy path when a later matching occupant is seen.
+        GanttEvent first = Event(1, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
+            with { LabelPosition = GanttLabelPosition.Right, Description = "AAAAA", LaneId = GanttRowId.Parse("G-000000000000000000000000000000a1"), StackIndex = 0 };
+        GanttEvent otherLane = Event(2, start: new DateOnly(2024, 2, 8), finish: new DateOnly(2024, 2, 12))
+            with { LabelPosition = GanttLabelPosition.Right, Description = "OTHER", LaneId = GanttRowId.Parse("G-000000000000000000000000000000b2"), StackIndex = 0 };
+        GanttEvent third = Event(3, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
+            with { LabelPosition = GanttLabelPosition.Right, Description = "CCCCC", LaneId = GanttRowId.Parse("G-000000000000000000000000000000a1"), StackIndex = 0 };
+
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            Request(first, otherLane, third) with { LabelStyle = new SceneStyle("DefaultText") });
+
+        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
+        List<SceneText> labels = outcome.Result!.Scene.Primitives
+            .OfType<SceneText>()
+            .Where(text => text.OwnerId.Kind == SceneOwnerKind.Row && text.PrimitiveId.EndsWith(":label", StringComparison.Ordinal))
+            .ToList();
+        SceneText firstLabel = Assert.Single(labels, text => text.OwnerId.Value == first.Id.Value);
+        SceneText thirdLabel = Assert.Single(labels, text => text.OwnerId.Value == third.Id.Value);
+        Assert.False(firstLabel.TextBounds.IntersectsWith(thirdLabel.TextBounds));
+    }
+
+    [Fact]
     public void Every_bar_and_marker_lies_inside_the_plot_bounds()
     {
         // The regression the plot-top offset fixes. The lane layout is lane-relative
