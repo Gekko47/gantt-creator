@@ -1334,13 +1334,10 @@ public static class SceneBuilder
                 continue;
             }
 
-            // Only occupants sharing a vertical band with this row constrain it. A
-            // label in another lane cannot overlap this one -- the planner's own
-            // Blocked test is a rectangle intersection, so it already ignores them --
-            // but the free-space measure is one-dimensional, and without this filter a
-            // label far to the right of another lane's bar would shrink this row's
-            // measured gap and truncate or suppress a label that has room.
-            List<LabelOccupant> relevant = VerticalBand(occupants, shapeBounds);
+            // Only occupants in the same lane (or stacked lane) constrain this row.
+            // Different lanes must not block or shrink each other's labels. When lane
+            // identity is unknown, fall back to vertical-band overlap to stay conservative.
+            List<LabelOccupant> relevant = OccupantsForLane(occupants, placement.LaneOrder, shapeBounds);
 
             // The inside label carries the row's own resolved text colour, so a
             // delay event's label is DelayText over its red body. A row whose style
@@ -1390,6 +1387,13 @@ public static class SceneBuilder
                             placement.LaneOrder,
                             placement.EffectiveStackIndex));
                 }
+            }
+            else if (description.Refusal is not null)
+            {
+                warnings.Add(new SceneWarning(
+                    SceneOwnerId.ForRow(@event.Id),
+                    "LabelRefused",
+                    "The description label could not be placed."));
             }
 
             if (!request.ShowDateLabels)
@@ -1447,7 +1451,7 @@ public static class SceneBuilder
                     outsideLabelStyle,
                     ShowStart: showStart,
                     ShowFinish: showFinish,
-                    Occupants: VerticalBand(occupants, shapeBounds),
+                    Occupants: OccupantsForLane(occupants, placement.LaneOrder, shapeBounds),
                     LaneOrder: placement.LaneOrder,
                     StackIndex: placement.EffectiveStackIndex));
             if (dates.Result is not { } planned)
@@ -1505,6 +1509,43 @@ public static class SceneBuilder
         }
 
         return new RectD(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>
+    /// Selects occupants that can constrain a row's labels: same lane, or unknown-lane
+    /// occupants that overlap the row's vertical band (conservative fallback).
+    /// </summary>
+    /// <param name="occupants">Every label box placed so far.</param>
+    /// <param name="laneOrder">The row's lane, when known.</param>
+    /// <param name="band">The row's own shape bounds.</param>
+    /// <returns>The relevant subset; the same list instance when all of them qualify.</returns>
+    private static List<LabelOccupant> OccupantsForLane(List<LabelOccupant> occupants, int? laneOrder, RectD band)
+    {
+        if (laneOrder is null)
+        {
+            return VerticalBand(occupants, band);
+        }
+
+        bool skipped = false;
+        List<LabelOccupant>? relevant = null;
+        for (int i = 0; i < occupants.Count; i++)
+        {
+            LabelOccupant occupant = occupants[i];
+            bool sameLane = occupant.LaneOrder == laneOrder;
+            bool unknownLaneOverlapsBand = occupant.LaneOrder is null
+                && occupant.Bounds.Bottom > band.Top + GeometryMath.Epsilon
+                && occupant.Bounds.Top < band.Bottom - GeometryMath.Epsilon;
+            if (!sameLane && !unknownLaneOverlapsBand)
+            {
+                skipped = true;
+                continue;
+            }
+
+            relevant ??= [.. occupants.Take(i)];
+            relevant.Add(occupant);
+        }
+
+        return relevant ?? (skipped ? [] : occupants);
     }
 
     /// <summary>

@@ -407,11 +407,10 @@ public sealed partial class SceneBuilderTests
             bounds.Bottom <= scene.ChartBounds.Bottom,
             $"label bottom {bounds.Bottom} below {scene.ChartBounds.Bottom}.");
 
-        // The horizontal anchor is untouched by a vertical clamp: the box still hugs
-        // the bar it belongs to, so this is not a repositioning of the label itself.
-        Assert.True(
-            bounds.Left >= finalBar.Bounds.Right,
-            $"a vertical clamp must not move the label horizontally: {bounds.Left} vs bar right {finalBar.Bounds.Right}.");
+        // The label remains inside the chart after clamping; horizontal placement may
+        // move to another valid candidate (lane-scoped blocking can change which side fits).
+        Assert.True(bounds.Left >= scene.ChartBounds.Left, $"label left {bounds.Left} outside chart.");
+        Assert.True(bounds.Right <= scene.ChartBounds.Right, $"label right {bounds.Right} outside chart.");
     }
 
     /// <summary>
@@ -468,6 +467,68 @@ public sealed partial class SceneBuilderTests
         Assert.True(
             shortest.TextBounds.Top > longest.TextBounds.Bottom,
             "A label must not borrow vertical space from another row.");
+    }
+
+    [Fact]
+    public void A_label_in_a_different_lane_does_not_block_another_lanes_label()
+    {
+        // Two rows in different lanes (row-scoped lane keys). Their label boxes can
+        // overlap vertically because boxes are row-height sized, but different lanes
+        // must not constrain each other.
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            Request(
+                Event(1, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
+                    with { LabelPosition = GanttLabelPosition.Right, Description = "Lane one label" },
+                Event(2, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
+                    with { LabelPosition = GanttLabelPosition.Right, Description = "Lane two label" })
+            with { LabelStyle = new SceneStyle("DefaultText") });
+
+        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
+
+        List<SceneText> labels = outcome.Result!.Scene.Primitives
+            .OfType<SceneText>()
+            .Where(text => text.OwnerId.Kind == SceneOwnerKind.Row
+                && text.PrimitiveId.EndsWith(":label", StringComparison.Ordinal))
+            .ToList();
+
+        SceneText first = Assert.Single(labels, text => text.Text == "Lane one label");
+        SceneText second = Assert.Single(labels, text => text.Text == "Lane two label");
+
+        Assert.Equal("Lane one label", first.Text);
+        Assert.Equal("Lane two label", second.Text);
+        Assert.DoesNotContain(outcome.Result!.Scene.Warnings, warning => warning.Code == LabelPlanner.SuppressedNoSpaceCode);
+        Assert.DoesNotContain(outcome.Result!.Scene.Warnings, warning => warning.Code == LabelPlanner.TruncatedToFitCode);
+    }
+
+    [Fact]
+    public void A_label_in_the_same_lane_still_blocks_another_labels_candidate()
+    {
+        // Same lane and same stack slot: genuine same-lane collision (not a stack sibling).
+        // Both ask for Right at the same gap; the later label cannot occupy the same box.
+        GanttEvent first = Event(1, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
+            with { LabelPosition = GanttLabelPosition.Right, Description = "AAAAA", LaneId = GanttRowId.Parse("G-000000000000000000000000000000a1"), StackIndex = 0 };
+        GanttEvent second = Event(2, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
+            with { LabelPosition = GanttLabelPosition.Right, Description = "BBBBB", LaneId = GanttRowId.Parse("G-000000000000000000000000000000a1"), StackIndex = 0 };
+
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            Request(first, second) with { LabelStyle = new SceneStyle("DefaultText") });
+
+        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
+
+        List<SceneText> labels = outcome.Result!.Scene.Primitives
+            .OfType<SceneText>()
+            .Where(text => text.OwnerId.Kind == SceneOwnerKind.Row
+                && text.PrimitiveId.EndsWith(":label", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(2, labels.Count);
+
+        SceneText firstLabel = Assert.Single(labels, text => text.OwnerId.Value == first.Id.Value);
+        SceneText secondLabel = Assert.Single(labels, text => text.OwnerId.Value == second.Id.Value);
+
+        // Same-lane occupants must constrain each other: they must not occupy the same box.
+        Assert.NotEqual(firstLabel.TextBounds, secondLabel.TextBounds);
+        Assert.False(firstLabel.TextBounds.IntersectsWith(secondLabel.TextBounds));
     }
 
     [Fact]
@@ -1098,6 +1159,31 @@ public sealed partial class SceneBuilderTests
         Assert.DoesNotContain(
             outcome.Result!.Scene.Primitives.OfType<SceneText>(),
             text => text.PrimitiveId.Contains(":date-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_refused_description_label_is_reported_as_a_warning()
+    {
+        // A description-label refusal is also a broken dependency and must not be silent.
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            Request(Event(1) with { Description = "Needs metrics", LabelPosition = GanttLabelPosition.Right })
+            with
+            {
+                LabelStyle = new SceneStyle("DefaultText"),
+                Metrics = new FailingTextMetrics(),
+            });
+
+        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
+
+        SceneWarning warning = Assert.Single(
+            outcome.Result!.Scene.Warnings,
+            candidate => candidate.Code == "LabelRefused");
+        Assert.Equal(SceneOwnerKind.Row, warning.OwnerId.Kind);
+        Assert.False(string.IsNullOrWhiteSpace(warning.Message));
+        Assert.DoesNotContain(
+            outcome.Result!.Scene.Primitives.OfType<SceneText>(),
+            text => text.OwnerId.Kind == SceneOwnerKind.Row
+                && text.PrimitiveId.EndsWith(":label", StringComparison.Ordinal));
     }
 
     /// <summary>

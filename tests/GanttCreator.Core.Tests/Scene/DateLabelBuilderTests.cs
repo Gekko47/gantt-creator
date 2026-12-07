@@ -114,6 +114,25 @@ public sealed class DateLabelBuilderTests
     }
 
     [Fact]
+    public void A_non_clipped_date_label_that_cannot_be_placed_is_suppressed_with_a_warning()
+    {
+        // The bar fills the plot and a blocking occupant covers the only candidate gap.
+        // This is not a clipped/off-plot case, so the label is suppressed but must be explained.
+        DateLabelRequest request = Request() with
+        {
+            VisibleBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            FullBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            Occupants = [new LabelOccupant(new RectD(-10.0, -10.0, 420.0, 220.0))],
+        };
+
+        DateLabelResult result = DateLabelBuilder.TryBuild(request).Result!;
+
+        Assert.Empty(result.Primitives);
+        Assert.Contains(DateLabelBuilder.StartRole, result.Suppressed);
+        Assert.Contains(result.Warnings, warning => warning.Code == DateLabelBuilder.SuppressedNoSpaceCode);
+    }
+
+    [Fact]
     public void A_clipped_event_still_shows_its_true_off_plot_date()
     {
         // D-G11: a plot-clipped event always displays the true date and the

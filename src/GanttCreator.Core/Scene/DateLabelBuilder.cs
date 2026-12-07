@@ -140,6 +140,9 @@ public static class DateLabelBuilder
     /// </summary>
     public const string PositionChangedCode = "DateLabelPositionChanged";
 
+    /// <summary>The warning code emitted when a non-clipped date label cannot be placed.</summary>
+    public const string SuppressedNoSpaceCode = "DateLabelSuppressedNoSpace";
+
     /// <summary>Attempts to plan both date labels.</summary>
     /// <param name="request">The typed date-label request.</param>
     /// <returns>A typed result or refusal.</returns>
@@ -315,6 +318,13 @@ public static class DateLabelBuilder
         }
 
         suppressed.Add(role);
+        if (!warnings.Any(w => w.OwnerId == owner && w.Code == SuppressedNoSpaceCode))
+        {
+            warnings.Add(new SceneWarning(
+                owner,
+                SuppressedNoSpaceCode,
+                $"The {role} date label could not be placed, so no label was drawn."));
+        }
         return null;
     }
 
