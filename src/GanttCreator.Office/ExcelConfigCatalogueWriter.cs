@@ -1654,6 +1654,8 @@ public class ExcelConfigCatalogueWriter(
         return extent;
     }
 
+    #region COM test seams (internal virtual accessors)
+
     /// <summary>
     /// Formats a list column's body as Text so free-text values survive
     /// Excel's locale coercion. Test seam over the COM
@@ -2029,4 +2031,6 @@ public class ExcelConfigCatalogueWriter(
         Excel.Range range = table.Range;
         return (range.Row, range.Column);
     }
+
+    #endregion
 }
