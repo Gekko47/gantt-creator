@@ -1561,9 +1561,8 @@ public sealed partial class SceneBuilderTests
     [Fact]
     public void The_built_scene_contains_the_requested_title_text()
     {
-        SceneBuildOutcome outcome = SceneBuilder.TryBuild(Request(Event(1)) with { Title = "My Gantt" });
+        GanttScene scene = Build(BuildRequest());
 
-        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
-        Assert.Contains(outcome.Result!.Scene.Primitives.OfType<SceneText>(), text => text.Text == "My Gantt");
+        Assert.Contains(scene.Primitives.OfType<SceneText>(), text => text.Text == ReferenceSceneFixture.Title);
     }
 }

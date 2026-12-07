@@ -669,6 +669,19 @@ public sealed partial class SceneBuilderTests
         Assert.Equal(SceneBuilderRefusal.ChartAboveSheet, outcome.Refusal);
     }
 
+    [Fact]
+    public void A_frame_layout_refusal_that_is_not_sheet_overflow_maps_to_invalid_layout_settings()
+    {
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            Request(Event(1)) with
+            {
+                TitleBandHeightPt = -1,
+            });
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(SceneBuilderRefusal.InvalidLayoutSettings, outcome.Refusal);
+    }
+
     /// <summary>
     /// ADR-0047: the frame's own top margin may reach above the sheet, and is
     /// then clamped - the frame is shortened at the top so that its BOTTOM edge
