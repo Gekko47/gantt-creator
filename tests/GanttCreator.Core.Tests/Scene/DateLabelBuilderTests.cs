@@ -133,6 +133,42 @@ public sealed class DateLabelBuilderTests
     }
 
     [Fact]
+    public void Suppressed_date_label_warning_is_emitted_once_per_owner()
+    {
+        DateLabelRequest request = Request() with
+        {
+            VisibleBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            FullBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            Occupants = [new LabelOccupant(new RectD(-10.0, -10.0, 420.0, 220.0))],
+        };
+
+        DateLabelResult result = DateLabelBuilder.TryBuild(request).Result!;
+
+        Assert.Contains(DateLabelBuilder.StartRole, result.Suppressed);
+        Assert.Contains(DateLabelBuilder.FinishRole, result.Suppressed);
+        SceneWarning warning = Assert.Single(result.Warnings);
+        Assert.Equal(DateLabelBuilder.SuppressedNoSpaceCode, warning.Code);
+    }
+
+    [Fact]
+    public void Suppressed_date_label_warning_is_emitted_per_owner()
+    {
+        DateLabelRequest blocked = Request() with
+        {
+            VisibleBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            FullBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            Occupants = [new LabelOccupant(new RectD(-10.0, -10.0, 420.0, 220.0))],
+        };
+
+        DateLabelResult first = DateLabelBuilder.TryBuild(blocked).Result!;
+        DateLabelResult second = DateLabelBuilder.TryBuild(blocked with { Event = Row(_start, _finish) with { Id = GanttRowId.Parse("G-00000000000000000000000000000002") } }).Result!;
+
+        SceneWarning firstWarning = Assert.Single(first.Warnings);
+        SceneWarning secondWarning = Assert.Single(second.Warnings);
+        Assert.NotEqual(firstWarning.OwnerId, secondWarning.OwnerId);
+    }
+
+    [Fact]
     public void A_clipped_event_still_shows_its_true_off_plot_date()
     {
         // D-G11: a plot-clipped event always displays the true date and the
