@@ -309,6 +309,9 @@ public partial class ExcelSceneBuildRequestFactoryTests
 
     private static FakeTextMetrics Metrics() => new();
 
+    /// <summary>The factory under test, over the shared metrics double.</summary>
+    private static ExcelSceneBuildRequestFactory Factory() => new(Metrics());
+
     /// <summary>
     /// The measured set is every VISIBLE schema column, and it is derived from the
     /// schema rather than restated in the factory.
@@ -576,7 +579,7 @@ public partial class ExcelSceneBuildRequestFactoryTests
     /// <param name="finish">The event's finish date; defaults to <paramref name="start"/>.</param>
     /// <returns>The factory outcome.</returns>
     private static SceneBuildRequestOutcome CreateForRange(DateOnly start, DateOnly? finish = null) =>
-        new ExcelSceneBuildRequestFactory(Metrics()).Create(
+        Factory().Create(
             [Event(start, finish ?? start)],
             new Dictionary<string, string>(),
             StyleRegistry(),

@@ -7,7 +7,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_failed_shape_reconcile_does_not_commit_a_delta_snapshot()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         fakes.Shapes.Refusals["Create#1"] = ShapeWriteRefusal.HostRejected;
         ShapeDeltaCache cache = new();
 
@@ -441,7 +441,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_hidden_measured_column_refuses_the_refresh_at_the_measurement_step()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         string hidden = GanttTableSchema.Default.Columns.First(c => c.IsHidden).Name;
 
         PanelGridOutcome outcome = fakes.Panel.Measure([hidden]);
@@ -1261,7 +1261,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_no_op_identity_repair_does_not_trigger_a_second_read()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
 
         GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
@@ -1462,7 +1462,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_refresh_locks_the_owned_shapes_and_leaves_the_sheet_released()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
 
         GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
 
@@ -1483,7 +1483,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_pass_handed_a_chart_arms_that_charts_protection()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
 
         GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(ChartContext.Create(chart));
@@ -1506,7 +1506,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_second_refresh_does_not_re_arm_the_protection()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
 
         Assert.True(fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext).Succeeded);
         Assert.True(fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext).Succeeded);
@@ -1523,7 +1523,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void An_already_protected_sheet_is_released_before_the_writes()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         fakes.SheetProtection.State = new WorksheetProtectionState(ContentsProtected: true, ShapesProtected: true);
 
         GanttRefreshOutcome outcome = fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext);
@@ -1568,7 +1568,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_refused_lock_sweep_keeps_the_chart_and_is_recorded()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         fakes.Shapes.Refusals["LockOwnedShapes"] = ShapeWriteRefusal.TargetProtected;
         List<string> traces = [];
 
@@ -1591,7 +1591,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void Turning_the_setting_off_after_arming_releases_the_protection()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         Assert.True(fakes.BuildOrchestratorWithProtection().Refresh(RefreshFakes.DefaultContext).Succeeded);
         fakes.Settings = new Dictionary<string, string> { ["ProtectGanttSheet"] = "FALSE" };
 

@@ -438,7 +438,7 @@ public partial class ExcelSceneBuildRequestFactoryTests
     [Fact]
     public void A_built_live_scene_emits_date_labels_for_an_activity()
     {
-        SceneBuildRequestOutcome outcome = new ExcelSceneBuildRequestFactory(Metrics()).Create(
+        SceneBuildRequestOutcome outcome = Factory().Create(
             [Event(new DateOnly(2024, 1, 8), new DateOnly(2024, 1, 19)) with { DateLabelPosition = GanttDateLabelPosition.Both }],
             new Dictionary<string, string>(),
             StyleRegistry(),
@@ -600,7 +600,7 @@ public partial class ExcelSceneBuildRequestFactoryTests
     [Fact]
     public void The_live_request_keeps_its_anchoring_and_empty_table_fallback()
     {
-        SceneBuildRequestOutcome outcome = new ExcelSceneBuildRequestFactory(Metrics()).Create(
+        SceneBuildRequestOutcome outcome = Factory().Create(
             [Event(new DateOnly(2024, 1, 8), new DateOnly(2024, 1, 19))],
             new Dictionary<string, string>(),
             StyleRegistry(),
@@ -622,7 +622,7 @@ public partial class ExcelSceneBuildRequestFactoryTests
     [Fact]
     public void An_empty_export_composition_reaches_the_scene_builders_empty_events_refusal()
     {
-        SceneBuildRequestOutcome outcome = new ExcelSceneBuildRequestFactory(Metrics()).CreateExport(
+        SceneBuildRequestOutcome outcome = Factory().CreateExport(
             [],
             new Dictionary<string, string>(),
             StyleRegistry(),

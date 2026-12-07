@@ -118,7 +118,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_successful_full_reconciliation_clears_the_pending_change_batch()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         ChangeTracker tracker = new();
         tracker.Record(1, 4, null, "As-Planned Activity");
 
@@ -349,9 +349,12 @@ public partial class GanttRefreshOrchestratorTests
         Assert.True(fakes.ColumnRepairRequested);
     }
 
+    /// <summary>A fresh fakes set seeded with one valid planned activity row.</summary>
+    private static RefreshFakes RowsFakes() => new() { Rows = ValidRows() };
+
     private static (RefreshFakes Fakes, GanttRefreshOrchestrator Orchestrator) Ready()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         return (fakes, fakes.BuildOrchestrator());
     }
 
@@ -376,7 +379,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void The_row_height_normaliser_is_handed_the_bulk_read_type_texts()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
 
         GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
 
@@ -412,7 +415,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void Scheduled_refresh_skips_unchanged_shape_writes_and_explicit_refresh_forces_full_updates()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         ShapeDeltaCache cache = new();
 
         GanttRefreshOutcome first = fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext);
@@ -449,7 +452,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_pass_handed_a_chart_reads_that_chart_and_keys_its_delta_cache_by_it()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         ShapeDeltaCache cache = new();
         GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
 
@@ -489,7 +492,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_pass_handed_a_chart_threads_it_into_every_reader_writer_port()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
 
         GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(ChartContext.Create(chart));
@@ -521,7 +524,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_scheduled_refresh_traces_its_delta_decision_and_reconcile_result()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         ShapeDeltaCache cache = new();
         List<string> trace = [];
 
@@ -603,7 +606,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_structural_write_does_not_bypass_verified_skips()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         ShapeDeltaCache cache = new();
 
         // The result line reports the move-only count (ADR-0053). A pass with no
@@ -639,7 +642,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void An_explicit_refresh_rewrites_a_shape_whose_live_geometry_drifted()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         ShapeDeltaCache cache = new();
 
         Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext).Succeeded);
@@ -678,7 +681,7 @@ public partial class GanttRefreshOrchestratorTests
     [Fact]
     public void A_scheduled_pass_with_an_unchanged_layout_does_not_repair_a_hand_moved_shape()
     {
-        RefreshFakes fakes = new() { Rows = ValidRows() };
+        RefreshFakes fakes = RowsFakes();
         ShapeDeltaCache cache = new();
 
         Assert.True(fakes.BuildOrchestratorWithDeltaCache(cache).Refresh(RefreshFakes.DefaultContext).Succeeded);
