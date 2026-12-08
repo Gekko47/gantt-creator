@@ -825,6 +825,15 @@ public sealed class GanttRefreshOrchestrator(
                 duration.CellsWritten);
         }
 
+        // Scene warnings are the only record of a primitive the scene declined to
+        // emit, and they reach the ribbon's Warnings panel only. The log carried
+        // none of them, so "a date label vanished although there is space" could
+        // not be diagnosed from the log: nothing said whether the scene warned at
+        // all, which code fired, or how many rows it named. Logged before the
+        // reconciliation so a refused write still reports the scene it was built
+        // from.
+        TraceSceneWarnings(scene.Result!.Scene.Warnings);
+
         // Step 12. Translate the scene into host shape requests.
         SceneTranslationOutcome translated = _renderer.Translate(scene.Result!.Scene);
         if (translated.Refusals.Count > 0)
@@ -1335,6 +1344,68 @@ public sealed class GanttRefreshOrchestrator(
     /// <summary>Writes one trace line, or does nothing when no sink is wired.</summary>
     /// <param name="message">The line to write.</param>
     private void TraceRefresh(string message) => _trace?.Invoke(message);
+
+    /// <summary>
+    /// Writes the scene warning summary for this pass: the count and the distinct
+    /// codes, with their occurrence counts.
+    /// </summary>
+    /// <param name="warnings">The warnings from the successfully built scene.</param>
+    /// <remarks>
+    /// <para>
+    /// Codes are grouped and ordered ordinally, so the line is byte-identical across
+    /// refreshes that produce the same warnings.
+    /// </para>
+    /// <para>
+    /// Owner ids are deliberately omitted. The rolling log redacts long hex tokens,
+    /// so a row id is written as <c>[token]</c> and cannot be correlated on disk;
+    /// the codes answer the first diagnostic question ("did the scene decline a
+    /// label, and was the reason no-space or a dependency refusal?"), and the
+    /// <c>createdIds</c>/<c>deletedIds</c> sample on the phases line answers the
+    /// second ("did the shape exist before this pass?").
+    /// </para>
+    /// <para>
+    /// The distinct-code list is bounded like the id samples beside it, so a
+    /// pathological scene cannot flood the log.
+    /// </para>
+    /// </remarks>
+    private void TraceSceneWarnings(IReadOnlyList<SceneWarning> warnings)
+    {
+        if (_trace is null)
+        {
+            return;
+        }
+
+        string codes = warnings.Count == 0
+            ? "-"
+            : string.Join(
+                ",",
+                warnings
+                    .GroupBy(warning => warning.Code, StringComparer.Ordinal)
+                    .OrderBy(group => group.Key, StringComparer.Ordinal)
+                    .Take(10)
+                    .Select(group => string.Create(CultureInfo.InvariantCulture, $"{group.Key}:{group.Count()}")));
+
+        // The first few messages are logged too. A code alone says a label was
+        // dropped; the message carries the measured gap and the requested side, so
+        // a missing date label is diagnosable from the log without a second run.
+        // Quotes are replaced so the line keeps its simple key/value shape, and the
+        // sample is bounded like the code list.
+        string messages = warnings.Count == 0
+            ? "-"
+            : string.Join(
+                "|",
+                warnings
+                    .Take(3)
+                    .Select(warning => warning.Message.Replace('"', '\'')));
+
+        // v=2 identifies the build that also carries the label-scoping and
+        // measured-gap diagnostics. Without a version a live report cannot tell
+        // whether a reload picked up the current add-in, which is exactly the
+        // ambiguity a repeated symptom creates.
+        TraceRefresh(string.Create(
+            CultureInfo.InvariantCulture,
+            $"gantt.refresh warnings v=2 n={warnings.Count} codes={codes} first=\"{messages}\""));
+    }
 
     /// <summary>
     /// Whether the stored Columns setting hides every toggleable column, which is the only

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace GanttCreator.Core.Scene;
 
 /// <summary>
@@ -142,12 +144,23 @@ public sealed record LabelMetrics(
 /// <param name="Position">The position actually used, or <see langword="null"/> when the label is suppressed.</param>
 /// <param name="WasTruncated">Whether the resolved text was cut with an ellipsis.</param>
 /// <param name="Warnings">The deterministic non-blocking warnings for this label.</param>
+/// <param name="FreeWidthPt">
+/// When a label was suppressed, the free width the planner measured at the
+/// requested position. <see langword="null"/> when the position was not a real
+/// placement (Auto/None) or the suppression came from a broken dependency.
+/// </param>
+/// <remarks>
+/// The measured width exists so the suppression warning can say <em>how much</em>
+/// space was available rather than just "no space". It is a measurement, not a
+/// policy value, so it never feeds geometry.
+/// </remarks>
 public sealed record LabelPlanResult(
     SceneText? Primitive,
     RectD? Bounds,
     GanttLabelPosition? Position,
     bool WasTruncated,
-    IReadOnlyList<SceneWarning> Warnings
+    IReadOnlyList<SceneWarning> Warnings,
+    double? FreeWidthPt = null
 );
 
 /// <summary>The reason a label could not be planned.</summary>
@@ -445,9 +458,46 @@ public static class LabelPlanner
 
         // ADR-0015 D4: no candidate accepted the full text. Measure the free gap
         // at each applicable position and take the widest, truncating to fit.
-        return TryWidestGap(text, cascade, out RectD gapBounds, out GanttLabelPosition gapPosition, out string? gapText)
-            ? Placed(gapText, gapBounds, gapPosition, true)
-            : new LabelPlanCreationOutcome(
+        if (TryWidestGap(text, cascade, out RectD gapBounds, out GanttLabelPosition gapPosition, out string? gapText))
+        {
+            return Placed(gapText, gapBounds, gapPosition, true);
+        }
+
+        // Nothing fitted. Report the width measured at the position the caller
+        // actually asked for, when the request named one: this is the number that
+        // separates "the plot edge is here" from "the gap is nearly empty", and it
+        // costs one geometry calculation on a path that is already emitting a
+        // warning.
+        // Restricted to the three real placement sides: a corner position belongs
+        // to a different entity family, and TryGeometry refuses it with a default
+        // width of zero, which would be reported as a measured gap it never took.
+        // The returned flag is deliberately ignored here: TryGeometry reports zero
+        // free width by returning false, and zero is exactly the value this warning
+        // needs to name.
+        double? measuredFreeWidth = null;
+        if (request.ResolvedPosition is GanttLabelPosition.Left
+            or GanttLabelPosition.Right
+            or GanttLabelPosition.Inside)
+        {
+            _ = TryGeometry(
+                request.ResolvedPosition,
+                request.ShapeBounds,
+                metrics,
+                blocked,
+                request.LaneOrder,
+                request.StackIndex,
+                out _,
+                out double freeWidthAtRequest);
+            measuredFreeWidth = freeWidthAtRequest;
+        }
+
+        string suppressionMessage = measuredFreeWidth is { } measuredWidth
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"No available gap could hold the label; {measuredWidth:0.#}pt of space was available.")
+            : "No available gap could hold the label, so no label was drawn.";
+
+        return new LabelPlanCreationOutcome(
             new LabelPlanResult(
                 null,
                 null,
@@ -457,9 +507,10 @@ public static class LabelPlanner
                     new SceneWarning(
                         SceneOwnerId.ForRow(request.Event.Id),
                         SuppressedNoSpaceCode,
-                        "No available gap could hold the label, so no label was drawn."
+                        suppressionMessage
                     ),
-                ]
+                ],
+                measuredFreeWidth
             ),
             null
         );
@@ -472,7 +523,15 @@ public static class LabelPlanner
                 return false;
             }
 
-            if (!TryGeometry(position, request.ShapeBounds, metrics, blocked, out RectD geometry, out double freeWidth))
+            if (!TryGeometry(
+                    position,
+                    request.ShapeBounds,
+                    metrics,
+                    blocked,
+                    request.LaneOrder,
+                    request.StackIndex,
+                    out RectD geometry,
+                    out double freeWidth))
             {
                 return false;
             }
@@ -544,7 +603,15 @@ public static class LabelPlanner
 
             foreach (GanttLabelPosition position in order)
             {
-                if (!TryGeometry(position, request.ShapeBounds, metrics, blocked, out RectD geometry, out double freeWidth))
+                if (!TryGeometry(
+                        position,
+                        request.ShapeBounds,
+                        metrics,
+                        blocked,
+                        request.LaneOrder,
+                        request.StackIndex,
+                        out RectD geometry,
+                        out double freeWidth))
                 {
                     continue;
                 }
@@ -701,16 +768,38 @@ public static class LabelPlanner
     /// Builds the candidate geometry for a position and measures the free
     /// horizontal space available to it.
     /// </summary>
+    /// <param name="position">The position to measure.</param>
+    /// <param name="shape">The owning shape's visible bounds.</param>
+    /// <param name="metrics">The plot, chart, gap, and row metrics.</param>
+    /// <param name="blocked">The occupants that block a candidate.</param>
+    /// <param name="laneOrder">The candidate's lane, when known.</param>
+    /// <param name="stackIndex">The candidate's visual slot, when known.</param>
+    /// <param name="bounds">The candidate bounds.</param>
+    /// <param name="freeWidth">The measured free width at the position.</param>
+    /// <returns>Whether the position is a real placement with any free width.</returns>
     /// <remarks>
+    /// <para>
     /// Free space is the distance from the shape's edge to the nearest
-    /// obstruction, where obstructions are in-lane shape bounds, already-placed
-    /// higher-priority label bounds, and the plot boundary alike (ADR-0015 D4).
+    /// obstruction, where obstructions are already-placed higher-priority label
+    /// bounds and the plot boundary alike (ADR-0015 D4).
+    /// </para>
+    /// <para>
+    /// A stack sibling is not an obstruction. <c>Blocked</c> already
+    /// exempts it (ADR-0033 D2): two events in one lane occupy different vertical
+    /// slots, and their full-row label boxes overlap horizontally by design. The
+    /// gap measure must apply the same exemption, or it reports the sibling's edge
+    /// as the end of the available space - a date label beside a stacked planned
+    /// and actual pair measured only the 4pt label gap and was suppressed although
+    /// the whole rest of the plot was empty.
+    /// </para>
     /// </remarks>
     private static bool TryGeometry(
         GanttLabelPosition position,
         RectD shape,
         LabelMetrics metrics,
         IReadOnlyList<LabelOccupant> blocked,
+        int? laneOrder,
+        int? stackIndex,
         out RectD bounds,
         out double freeWidth
     )
@@ -742,7 +831,7 @@ public static class LabelPlanner
             case GanttLabelPosition.Right:
                 {
                     double left = shape.Right + metrics.LabelGapPt;
-                    freeWidth = FreeRight(left, metrics.PlotBounds, blocked);
+                    freeWidth = FreeRight(left, metrics.PlotBounds, blocked, laneOrder, stackIndex);
                     bounds = new RectD(left, top, freeWidth, height);
                     break;
                 }
@@ -754,7 +843,7 @@ public static class LabelPlanner
                     // right end; TryAccept then shrinks it to the text width while
                     // keeping that anchor.
                     double right = shape.Left - metrics.LabelGapPt;
-                    freeWidth = FreeLeft(right, metrics.PlotBounds, blocked);
+                    freeWidth = FreeLeft(right, metrics.PlotBounds, blocked, laneOrder, stackIndex);
                     bounds = new RectD(right - freeWidth, top, freeWidth, height);
                     break;
                 }
@@ -790,11 +879,29 @@ public static class LabelPlanner
     }
 
     /// <summary>Measures the free space running right from a left edge to the nearest obstruction.</summary>
-    private static double FreeRight(double left, RectD plot, IReadOnlyList<LabelOccupant> blocked)
+    /// <param name="left">The candidate's left anchor.</param>
+    /// <param name="plot">The plot bounds that cap the run.</param>
+    /// <param name="blocked">The occupants that can block the candidate.</param>
+    /// <param name="laneOrder">The candidate's lane, when known.</param>
+    /// <param name="stackIndex">The candidate's visual slot, when known.</param>
+    /// <returns>The free width in points, never negative.</returns>
+    private static double FreeRight(
+        double left,
+        RectD plot,
+        IReadOnlyList<LabelOccupant> blocked,
+        int? laneOrder,
+        int? stackIndex)
     {
         double limit = plot.Right;
         foreach (LabelOccupant occupant in blocked)
         {
+            // A stack sibling is not an obstruction, exactly as in Blocked():
+            // its box overlaps by design, so it must not end the free run.
+            if (occupant.IsStackSiblingOf(laneOrder, stackIndex))
+            {
+                continue;
+            }
+
             // Only an occupant that starts to the right of the candidate limits
             // it; anything else is irrelevant to this direction.
             if (occupant.Bounds.Left > left + GeometryMath.Epsilon)
@@ -858,11 +965,29 @@ public static class LabelPlanner
     }
 
     /// <summary>Measures the free space running left from a right edge to the nearest obstruction.</summary>
-    private static double FreeLeft(double right, RectD plot, IReadOnlyList<LabelOccupant> blocked)
+    /// <param name="right">The candidate's right anchor.</param>
+    /// <param name="plot">The plot bounds that cap the run.</param>
+    /// <param name="blocked">The occupants that can block the candidate.</param>
+    /// <param name="laneOrder">The candidate's lane, when known.</param>
+    /// <param name="stackIndex">The candidate's visual slot, when known.</param>
+    /// <returns>The free width in points, never negative.</returns>
+    private static double FreeLeft(
+        double right,
+        RectD plot,
+        IReadOnlyList<LabelOccupant> blocked,
+        int? laneOrder,
+        int? stackIndex)
     {
         double limit = plot.Left;
         foreach (LabelOccupant occupant in blocked)
         {
+            // A stack sibling is not an obstruction, exactly as in Blocked():
+            // its box overlaps by design, so it must not end the free run.
+            if (occupant.IsStackSiblingOf(laneOrder, stackIndex))
+            {
+                continue;
+            }
+
             if (occupant.Bounds.Right < right - GeometryMath.Epsilon)
             {
                 limit = Math.Max(limit, occupant.Bounds.Right);

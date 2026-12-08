@@ -532,10 +532,12 @@ public sealed partial class SceneBuilderTests
     }
 
     [Fact]
-    public void Unknown_lane_occupant_still_blocks_when_it_overlaps_the_vertical_band()
+    public void A_known_lane_row_is_not_blocked_by_a_different_lanes_occupant()
     {
-        // First label has no lane identity (unknown). Second is in a known lane but
-        // overlaps vertically; unknown-lane occupant must conservatively block.
+        // Both rows are in different lanes, so neither is a candidate for the other.
+        // The occupant filter must exclude the other lane outright when the row's own
+        // lane is known, rather than falling back to a vertical-band test that a
+        // row-height label box always satisfies for its neighbour.
         GanttEvent first = Event(1, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
             with { LabelPosition = GanttLabelPosition.Right, Description = "AAAAA" };
         GanttEvent second = Event(2, start: new DateOnly(2024, 1, 8), finish: new DateOnly(2024, 1, 12))
@@ -1203,6 +1205,59 @@ public sealed partial class SceneBuilderTests
         Assert.DoesNotContain(
             outcome.Result!.Scene.Warnings,
             warning => warning.Code == "DateLabelRefused");
+    }
+
+    [Fact]
+    public void Two_rows_sharing_one_lane_and_slot_each_keep_their_date_labels()
+    {
+        // A projected child inherits its owner's lane AND slot (LaneLayoutBuilder), so
+        // two same-start Delay rows in one lane are not stack siblings: the parent's
+        // start label closed the child's left gap to the label gap, and the child's
+        // date was suppressed although the plot beside it was empty. Date labels answer
+        // to their own row only (owner ruling 2026-12-07), so both keep theirs.
+        GanttRowId lane = GanttRowId.New();
+        GanttEvent parent = Event(
+            1,
+            GanttEntityType.DelayEvent,
+            start: new DateOnly(2024, 1, 10),
+            finish: new DateOnly(2024, 1, 20),
+            styleKey: null,
+            dateLabelPosition: GanttDateLabelPosition.Both) with
+        {
+            LaneId = lane,
+            Description = "Parent delay",
+        };
+        GanttEvent child = Event(
+            2,
+            GanttEntityType.DelayEvent,
+            start: new DateOnly(2024, 1, 10),
+            finish: new DateOnly(2024, 1, 20),
+            styleKey: null,
+            parentId: parent.Id,
+            dateLabelPosition: GanttDateLabelPosition.Both) with
+        {
+            LaneId = lane,
+            Description = "Child delay",
+        };
+
+        var registry = new GanttStyleRegistry(
+        [
+            Style("DelayEvent", 8),
+        ]);
+
+        SceneBuildOutcome outcome = SceneBuilder.TryBuild(
+            RequestWith(registry, parent, child) with { LabelStyle = new SceneStyle("DefaultText") });
+
+        Assert.True(outcome.Succeeded, "Scene build refused: " + outcome.Refusal);
+
+        List<SceneText> starts =
+        [
+            .. outcome.Result!.Scene.Primitives
+                .OfType<SceneText>()
+                .Where(text => text.PrimitiveId.EndsWith(":date-start", StringComparison.Ordinal)),
+        ];
+
+        Assert.Equal(2, starts.Count);
     }
 
     [Fact]

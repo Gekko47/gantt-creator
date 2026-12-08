@@ -594,6 +594,35 @@ public partial class GanttRefreshOrchestratorTests
     }
 
     /// <summary>
+    /// A refresh traces the scene's warning summary, so a label the scene declined to
+    /// emit is visible in the log rather than only in the ribbon's Warnings panel.
+    /// </summary>
+    /// <remarks>
+    /// This answers a live report: "the date label vanished although there was
+    /// space". Before this line the log contained no scene warning at all, so a
+    /// reader could not tell a geometry suppression from a label that was never
+    /// requested. A clean pass still writes the line (<c>n=0</c>), because absence is
+    /// itself the fact a diagnosis needs when a warning is expected.
+    /// </remarks>
+    [Fact]
+    public void A_refresh_traces_the_scene_warning_summary()
+    {
+        RefreshFakes fakes = RowsFakes();
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        Assert.True(outcome.Succeeded, "refresh refused: " + outcome.Refusal);
+        string summary = Assert.Single(
+            trace,
+            line => line.StartsWith("gantt.refresh warnings ", StringComparison.Ordinal));
+        Assert.Contains($" n={outcome.Warnings.Count} ", summary, StringComparison.Ordinal);
+        Assert.Contains("codes=", summary, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A scheduled refresh does not blindly rewrite every shape just because it wrote
     /// row structure: it verifies the live shapes and writes only the drifted ones.
     /// </summary>

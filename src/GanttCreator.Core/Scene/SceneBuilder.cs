@@ -1357,6 +1357,12 @@ public static class SceneBuilder
                 ? labelStyle.WithTextColour(outsideTextColour)
                 : labelStyle;
 
+            // The row's own description box is the ONE other-row-free obstruction a
+            // date label must respect (owner ruling 2026-12-07). Captured here so
+            // the date-label request can pass it without re-deriving which occupant
+            // of the lane-filtered list belongs to this row.
+            RectD? ownDescriptionBounds = null;
+
             LabelPlanCreationOutcome description = LabelPlanner.TryPlan(
                 new LabelRequest(
                     @event,
@@ -1376,6 +1382,7 @@ public static class SceneBuilder
                 if (described.Primitive is { } descriptionText && described.Bounds is { } descriptionBounds)
                 {
                     primitives.Add(descriptionText);
+                    ownDescriptionBounds = descriptionBounds;
 
                     // The lane and stack travel with the box, because ADR-0033 D2's
                     // exemption can only recognise a stack sibling from them. Recorded
@@ -1451,7 +1458,11 @@ public static class SceneBuilder
                     outsideLabelStyle,
                     ShowStart: showStart,
                     ShowFinish: showFinish,
-                    Occupants: OccupantsForLane(occupants, placement.LaneOrder, shapeBounds),
+                    Occupants: OccupantsForDateLabel(
+                        occupants,
+                        ownDescriptionBounds,
+                        placement.LaneOrder,
+                        placement.EffectiveStackIndex),
                     LaneOrder: placement.LaneOrder,
                     StackIndex: placement.EffectiveStackIndex));
             if (dates.Result is not { } planned)
@@ -1512,13 +1523,22 @@ public static class SceneBuilder
     }
 
     /// <summary>
-    /// Selects occupants that can constrain a row's labels: same lane, or unknown-lane
-    /// occupants that overlap the row's vertical band (conservative fallback).
+    /// Selects occupants that can constrain a row's labels: same lane only when the
+    /// row's lane is known, or a vertical-band overlap when it is not.
     /// </summary>
     /// <param name="occupants">Every label box placed so far.</param>
     /// <param name="laneOrder">The row's lane, when known.</param>
     /// <param name="band">The row's own shape bounds.</param>
     /// <returns>The relevant subset; the same list instance when all of them qualify.</returns>
+    /// <remarks>
+    /// A row with a known lane is constrained only by occupants in that same lane.
+    /// An unknown-lane occupant that merely overlaps the row's vertical band is
+    /// <b>not</b> included: label boxes are one row tall, so neighbouring lanes
+    /// overlap vertically by construction, and including them let one lane's
+    /// description or date label block another lane's - the cross-lane clash the
+    /// contract forbids. The vertical-band fallback is kept only for a row whose
+    /// own lane is unknown, where it is the only available signal.
+    /// </remarks>
     private static List<LabelOccupant> OccupantsForLane(List<LabelOccupant> occupants, int? laneOrder, RectD band)
     {
         if (laneOrder is null)
@@ -1531,11 +1551,7 @@ public static class SceneBuilder
         for (int i = 0; i < occupants.Count; i++)
         {
             LabelOccupant occupant = occupants[i];
-            bool sameLane = occupant.LaneOrder == laneOrder;
-            bool unknownLaneOverlapsBand = occupant.LaneOrder is null
-                && occupant.Bounds.Bottom > band.Top + GeometryMath.Epsilon
-                && occupant.Bounds.Top < band.Bottom - GeometryMath.Epsilon;
-            if (!sameLane && !unknownLaneOverlapsBand)
+            if (occupant.LaneOrder != laneOrder)
             {
                 skipped = true;
                 continue;
@@ -1546,6 +1562,56 @@ public static class SceneBuilder
         }
 
         return relevant ?? (skipped ? [] : occupants);
+    }
+
+    /// <summary>
+    /// Selects the boxes a date label may be blocked by: its own row's description
+    /// and the stacked rows' labels, never another row's same-slot label.
+    /// </summary>
+    /// <param name="occupants">Every label box placed so far, in any lane.</param>
+    /// <param name="ownDescriptionBounds">This row's own description box, when it was emitted.</param>
+    /// <param name="laneOrder">The row's lane.</param>
+    /// <param name="stackIndex">The row's visual slot.</param>
+    /// <returns>The occupants the date-label planner may consult.</returns>
+    /// <remarks>
+    /// <para>
+    /// Date labels answer to their OWN row only (owner ruling 2026-12-07): the
+    /// description label keeps its precedence, and a row's start label still blocks
+    /// its own finish label. Another row's label is not this row's clash, except
+    /// for a stacked row - one in the same lane at a different slot - which stays
+    /// listed so the ADR-0033 D2 treatment is unchanged.
+    /// </para>
+    /// <para>
+    /// The rule exists because two projected children inherit ONE slot from their
+    /// owner (see <see cref="LaneLayoutBuilder"/>), so their labels shared a
+    /// lane and a slot without being stack siblings: the first row's start label
+    /// closed the second row's left gap to the label gap, and the second date was
+    /// suppressed although the plot beside it was empty. Those are different rows'
+    /// labels, not a collision inside one row.
+    /// </para>
+    /// </remarks>
+    private static List<LabelOccupant> OccupantsForDateLabel(
+        List<LabelOccupant> occupants,
+        RectD? ownDescriptionBounds,
+        int laneOrder,
+        int stackIndex)
+    {
+        List<LabelOccupant> relevant = [];
+
+        if (ownDescriptionBounds is { } own)
+        {
+            relevant.Add(new LabelOccupant(own, laneOrder, stackIndex));
+        }
+
+        foreach (LabelOccupant occupant in occupants)
+        {
+            if (occupant.IsStackSiblingOf(laneOrder, stackIndex))
+            {
+                relevant.Add(occupant);
+            }
+        }
+
+        return relevant;
     }
 
     /// <summary>

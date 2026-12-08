@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace GanttCreator.Core.Scene;
 
 /// <summary>Which section 23 date labels a request should plan.</summary>
@@ -87,10 +89,12 @@ public enum DateLabelRefusal
 /// </param>
 /// <param name="Warnings">
 /// The deterministic non-blocking warnings. A never-suppress fallback that had to
-/// move its box to keep the label on the chart reports
+/// move its box to the opposite side to keep the label on the chart reports
 /// <see cref="DateLabelBuilder.PositionChangedCode"/>, because a position the
 /// caller never asked for must be visible in the scene rather than inferred from
-/// the emitted geometry.
+/// the emitted geometry. A fallback that kept the requested side but was placed
+/// by the fallback box rather than by the planner reports
+/// <see cref="DateLabelBuilder.FallbackUsedCode"/>, so no fallback is silent.
 /// </param>
 public sealed record DateLabelResult(
     IReadOnlyList<SceneText> Primitives,
@@ -142,6 +146,21 @@ public static class DateLabelBuilder
 
     /// <summary>The warning code emitted when a non-clipped date label cannot be placed.</summary>
     public const string SuppressedNoSpaceCode = "DateLabelSuppressedNoSpace";
+
+    /// <summary>
+    /// The warning code emitted when a clipped (off-plot) date label could not be
+    /// placed by the planner and was emitted at the never-suppress fallback box
+    /// without changing side.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="PositionChangedCode"/> covers the case where the fallback also
+    /// moved the label to the opposite side. Before this code existed that was the
+    /// only outcome reported, so a fallback that clamped the box to the chart edge
+    /// while keeping the requested side emitted a label with no warning at all.
+    /// The two codes are mutually exclusive for one label, so a reader always sees
+    /// exactly one reason and never a double report.
+    /// </remarks>
+    public const string FallbackUsedCode = "DateLabelFallbackUsed";
 
     /// <summary>Attempts to plan both date labels.</summary>
     /// <param name="request">The typed date-label request.</param>
@@ -300,12 +319,28 @@ public static class DateLabelBuilder
             // fallback moved the date off the requested side to keep it on the
             // chart. Silently flipping would make the emitted geometry disagree
             // with the resolved position with nothing to explain the difference.
+            //
+            // The side-preserving outcome is reported too (FallbackUsedCode), even
+            // though the box looks like the requested side: the planner declined
+            // the placement, so the box came from the fallback rather than from a
+            // measured gap. Before this, a clamped fallback emitted a label with no
+            // warning at all. Exactly one code is emitted per label.
             if (used != position)
             {
                 warnings.Add(new SceneWarning(
                     owner,
                     PositionChangedCode,
                     "The off-plot date label was placed on a different side so it would stay inside the chart."));
+            }
+            else if (!warnings.Any(w => w.OwnerId == owner && w.Code == FallbackUsedCode))
+            {
+                // Once per owner, matching the suppression warning above: a start
+                // and a finish label that both take the fallback are one condition,
+                // not two, so a reader never sees the identical code twice.
+                warnings.Add(new SceneWarning(
+                    owner,
+                    FallbackUsedCode,
+                    "The off-plot date label could not be placed by the label planner, so the fallback box was used."));
             }
 
             // The fallback box is an emitted label like any other, so it is
@@ -320,10 +355,19 @@ public static class DateLabelBuilder
         suppressed.Add(role);
         if (!warnings.Any(w => w.OwnerId == owner && w.Code == SuppressedNoSpaceCode))
         {
-            warnings.Add(new SceneWarning(
-                owner,
-                SuppressedNoSpaceCode,
-                $"The {role} date label could not be placed, so no label was drawn."));
+            // A truncated placement is a decline too ("a truncated date is not a
+            // date"), and it reaches this branch WITHOUT a failure measurement: the
+            // planner succeeded at the widest-gap step. Falling back to the box it
+            // measured keeps the width in the warning for that case as well.
+            double? measuredWidth = planned.Result?.FreeWidthPt
+                ?? (planned.Result?.WasTruncated == true ? planned.Result.Bounds?.Width : null);
+            string kind = role == StartRole ? "start" : "finish";
+            string message = measuredWidth is { } width
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The {kind} date label could not be placed; {width:0.#}pt of space was available.")
+                : $"The {kind} date label could not be placed, so no label was drawn.";
+            warnings.Add(new SceneWarning(owner, SuppressedNoSpaceCode, message));
         }
         return null;
     }

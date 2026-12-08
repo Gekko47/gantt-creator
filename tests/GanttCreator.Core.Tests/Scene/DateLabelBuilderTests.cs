@@ -133,6 +133,60 @@ public sealed class DateLabelBuilderTests
     }
 
     [Fact]
+    public void A_stack_sibling_label_does_not_shrink_a_date_labels_free_gap()
+    {
+        // The live defect this pins: Blocked() exempts a label in the same lane's
+        // other slot (ADR-0033 D2), but the free-gap measure counted it. A date label
+        // with the whole plot on its side therefore measured only the 4pt label gap
+        // and was suppressed. Both directions are exercised: the start label is
+        // limited from the left, the finish label from the right, and each limiting
+        // box belongs to the sibling slot.
+        DateLabelRequest request = Request() with
+        {
+            LaneOrder = 1,
+            StackIndex = 0,
+            Occupants =
+            [
+                new LabelOccupant(new RectD(140.0, 100.0, 52.0, 8.0), LaneOrder: 1, StackIndex: 1),
+                new LabelOccupant(new RectD(248.0, 100.0, 52.0, 8.0), LaneOrder: 1, StackIndex: 1),
+            ],
+        };
+
+        DateLabelResult result = DateLabelBuilder.TryBuild(request).Result!;
+
+        Assert.Empty(result.Suppressed);
+        Assert.Equal(2, result.Primitives.Count);
+        Assert.Contains(result.Primitives, label => label.PrimitiveId.EndsWith(":date-start", StringComparison.Ordinal));
+        Assert.Contains(result.Primitives, label => label.PrimitiveId.EndsWith(":date-finish", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_suppressed_date_label_warning_names_the_measured_gap()
+    {
+        // "No space" alone cannot be diagnosed, which is the live report this
+        // answers. The same blocking occupant suppresses the label; the message must
+        // now carry the width measured at the requested side, so a reader can tell a
+        // closed gap (0pt) from a gap that is wide but still refused.
+        DateLabelRequest request = Request() with
+        {
+            VisibleBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            FullBounds = new RectD(0.0, 100.0, 400.0, 12.0),
+            Occupants = [new LabelOccupant(new RectD(-10.0, -10.0, 420.0, 220.0))],
+        };
+
+        DateLabelResult result = DateLabelBuilder.TryBuild(request).Result!;
+
+        SceneWarning warning = Assert.Single(result.Warnings);
+        Assert.Equal(DateLabelBuilder.SuppressedNoSpaceCode, warning.Code);
+        Assert.Contains("of space was available", warning.Message, StringComparison.Ordinal);
+
+        // The message stays a sentence a user can act on, not a diagnostic dump:
+        // the lane, slot and rectangle numbers belong to the log, not the panel.
+        Assert.DoesNotContain("lane ", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("slot ", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Suppressed_date_label_warning_is_emitted_once_per_owner()
     {
         DateLabelRequest request = Request() with
@@ -259,16 +313,24 @@ public sealed class DateLabelBuilderTests
     }
 
     [Fact]
-    public void A_clipped_fallback_that_keeps_the_requested_position_warns_about_nothing()
+    public void A_clipped_fallback_that_keeps_the_requested_position_still_reports_the_fallback()
     {
         // The control on the warning above: a fallback that honoured the position it
-        // was asked for must not emit the change warning, or every clipped date
-        // label would report a change that never happened.
+        // was asked for must not claim the side changed. It must still say the
+        // fallback box was used, because the planner declined the placement -- the
+        // alternative is a clamped label that appears at the requested side with no
+        // record of why its geometry is the fallback's rather than a measured gap's.
+        // The occupant is what makes the planner decline; the fallback ignores
+        // occupants and measures only containment, so the requested side is kept.
         DateLabelResult result = DateLabelBuilder
-            .TryBuild(Request(full: new RectD(150.0, 100.0, 180.0, 12.0)))
+            .TryBuild(Request(full: new RectD(150.0, 100.0, 180.0, 12.0)) with
+            {
+                Occupants = [new LabelOccupant(new RectD(-10.0, -10.0, 420.0, 220.0))],
+            })
             .Result!;
 
         Assert.DoesNotContain(result.Warnings, warning => warning.Code == DateLabelBuilder.PositionChangedCode);
+        Assert.Contains(result.Warnings, warning => warning.Code == DateLabelBuilder.FallbackUsedCode);
     }
 
     /// <summary>
@@ -481,10 +543,13 @@ public sealed class DateLabelBuilderTests
                 TextMetrics = new FakeTextMetrics(_ => 4.0, 10.0),
             }).Result!;
 
-        // The never-suppress rule emits both dates, and neither box was moved to
-        // the other side, so there is nothing to warn about.
+        // The never-suppress rule emits both dates. Neither box was moved to the
+        // other side, so no position change is reported; the fallback itself is
+        // still reported once for the row, because the planner declined both
+        // placements and a silent fallback is what hid the cause before.
         Assert.Empty(result.Suppressed);
-        Assert.Empty(result.Warnings);
+        SceneWarning fallback = Assert.Single(result.Warnings);
+        Assert.Equal(DateLabelBuilder.FallbackUsedCode, fallback.Code);
 
         SceneText start = result.Primitives[0];
         SceneText finish = result.Primitives[1];
