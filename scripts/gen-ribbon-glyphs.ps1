@@ -235,6 +235,22 @@ $glyphs = [ordered]@{
         'M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2'
         'M9 20h6'
     )
+    # R5.27 increment 3: the two page-setup primaries. `scaling` is Lucide's
+    # resize arrows on a sheet, so Size setup reads as "change the page size";
+    # `scan` is Lucide's frame corners, so Margin setup reads as "the page frame".
+    # Both are Lucide's published `d` attributes verbatim on the 24 x 24 view box.
+    'scaling'           = @(
+        'M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7'
+        'M14 15H9v-5'
+        'M16 3h5v5'
+        'M21 3 9 15'
+    )
+    'scan'              = @(
+        'M3 7V5a2 2 0 0 1 2-2h2'
+        'M17 3h2a2 2 0 0 1 2 2v2'
+        'M21 17v2a2 2 0 0 1-2 2h-2'
+        'M7 21H5a2 2 0 0 1-2-2v-2'
+    )
     # R5.1a: the plot-date pickers. Lucide `calendar`, shared by both rows:
     # the label column and the supertip name the end, so two glyphs would add
     # an asset pair and a second decode for no gain.
@@ -354,7 +370,15 @@ $controlGlyphs = [ordered]@{
     btnCollapseAllGroups    = @{ Glyph = 'collapse-all'; Size = 16 }
     btnColumnVisibilityAll  = @{ Glyph = 'show-columns'; Size = 32 }
     btnThemeSettings        = @{ Glyph = 'theme-settings'; Size = 16 }
+    # R5.27 increment 3: the theme split's menu row opens the same Theme settings dialog
+    # as its primary, so it reuses the primary's picture rather than inventing a second
+    # symbol for one command. It is a menu row, so it asks for 16 px.
+    btnCustomStylesEdit     = @{ Glyph = 'theme-settings'; Size = 16 }
     btnChartTitle           = @{ Glyph = 'chart-title'; Size = 16 }
+    # R5.27 increment 3: the Size and Margin split primaries are large controls, so they
+    # ask for 32 px; their galleries and item rows carry no picture at all.
+    btnSizeSetup            = @{ Glyph = 'scaling'; Size = 32 }
+    btnMarginSetup          = @{ Glyph = 'scan'; Size = 32 }
     btnPlotStartCalendar    = @{ Glyph = 'calendar'; Size = 16 }
     btnPlotFinishCalendar   = @{ Glyph = 'calendar'; Size = 16 }
     btnRefreshSheet         = @{ Glyph = 'refresh-chart'; Size = 32 }

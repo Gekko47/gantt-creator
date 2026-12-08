@@ -66,7 +66,9 @@ public class RibbonCallbackSignatureTests
         // callback's return value, which the interop surface types as object.
         new("dropDown", "getItemImage", [typeof(IRibbonControl), typeof(int)], typeof(object)),
 
-        // Actions: the argument list depends on the control.
+        // Actions: the argument list depends on the control. R5.27 increment 3 made the
+        // size/margin preset rows and the style rows plain buttons, so the 1-argument
+        // button action (OnPresetRowPick, OnCustomStyleRowPick) is the only new shape.
         new("button", "onAction", [typeof(IRibbonControl)], typeof(void)),
         new("toggleButton", "onAction", [typeof(IRibbonControl), typeof(bool)], typeof(void)),
         new("checkBox", "onAction", [typeof(IRibbonControl), typeof(bool)], typeof(void)),

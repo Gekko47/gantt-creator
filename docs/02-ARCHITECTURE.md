@@ -283,13 +283,41 @@ The Ribbon exposes the export action, not a width control. The main Export PNG b
 
 ## Ribbon and commands
 
-Use RibbonX, not Office.js or a task-pane web UI. The first release groups commands by workflow:
+Use RibbonX, not Office.js or a task-pane web UI. R5.27 made the surface eight groups in workflow
+order, and this list is the shipped shape:
 
-- **Data**: initialise table, add activity, add milestone, add delineator, validate.
-- **Chart**: refresh, date range, scale, workbook styling, show/hide labels.
-- **Selected Entity**: shape/line colour, label position, use Type default; enabled only for one expanded entity row.
-- **Export**: copy editable, send to PowerPoint, export PNG (clipboard by default, verified file on the menu).
-- **Support**: diagnostics, logs, version, offline help.
+- **Get started**: initialise sheet (first-run only).
+- **Data**: add activity, add milestone, add delineator, paste activities (with undo in its menu),
+  hide/show columns, remove.
+- **Outline**: promote, demote, up, down, expand all, collapse all.
+- **Format**: chart title, theme settings (whose menu is the custom-style list), description label,
+  date label.
+- **Chart**: start/finish dates and the time scale, the output-size and margin splits, duration
+  display mode.
+- **Sheet**: refresh (with the auto-refresh switch in its menu), warnings, the two lock toggles,
+  duplicate chart, repair (with validate in its menu).
+- **Export**: copy editable (with send to PowerPoint in its menu), export PNG.
+- **Diagnostics**: diagnostics, open log. Always visible, because it is the recovery surface.
+
+Labels/Style, Chart/Size and the one-control Columns group were merged in R5.27. The reshape was
+not command-neutral across its three increments: increment 2's date splits `spbPlotStart` and
+`spbPlotFinish` (with their menus) were reverted in increment 3, and increment 3 retired the
+`edtSizeWidthCm` and `edtMarginCm` edit boxes with their `OnSizeWidthCmChange` and
+`OnMarginCmChange` `onChange` callbacks, adding `btnSizeSetup`, `btnMarginSetup` and
+`btnCustomStylesEdit` in their place; no command was renamed. The custom width and custom margin
+are now edited in the Page setup form, which keeps `ApplyPageSetup` as the single writer. The
+shipped increment-3 corrective ruling (owner, 2026-12-08) makes both page-setup splits one level
+deep: `spbSize`/`mnuSize` and `spbMargin`/`mnuMargin` hold plain preset `button` rows, not a
+`gallery`, and the primaries project the current value through `GetSizeCaptionLabel` and
+`GetMarginCaptionLabel`. The theme split's menu is the custom-style list: a contiguous bank of
+twenty `styN` rows (`GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`, `OnCustomStyleRowPick`)
+plus `btnCustomStylesEdit`; the retired `ddnCustomStyle` and `lblCustomStyle` controls have no
+replacement, and the retired `lblSize`/`lblMargin` captions have none either. Every group still
+carries `getVisible`, a surviving control's `getEnabled` is unchanged wherever it already had one,
+and every split container carries the same gate as its primary. The date rows are the four
+siblings again — label, edit box, icon-only picker and Auto — so no date control is a split
+container and there is no Auto-arm container exception. The shipped contract counts are 100
+command ids, 46 `onAction`, 2 `onChange`, 113 gate-map entries, 13 splits and 20 style rows.
 
 Every callback is a thin error boundary that invokes an application command. No callback contains parsing, geometry, shape-building, or PowerPoint logic. Dynamic Ribbon state getters must be fast and side-effect-free.
 

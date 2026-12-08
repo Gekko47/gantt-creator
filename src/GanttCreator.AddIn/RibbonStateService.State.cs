@@ -526,6 +526,184 @@ internal partial class RibbonStateService
     protected virtual DialogResult ShowThemeSettingsDialog(ThemeSettingsForm dialog) => dialog.ShowDialog();
 
     /// <summary>
+    /// Opens the Page setup form on the requested section and applies one validated
+    /// request per OK (R5.27 increment 3). Never throws.
+    /// </summary>
+    /// <param name="section">The section the form opens on (Size or Margin).</param>
+    /// <param name="selectCustom">
+    /// Whether the form opens with that section's <c>Custom</c> row selected and its custom
+    /// field enabled. The two gallery <c>Custom</c> items pass <see langword="true"/>; the
+    /// two split primaries pass <see langword="false"/> so they keep the stored state.
+    /// </param>
+    /// <returns>Whether the request was applied and persisted.</returns>
+    /// <remarks>
+    /// Cancel mutates nothing because the dialog never calls the write seam. A refused
+    /// write is reported by <see cref="TryWriteSettings"/>' existing sentence, the form
+    /// closes, and <see cref="ApplyPageSetup"/> restores the snapshot before the ribbon
+    /// repaints. The dialog is modal on the Excel main STA thread; nothing here uses
+    /// <c>Task.Run</c> or a sleep.
+    /// </remarks>
+    internal bool ShowPageSetupDialog(
+        PageSetupSection section = PageSetupSection.Size,
+        bool selectCustom = false)
+    {
+        bool writeSucceeded = false;
+
+        // CA1031: the dialog runs on the Excel main STA thread (the Ribbon onAction
+        // thread). Any failure must not propagate into Excel.
+#pragma warning disable CA1031
+        try
+        {
+            PageSetupRequest request = new(
+                _state.Preset?.Key ?? SizePresets.Default.Key,
+                GetSizeWidthCm(),
+                _state.Margin.ToString(),
+                _state.MarginCm);
+
+            using PageSetupForm dialog = new(
+                request,
+                validated => writeSucceeded = ApplyPageSetup(validated),
+                section,
+                selectCustom)
+            {
+                HeightText = GetPageHeightCm(),
+            };
+
+            // A dialog built without a writer leaves the write to this method, so the
+            // write happens exactly once whichever side owns it (the Theme dialog
+            // contract).
+            if (ShowPageSetupDialog(dialog) == DialogResult.OK
+                && dialog.GetValidatedRequest() is { } validated
+                && !dialog.WroteRequest)
+            {
+                writeSucceeded = ApplyPageSetup(validated);
+            }
+        }
+        catch
+        {
+            // Intentionally empty: a dialog failure must not escape into Excel.
+        }
+#pragma warning restore CA1031
+
+        return writeSucceeded;
+    }
+
+    /// <summary>
+    /// Shows the Page setup dialog modally and returns the user's result.
+    /// </summary>
+    /// <param name="dialog">The dialog to show.</param>
+    /// <returns>The dialog's result.</returns>
+    /// <remarks>
+    /// Virtual so tests can substitute a non-blocking dialog result instead of running a
+    /// WinForms message loop, which would block forever without a user to click OK or
+    /// Cancel.
+    /// </remarks>
+    protected virtual DialogResult ShowPageSetupDialog(PageSetupForm dialog) => dialog.ShowDialog();
+
+    /// <summary>
+    /// Applies one validated page-setup request through the single layout write (R5.27
+    /// increment 3).
+    /// </summary>
+    /// <param name="request">The request to validate and apply.</param>
+    /// <returns>Whether the request was applied and persisted.</returns>
+    /// <remarks>
+    /// The sequence is the one every layout setter performs, plus the restore the review
+    /// requires: snapshot, validate and build the preset, apply every field, re-measure
+    /// once, write once, restore the snapshot on a refusal, then repaint in both
+    /// outcomes so the captions and readouts show the stored values. <c>Custom</c> is
+    /// constructed from the measured workable-minimum clamp, never looked up through
+    /// <see cref="SizePresets.ByKey"/> (which is fixed-only by design).
+    /// </remarks>
+    internal bool ApplyPageSetup(PageSetupRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (!PageSetupRequest.TryValidate(request, out PageSetupRequest? normalised, out _)
+            || normalised is null)
+        {
+            return false;
+        }
+
+        RibbonState snapshot = _state;
+
+        if (string.Equals(normalised.SizeKey, SizePresets.CustomKey, StringComparison.Ordinal))
+        {
+            // Custom is marked BEFORE the single measurement so the workable minimum
+            // uses the custom-size chrome: a page margin that a custom size ignores
+            // must not inflate the minimum (SetSizeWidthCm's rule). The band clamp is
+            // applied first so the measurement reads a legal preset, then the measured
+            // minimum can raise the width once.
+            double bandWidth = CustomSizeCm.ClampWidth(normalised.WidthCm);
+            _state = _state with
+            {
+                Preset = SizePresets.Custom(CustomSizeCm.FromClampedWidth(bandWidth)),
+                IsCustomSize = true,
+                SizeWidthCm = bandWidth,
+            };
+
+            PlotMeasurement measurement = MeasurePlot(_hiddenColumns);
+            double minimumCm = measurement.Measured
+                ? measurement.WorkableMinimumWidthPt / (10.0 * SizePresets.PointsPerMillimetre)
+                : CustomSizeCm.MinimumCm;
+            double clampedWidth = Math.Max(
+                bandWidth,
+                Math.Max(CustomSizeCm.MinimumCm, minimumCm));
+            SizePreset clampedPreset =
+                SizePresets.Custom(CustomSizeCm.FromClampedWidth(clampedWidth));
+
+            _state = WithMeasurement(
+                _state with { Preset = clampedPreset, SizeWidthCm = clampedWidth },
+                measurement);
+            // The measurement's WidthPt was computed against the band preset; when the
+            // measured minimum raised the width, recompute the cached plot width from
+            // the final preset exactly as SetSizeWidthCm does.
+            _state = WithPlotWidth(
+                _state,
+                measurement.Measured
+                    ? PlotGeometryResolver.MeasurePlotWidth(
+                        clampedPreset,
+                        measurement.PanelRightPt,
+                        measurement.LeftChromePt,
+                        measurement.RightChromePt)
+                    : null);
+        }
+        else
+        {
+            SizePreset? preset = SizePresets.ByKey(normalised.SizeKey);
+            if (preset is null)
+            {
+                return false;
+            }
+
+            _ = GanttPlotMargins.TryParse(normalised.MarginKey, out GanttPlotMargin margin);
+
+            // A fixed preset keeps the stored custom-width cache (SetPreset's
+            // behaviour); a custom size keeps the stored margin pair because it
+            // ignores page margins.
+            _state = _state with
+            {
+                Preset = preset,
+                IsCustomSize = false,
+                Margin = margin,
+                MarginCm = normalised.MarginCm,
+            };
+
+            // The fixed-preset path takes its one measurement here, after the preset
+            // is committed; the custom path measured its own candidate state above.
+            _state = WithMeasurement(_state, MeasurePlot(_hiddenColumns));
+        }
+
+        bool persisted = TryPersistPlotLayout();
+        if (!persisted)
+        {
+            _state = snapshot;
+        }
+
+        Invalidate();
+        return persisted;
+    }
+
+    /// <summary>
     /// Opens the chart-title dialog, applies edits through the catalogue
     /// writer, and returns whether title edits were written. Never throws.
     /// </summary>
@@ -1677,9 +1855,10 @@ internal partial class RibbonStateService
             InvalidateControl(RibbonControlIds.ColumnItemPrefix + GanttColumnVisibility.RibbonItemId(name));
         }
 
-        // The width has no readout label since 2026-11-27: the width box carries it, and
-        // hiding a column changes the measured width that box reports.
-        InvalidateControl(RibbonControlIds.SizeWidthCm);
+        // R5.27 increment 3: the width readout is lblPlotWidth again (the edit box that
+        // replaced it is retired), and hiding a column changes the measured width it
+        // reports, so the label must be invalidated with the column surfaces.
+        InvalidateControl(RibbonControlIds.PlotWidthLabel);
 
         // Deliberately no tab restore: the settings write is in place (ADR-0007 D4a) and the
         // hide/unhide does not move the active tab. The restore was itself the reported
@@ -1825,6 +2004,13 @@ internal partial class RibbonStateService
         RibbonDropdownProjection.GetCustomStyleItemLabel(_state, index);
 
     /// <summary>
+    /// Gets whether the custom-style menu may offer choices (R5.27 increment 3): one
+    /// style-key row is selected and at least one user-created style exists. Delegates to
+    /// the snapshot so the rows and the gate truth table cannot disagree.
+    /// </summary>
+    internal bool IsCustomStyleMenuAvailable() => _state.IsCustomStyleMenuAvailable;
+
+    /// <summary>
     /// Returns the selected item index: 0 for <c>None</c> when the cell is
     /// blank, names a built-in preset, or no single style-key row is
     /// selected; otherwise the row's stored custom key's place in the
@@ -1843,7 +2029,11 @@ internal partial class RibbonStateService
     /// reflects the written cell (R1.5 D3). Never throws.
     /// </summary>
     /// <param name="styleKey">The selected item ID (<c>None</c> clears), or null in tests.</param>
-    internal void SetCustomStyleKey(string? styleKey)
+    /// <remarks>
+    /// Virtual so the style-row pick contract test can observe the assignment without an
+    /// Excel session: the production body runs the workbook command, which has no seam.
+    /// </remarks>
+    internal virtual void SetCustomStyleKey(string? styleKey)
     {
         if (string.IsNullOrWhiteSpace(styleKey) || styleKey == RibbonDropdownProjection.NoneItem)
         {
@@ -2012,7 +2202,12 @@ internal partial class RibbonStateService
                 new SnapshotProbeFacts(SheetInitialised: _state.SheetInitialised));
             InvalidateControl(RibbonControlIds.DescriptionLabel);
             InvalidateControl(RibbonControlIds.DateLabel);
-            InvalidateControl(RibbonControlIds.CustomStyle);
+            // R5.27 increment 3: the style menu is a bank of projected rows now, so every
+            // row label and visibility must repaint with the new snapshot.
+            foreach (string rowId in RibbonControlIds.CustomStyleRowIds())
+            {
+                InvalidateControl(rowId);
+            }
 
             // R5.9b: the structural gates follow the active row, so moving the
             // cursor must re-ask them; without these five lines Excel keeps the

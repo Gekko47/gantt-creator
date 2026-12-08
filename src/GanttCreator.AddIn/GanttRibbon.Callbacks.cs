@@ -1159,10 +1159,21 @@ public partial class GanttRibbon : ExcelRibbon
     {
         _ = control;
         ArgumentNullException.ThrowIfNull(stateService);
-        if (GanttPlotMargins.TryParse(id, out GanttPlotMargin margin))
+        if (!GanttPlotMargins.TryParse(id, out GanttPlotMargin margin))
         {
-            stateService.SetMargin(margin);
+            return;
         }
+
+        // R5.27 increment 3: Custom is no longer an immediate mode switch. It opens
+        // the Page setup form on the Margin section with the Custom row selected, so
+        // the item does what it says; the custom value has one editor (the form).
+        if (margin == GanttPlotMargin.Custom)
+        {
+            _ = stateService.ShowPageSetupDialog(PageSetupSection.Margin, selectCustom: true);
+            return;
+        }
+
+        stateService.SetMargin(margin);
     }
 
     /// <summary>
@@ -1371,55 +1382,205 @@ public partial class GanttRibbon : ExcelRibbon
     }
 
     /// <summary>
-    /// Returns the current custom margin in centimetres. The ribbon edit
-    /// box asks for this through getText; the answer comes from the
-    /// state service snapshot. Never throws.
+    /// Picks a page-size or page-margin row from a split's menu (R5.27 increment 3). The
+    /// row's id is the durable preset key, so the choice needs no index and no second
+    /// table; <c>Custom size...</c> and <c>Custom margin...</c> route to the existing
+    /// handlers, which open the Page setup form on the matching section.
     /// </summary>
-    /// <param name="control">The ribbon control Excel is asking about.</param>
-    public string GetMarginCm(IRibbonControl control) => GetMarginCm(control, RibbonStateService.Instance);
+    /// <param name="control">The menu row that raised the event.</param>
+    public void OnPresetRowPick(IRibbonControl control)
+        => OnPresetRowPick(control, RibbonStateService.Instance);
 
     /// <summary>
-    /// Runs <see cref="GetMarginCm(IRibbonControl)"/> against an
-    /// injected state service. Internal so contract tests can verify the
-    /// routing without the session singleton. Never throws.
+    /// Runs <see cref="OnPresetRowPick(IRibbonControl)"/> against an injected state
+    /// service. Internal so contract tests can verify the routing without the session
+    /// singleton.
     /// </summary>
-    /// <param name="control">The ribbon control, or null when unavailable.</param>
-    /// <param name="stateService">The state service answering from its snapshot.</param>
-    /// <returns>The custom margin in centimetres, formatted with the invariant culture.</returns>
-    internal static string GetMarginCm(IRibbonControl? control, RibbonStateService stateService)
+    /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <param name="stateService">The state service receiving the setting.</param>
+    internal static void OnPresetRowPick(IRibbonControl? control, RibbonStateService stateService)
     {
-        _ = control;
         ArgumentNullException.ThrowIfNull(stateService);
-        return RibbonGetter.Read(stateService, s => s.GetMarginCm().ToString(CultureInfo.InvariantCulture), GanttPlotMargins.DefaultCustomCm.ToString(CultureInfo.InvariantCulture));
+        string? id = control?.Id;
+        if (string.IsNullOrEmpty(id))
+        {
+            return;
+        }
+
+        if (RibbonControlIds.SizePresetRowIds.Contains(id, StringComparer.Ordinal)
+            || id == RibbonControlIds.SizeCustomItem)
+        {
+            OnSizeChange(control, id, stateService);
+            return;
+        }
+
+        OnMarginChange(control, id, stateService);
     }
 
     /// <summary>
-    /// Returns whether the custom-margin edit box is enabled. It is
-    /// enabled only on a ready chart with the margin set to Custom, so
-    /// the box cannot be edited while a fixed preset is selected or no
-    /// chart is present. Never throws.
+    /// Projects one custom-style menu row's label (R5.27 increment 3). Row <c>sty1</c> is
+    /// the <c>None</c> clear item; the rest follow the chart's style registry. Never throws.
     /// </summary>
-    /// <param name="control">The ribbon control Excel is asking about.</param>
-    public bool GetMarginCmEnabled(IRibbonControl control) => GetMarginCmEnabled(control, RibbonStateService.Instance);
+    /// <param name="control">The menu row Excel is asking about.</param>
+    /// <returns>The style key, or an empty string past the registry count.</returns>
+    public string GetCustomStyleRowLabel(IRibbonControl control)
+        => GetCustomStyleRowLabel(control, RibbonStateService.Instance);
 
     /// <summary>
-    /// Runs <see cref="GetMarginCmEnabled(IRibbonControl)"/> against an
-    /// injected state service. Internal so contract tests can verify the
-    /// routing without the session singleton. Never throws.
+    /// Runs <see cref="GetCustomStyleRowLabel(IRibbonControl)"/> against an injected state
+    /// service. Internal so contract tests can verify the projection without the session
+    /// singleton. Never throws.
+    /// </summary>
+    /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <returns>The projected label.</returns>
+    internal static string GetCustomStyleRowLabel(IRibbonControl? control, RibbonStateService stateService)
+    {
+        ArgumentNullException.ThrowIfNull(stateService);
+        int index = CustomStyleRowIndex(control);
+        return index < 0
+            ? string.Empty
+            : RibbonGetter.Read(
+                stateService,
+                s => index < s.GetCustomStyleCount() ? s.GetCustomStyleItemLabel(index) : string.Empty,
+                string.Empty);
+    }
+
+    /// <summary>
+    /// Hides a custom-style row that has no style to name, and every row while no single
+    /// style-key row is selected (R5.27 increment 3). Hidden rather than greyed, so the
+    /// list never offers a dead choice. Never throws.
+    /// </summary>
+    /// <param name="control">The menu row Excel is asking about.</param>
+    /// <returns>False past the registry count or while the style selection is unavailable.</returns>
+    public bool GetCustomStyleRowVisible(IRibbonControl control)
+        => GetCustomStyleRowVisible(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="GetCustomStyleRowVisible(IRibbonControl)"/> against an injected
+    /// state service. Internal so contract tests can verify the rule. Never throws.
+    /// </summary>
+    /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <returns>Whether the row should be offered.</returns>
+    internal static bool GetCustomStyleRowVisible(IRibbonControl? control, RibbonStateService stateService)
+    {
+        ArgumentNullException.ThrowIfNull(stateService);
+        int index = CustomStyleRowIndex(control);
+        return index >= 0
+            && RibbonGetter.Read(
+                stateService,
+                s => s.IsCustomStyleMenuAvailable() && index < s.GetCustomStyleCount(),
+                false);
+    }
+
+    /// <summary>
+    /// Assigns the style a custom-style menu row names (R5.27 increment 3). It re-checks
+    /// the availability and the index at execution time, so a stale row cannot assign a
+    /// style the ribbon no longer offers.
+    /// </summary>
+    /// <param name="control">The menu row that raised the event.</param>
+    public void OnCustomStyleRowPick(IRibbonControl control)
+        => OnCustomStyleRowPick(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="OnCustomStyleRowPick(IRibbonControl)"/> against an injected state
+    /// service. Internal so contract tests can verify the routing without the session
+    /// singleton.
+    /// </summary>
+    /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <param name="stateService">The state service applying the setting.</param>
+    internal static void OnCustomStyleRowPick(IRibbonControl? control, RibbonStateService stateService)
+    {
+        ArgumentNullException.ThrowIfNull(stateService);
+        int index = CustomStyleRowIndex(control);
+        if (index < 0)
+        {
+            return;
+        }
+
+        (bool available, int count) = RibbonGetter.Read(
+            stateService,
+            s => (s.IsCustomStyleMenuAvailable(), s.GetCustomStyleCount()),
+            (false, 0));
+        if (!available || index >= count)
+        {
+            return;
+        }
+
+        string id = RibbonGetter.Read(stateService, s => s.GetCustomStyleItemID(index), string.Empty);
+        if (!string.IsNullOrEmpty(id))
+        {
+            stateService.SetCustomStyleKey(id);
+        }
+    }
+
+    /// <summary>Maps a <c>styN</c> row id to its zero-based registry index, or -1.</summary>
+    /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <returns>The zero-based index, or -1 when the id is not a style row.</returns>
+    private static int CustomStyleRowIndex(IRibbonControl? control)
+    {
+        string? id = control?.Id;
+        bool isRow = id is not null
+            && id.StartsWith(RibbonControlIds.CustomStyleRowPrefix, StringComparison.Ordinal);
+        return isRow
+            && int.TryParse(
+                id.AsSpan(RibbonControlIds.CustomStyleRowPrefix.Length),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out int row)
+            && row >= 1
+            && row <= RibbonControlIds.CustomStyleRowCount
+                ? row - 1
+                : -1;
+    }
+
+    /// <summary>
+    /// Returns the margin caption the ribbon shows on the split primary (R5.27
+    /// increment 3). It projects the stored preset and, for <c>Custom</c>, the stored
+    /// centimetre value, so the value the retired edit box showed stays visible at no
+    /// extra control cost. Never throws.
+    /// </summary>
+    /// <param name="control">The ribbon control Excel is asking about.</param>
+    /// <returns>For example <c>Normal (1.78 cm)</c> or <c>Custom (1.50 cm)</c>.</returns>
+    public string GetMarginCaptionLabel(IRibbonControl control) =>
+        GetMarginCaptionLabel(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="GetMarginCaptionLabel(IRibbonControl)"/> against an injected
+    /// state service. Internal so contract tests can verify the routing without the
+    /// session singleton. Never throws.
     /// </summary>
     /// <param name="control">The ribbon control, or null when unavailable.</param>
     /// <param name="stateService">The state service answering from its snapshot.</param>
-    /// <returns>True on a ready chart with the margin set to Custom.</returns>
-    internal static bool GetMarginCmEnabled(IRibbonControl? control, RibbonStateService stateService)
+    /// <returns>The margin caption.</returns>
+    internal static string GetMarginCaptionLabel(IRibbonControl? control, RibbonStateService stateService)
     {
         _ = control;
         ArgumentNullException.ThrowIfNull(stateService);
         return RibbonGetter.Read(
             stateService,
-            s => s.GetEnabled(RibbonControlIds.Margin)
-                && !s.IsCustomSize()
-                && s.GetMargin() == GanttPlotMargin.Custom,
-            false);
+            s => FormatMarginCaption(s.GetMargin(), s.GetMarginCm()),
+            "Margin");
+    }
+
+    /// <summary>
+    /// Formats one margin caption. The custom value is resolved through
+    /// <see cref="GanttPlotMargins.MarginPt"/> so a corrupt stored value is clamped
+    /// exactly as the render would clamp it, and the fixed presets use
+    /// <see cref="GanttPlotMargins.PresetCm"/>.
+    /// </summary>
+    /// <param name="margin">The stored margin preset.</param>
+    /// <param name="customCm">The stored custom centimetre value.</param>
+    /// <returns>The caption text.</returns>
+    private static string FormatMarginCaption(GanttPlotMargin margin, double customCm)
+    {
+        double cm = margin == GanttPlotMargin.Custom
+            ? GanttPlotMargins.MarginPt(margin, customCm) / (10.0 * SizePresets.PointsPerMillimetre)
+            : GanttPlotMargins.PresetCm(margin);
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{margin} ({cm:0.00} cm)");
     }
 
     /// <summary>
@@ -1438,48 +1599,35 @@ public partial class GanttRibbon : ExcelRibbon
         ArgumentNullException.ThrowIfNull(stateService);
         return RibbonGetter.Read(
             stateService,
-            s => s.GetEnabled(RibbonControlIds.Margin) && !s.IsCustomSize(),
+            s => s.GetEnabled(RibbonControlIds.MarginSplit) && !s.IsCustomSize(),
             false);
     }
 
-    /// <summary>
-    /// Called when the user commits an edit to the custom-margin edit
-    /// box. The new text is parsed with the invariant culture and
-    /// persisted, then the ribbon state is refreshed; an unparsable
-    /// value is a no-op so a partial keystroke cannot corrupt the
-    /// stored margin. Never throws.
-    /// </summary>
-    /// <param name="control">The ribbon control that raised the event.</param>
-    /// <param name="text">The edited text Excel passes on commit.</param>
-    public void OnMarginCmChange(IRibbonControl control, string text)
-        => OnMarginCmChange(control, text, RibbonStateService.Instance);
 
     /// <summary>
-    /// Runs <see cref="OnMarginCmChange(IRibbonControl, string)"/>
-    /// against an injected state service. Internal so contract tests can
-    /// verify the routing without the session singleton. Never throws.
+    /// The plot width readout (R5.27 increment 3). The width is an output, so it is a
+    /// read-only projection with no editable capability; the custom width is edited in
+    /// the Page setup form. Never throws.
+    /// </summary>
+    /// <param name="control">The ribbon control Excel is asking about.</param>
+    /// <returns><c>W 29.70 cm</c>, or <c>W</c> while no preset is known.</returns>
+    public string GetPlotWidthLabel(IRibbonControl control) =>
+        GetPlotWidthLabel(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="GetPlotWidthLabel(IRibbonControl)"/> against an injected state
+    /// service. Internal so contract tests can verify the routing without the session
+    /// singleton. Never throws.
     /// </summary>
     /// <param name="control">The ribbon control, or null when unavailable.</param>
-    /// <param name="text">The edited text Excel passes on commit, or null in tests.</param>
-    /// <param name="stateService">The state service receiving the setting.</param>
-    internal static void OnMarginCmChange(IRibbonControl? control, string? text, RibbonStateService stateService)
-    {
-        _ = control;
-        ArgumentNullException.ThrowIfNull(stateService);
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double cm))
-        {
-            stateService.SetMarginCm(cm);
-        }
-    }
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <returns>The formatted width readout.</returns>
+    internal static string GetPlotWidthLabel(IRibbonControl? control, RibbonStateService stateService) =>
+        FormatDimension("W", GetPageWidthCm(control, stateService), "cm");
 
     /// <summary>
     /// The plot height readout (R5.16a). Never throws.
     /// </summary>
-    /// <remarks>
-    /// The width has no readout of its own since 2026-11-27 (owner ruling): the
-    /// <c>edtSizeWidthCm</c> box stands in its place in the same row, showing the preset's
-    /// live width while it is disabled and the stored width while it is editable.
-    /// </remarks>
     /// <param name="control">The ribbon control Excel is asking about.</param>
     /// <returns><c>H 24.00 cm</c>, or <c>H</c> while the height is unknown.</returns>
     public string GetPlotHeightLabel(IRibbonControl control) =>
@@ -1592,54 +1740,32 @@ public partial class GanttRibbon : ExcelRibbon
         OnSizeChange(control, selectedId, RibbonStateService.Instance);
     }
 
-    /// <summary>The custom-size width getter (R8.9). Never throws.</summary>
+    /// <summary>
+    /// Returns the size caption the ribbon shows while the menu is closed (R5.27
+    /// increment 3). It projects the stored preset's display name, so no second label
+    /// table is authored. Never throws.
+    /// </summary>
     /// <param name="control">The ribbon control Excel is asking about.</param>
-    /// <returns>The stored width in centimetres, formatted invariantly.</returns>
-    public string GetSizeWidthCm(IRibbonControl control) => GetSizeWidthCm(control, RibbonStateService.Instance);
+    /// <returns>For example <c>A4 (landscape)</c> or <c>Custom</c>.</returns>
+    public string GetSizeCaptionLabel(IRibbonControl control) =>
+        GetSizeCaptionLabel(control, RibbonStateService.Instance);
 
-    /// <summary>Runs <see cref="GetSizeWidthCm(IRibbonControl)"/> against an injected state service.</summary>
-    internal static string GetSizeWidthCm(IRibbonControl? control, RibbonStateService stateService)
-    {
-        _ = control;
-        ArgumentNullException.ThrowIfNull(stateService);
-        // Two decimals, matching the sizeString and the readout this box replaced: with a
-        // preset the figure is a derived width (29.7), and 29.70 reads as a measurement.
-        return RibbonGetter.Read(
-            stateService,
-            s => s.GetSizeWidthCm().ToString("0.00", CultureInfo.InvariantCulture),
-            CustomSizeCm.DefaultWidthCm.ToString("0.00", CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>The custom-width enable gate (a ready chart in Custom size only). Never throws.</summary>
-    public bool GetSizeWidthCmEnabled(IRibbonControl control) =>
-        GetSizeWidthCmEnabled(control, RibbonStateService.Instance);
-
-    /// <summary>Runs <see cref="GetSizeWidthCmEnabled(IRibbonControl)"/> against an injected state service.</summary>
-    internal static bool GetSizeWidthCmEnabled(IRibbonControl? control, RibbonStateService stateService)
+    /// <summary>
+    /// Runs <see cref="GetSizeCaptionLabel(IRibbonControl)"/> against an injected state
+    /// service. Internal so contract tests can verify the routing without the session
+    /// singleton. Never throws.
+    /// </summary>
+    /// <param name="control">The ribbon control, or null when unavailable.</param>
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <returns>The size caption.</returns>
+    internal static string GetSizeCaptionLabel(IRibbonControl? control, RibbonStateService stateService)
     {
         _ = control;
         ArgumentNullException.ThrowIfNull(stateService);
         return RibbonGetter.Read(
             stateService,
-            s => s.GetEnabled(RibbonControlIds.SizeDropdown) && s.IsCustomSize(),
-            false);
-    }
-
-    /// <summary>Handles a committed custom width. Never throws.</summary>
-    /// <param name="control">The ribbon control that raised the event.</param>
-    /// <param name="text">The edited text Excel passes on commit.</param>
-    public void OnSizeWidthCmChange(IRibbonControl control, string text) =>
-        OnSizeWidthCmChange(control, text, RibbonStateService.Instance);
-
-    /// <summary>Runs <see cref="OnSizeWidthCmChange(IRibbonControl, string)"/> against an injected state service.</summary>
-    internal static void OnSizeWidthCmChange(IRibbonControl? control, string? text, RibbonStateService stateService)
-    {
-        _ = control;
-        ArgumentNullException.ThrowIfNull(stateService);
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double cm))
-        {
-            stateService.SetSizeWidthCm(cm);
-        }
+            s => s.GetPreset()?.DisplayName ?? SizePresets.Default.DisplayName,
+            "Size");
     }
 
     /// <summary>
@@ -1661,9 +1787,12 @@ public partial class GanttRibbon : ExcelRibbon
         // width. Its item id is SizeCustom, not the durable Custom key, because RibbonX
         // ids are global and the margin dropdown already owns "Custom". Every other id
         // is a fixed preset and an unknown id is refused, never defaulted.
+        // R5.27 increment 3: Custom opens the Page setup form on the Size section with
+        // the Custom row selected; the width prefill is the width the user is looking
+        // at, which is the behaviour SetCustomSizeMode provided.
         if (string.Equals(selectedId, RibbonControlIds.SizeCustomItem, StringComparison.Ordinal))
         {
-            stateService.SetCustomSizeMode();
+            _ = stateService.ShowPageSetupDialog(PageSetupSection.Size, selectCustom: true);
             return;
         }
 
@@ -1672,6 +1801,42 @@ public partial class GanttRibbon : ExcelRibbon
         {
             stateService.SetPreset(preset);
         }
+    }
+
+    /// <summary>
+    /// Called when the user clicks either chart-page split primary (R5.27 increment 3).
+    /// One 1-argument handler serves both, because both primaries are <c>button</c>s and
+    /// the control id names the section; each primary's label is the current value.
+    /// </summary>
+    /// <param name="control">The ribbon control that raised the event.</param>
+    /// <remarks>
+    /// The handler delegates to <see cref="RibbonStateService.ShowPageSetupDialog(PageSetupSection, bool)"/>,
+    /// which opens the modal Page setup form on the named section. The form is the only
+    /// writer: OK performs one <c>ApplyPageSetup</c>, Cancel mutates nothing, and a
+    /// refused write restores the stored snapshot. The 1-argument shape is Excel's
+    /// <c>button.onAction</c> contract, pinned by <c>RibbonCallbackSignatureTests</c>.
+    /// Never throws.
+    /// </remarks>
+    public void OnPageSetupClick(IRibbonControl control)
+        => OnPageSetupClick(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="OnPageSetupClick(IRibbonControl)"/> against an injected state
+    /// service. Internal so contract tests can verify the routing without the session
+    /// singleton. Never throws.
+    /// </summary>
+    /// <param name="control">The ribbon control, or null when unavailable.</param>
+    /// <param name="stateService">The state service receiving the setting.</param>
+    internal static void OnPageSetupClick(IRibbonControl? control, RibbonStateService stateService)
+    {
+        ArgumentNullException.ThrowIfNull(stateService);
+        PageSetupSection section = string.Equals(
+            control?.Id,
+            RibbonControlIds.MarginSetup,
+            StringComparison.Ordinal)
+            ? PageSetupSection.Margin
+            : PageSetupSection.Size;
+        _ = stateService.ShowPageSetupDialog(section);
     }
 
     /// <summary>

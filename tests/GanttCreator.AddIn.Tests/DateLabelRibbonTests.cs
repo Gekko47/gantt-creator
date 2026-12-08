@@ -342,7 +342,7 @@ public sealed class DateLabelRibbonTests : IDisposable
         // Ruling 6: moving the selection must not re-query every getter on
         // the ribbon, so the handler invalidates exactly the controls whose
         // items or enablement are projected FROM the selection: the two label
-        // dropdowns, the custom-style dropdown, and the two shape-lock buttons.
+        // dropdowns, the custom-style row bank, and the two shape-lock buttons.
         //
         // The shape pair was added 2026-11-09 because its getEnabled answer is not
         // in the cached snapshot: without an invalidation on selection change the
@@ -369,7 +369,10 @@ public sealed class DateLabelRibbonTests : IDisposable
             [
                 RibbonControlIds.DescriptionLabel,
                 RibbonControlIds.DateLabel,
-                RibbonControlIds.CustomStyle,
+                // R5.27 increment 3: the custom-style control is a bank of sty1..sty20 rows,
+                // and every row's label and visibility are projected from the selection, so
+                // the handler invalidates the whole bank in place of the retired dropdown.
+                .. RibbonControlIds.CustomStyleRowIds(),
                 // R5.9b: the structural gates follow the active row, so the
                 // five row-action controls re-evaluate with the dropdowns.
                 RibbonControlIds.PromoteToParent,

@@ -97,6 +97,55 @@ public sealed class RibbonStateGateTests : IDisposable
         Assert.True(service.GetEnabled(RibbonControlIds.WorkdaySettings));
     }
 
+    /// <summary>
+    /// R5.27 increment 3 (owner instruction 2026-12-08): the date splits are reverted, so
+    /// the two Auto boxes are siblings again and stay live while checked, while only the
+    /// pickers grey out. This is the pre-increment-2 truth table restored exactly.
+    /// </summary>
+    /// <remarks>
+    /// Successor to `The_date_splits_stay_enabled_while_auto_is_checked`, and stronger: it
+    /// pins the surviving Auto/picker state pair AND the absence of both split containers,
+    /// so a re-split that keeps the old gate arm still fails here.
+    /// </remarks>
+    [Fact]
+    public void The_date_picker_is_disabled_while_auto_is_checked_and_the_auto_box_stays_live()
+    {
+        // The no-chart state: Auto is disabled with everything else (it is on the shared
+        // chart arm), and the picker is disabled too. The old split arm is gone, so an
+        // armless id now fails open only if it is still declared in the XML.
+        var unarmed = new RibbonStateService();
+        Assert.False(unarmed.GetEnabled(RibbonControlIds.PlotStartAuto));
+        Assert.False(unarmed.GetEnabled(RibbonControlIds.PlotFinishAuto));
+        Assert.False(unarmed.GetEnabled(RibbonControlIds.PlotStartCalendar));
+        Assert.False(unarmed.GetEnabled(RibbonControlIds.PlotFinishCalendar));
+
+        RibbonStateService service = ArmedWithTableRead(
+            new TestExcelApplicationAdapter { ActiveWorkbook = true },
+            GanttTableReadOutcome.Ok([Row(1, "As-Planned Activity")], configurationPresent: true));
+        service.SetCatalogueWriter(null);
+        try
+        {
+            // The fresh snapshot answers AUTO on both ends: the Auto boxes are live on the
+            // ribbon face and the pickers are disabled because they would duplicate it.
+            Assert.True(service.GetEnabled(RibbonControlIds.PlotStartAuto));
+            Assert.False(service.GetEnabled(RibbonControlIds.PlotStartCalendar));
+            Assert.True(service.GetEnabled(RibbonControlIds.PlotFinishAuto));
+            Assert.False(service.GetEnabled(RibbonControlIds.PlotFinishCalendar));
+        }
+        finally
+        {
+            RibbonStateService.Reset();
+        }
+
+        // The containers themselves must stay retired. They are gone from
+        // RibbonControlIds, so this reads the shipped document rather than a constant.
+        System.Xml.Linq.XDocument doc = System.Xml.Linq.XDocument.Parse(
+            new GanttRibbon().GetCustomUI("Microsoft.Excel.Workbook"));
+        Assert.DoesNotContain(
+            doc.Descendants(),
+            element => (string?)element.Attribute("id") is "spbPlotStart" or "spbPlotFinish");
+    }
+
     [Fact]
     public void Duplicate_chart_is_enabled_on_a_ready_workbook_on_the_gantt_sheet()
     {
@@ -162,9 +211,13 @@ public sealed class RibbonStateGateTests : IDisposable
     }
 
     /// <summary>
-    /// Owner report 2026-12-02: the margin dropdown stayed enabled with no chart because its
+    /// Owner report 2026-12-02: the margin control stayed enabled with no chart because its
     /// dedicated getter read only the Custom-size fact. The getters now compose the shared chart
-    /// gate, so a non-Gantt sheet disables the margin pair and the width box even in Custom size.
+    /// gate, so a non-Gantt sheet disables the margin split and its primary even in Custom size.
+    /// R5.27 increment 3 retargets this guard at the two gated margin controls; the preset menu
+    /// rows are plain buttons with no getEnabled, so they carry no gate to assert.
+    /// Step 5 retires the two edit-box getters with their controls; the guard is retargeted,
+    /// not deleted, and the width readout's successor is asserted to be a seeded projection.
     /// </summary>
     [Fact]
     public void Margin_and_width_gates_are_disabled_when_the_active_sheet_is_not_the_gantt_sheet()
@@ -177,11 +230,17 @@ public sealed class RibbonStateGateTests : IDisposable
                 activeSheetIsGanttSheet: false));
         service.SetCatalogueWriter(null);
         service.SetCustomSizeMode();
+        service.SetSizeWidthCm(30.0);
 
-        Assert.False(service.GetEnabled(RibbonControlIds.Margin));
+        Assert.False(service.GetEnabled(RibbonControlIds.MarginSplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.MarginSetup));
         Assert.False(GanttRibbon.GetMarginEnabled(null, service));
-        Assert.False(GanttRibbon.GetMarginCmEnabled(null, service));
-        Assert.False(GanttRibbon.GetSizeWidthCmEnabled(null, service));
+
+        // The retired GetSizeWidthCmEnabled composed the same shared gate with the
+        // Custom-size fact. Its successor, lblPlotWidth, is not gated at all, so the
+        // guard now proves the projection answers with the seeded custom width rather
+        // than merely returning a non-null string.
+        Assert.Equal("W 30.00 cm", GanttRibbon.GetPlotWidthLabel(null, service));
     }
 
     [Fact]

@@ -8,6 +8,11 @@
              screen reader announces), and every button carries a visible label.
              Supertips are local text only — no network links anywhere, per the
              offline invariant. -->
+        <!-- R5.27: the tab is grouped by workflow — set up, author rows, structure
+             them, format them, shape the chart, maintain the sheet, deliver, support.
+             Labels/Style are one "Format" group, Size lives inside "Chart", and the
+             one-control Columns group folded into Data. No command was removed and
+             no command id, callback, gate or keytip changed; only the layout did. -->
         <!-- R5.16: the first-run surface. Visible only while the workbook has
              no add-in configuration; see RibbonState.IsVisible and ADR-0056.
              Diagnostics stays visible in every mode (owner ruling 2026-11-10). -->
@@ -16,7 +21,11 @@
         </group>
         <!-- R5.16a: the Data group keeps its owner-tooled four large controls.
              Repair moved to the Sheet group (owner request 2026-12-02); ids, menus,
-             keytips and actions are otherwise unchanged. -->
+             keytips and actions are otherwise unchanged.
+             R5.27: the one-control Columns group folded into Data, directly before
+             Remove, so the visibility recovery control sits with the rows it affects
+             and is not a neighbour of the destructive button. Undo paste moved into
+             the Paste split's menu, which is the action it reverses. -->
         <group id="grpData" label="Data" getVisible="GetVisible">
           <!-- R5.18g: the three add primaries label themselves from the catalogue and
                follow the last menu pick, so the button never promises one type and adds
@@ -29,13 +38,13 @@
                plans/ribbon-add-entity-menu-clarity-plan.md §3.1. Supertips state the
                differentiator, never a restatement of the label. -->
           <splitButton id="spbAddActivity" size="large" getEnabled="GetEnabled">
-            <button id="btnAddActivity" getLabel="GetAddEntityPrimaryLabel" getImage="GetAddEntityPrimaryImage" keytip="AA" screentip="Add an activity row" supertip="Adds the activity type named on the button. Open the list for every activity type." getEnabled="GetEnabled" onAction="OnAddActivityClick"/>
+            <button id="btnAddActivity" getLabel="GetAddEntityPrimaryLabel" getImage="GetAddEntityPrimaryImage" keytip="AA" screentip="Add an activity row" supertip="Adds the activity type named on the button. Open the list for every activity type. Greyed when the workbook has no initialised Gantt table or another sheet is active." getEnabled="GetEnabled" onAction="OnAddActivityClick"/>
             <menu id="mnuAddActivity">
               <menuSeparator id="sepAddActivity" title="Activity"/>
               <button id="entAsPlannedActivity" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="APA" screentip="Planned span" supertip="The planned programme span. Reads Start and Finish; may share its lane with actual and baseline rows." onAction="OnAddEntityClick"/>
               <button id="entAsBuiltActivity" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="ABA" screentip="Actual span" supertip="The actual execution span. Reads Start and Finish; critical intervals point at it by parent." onAction="OnAddEntityClick"/>
               <button id="entBaselineActivity" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="BLA" screentip="Baseline span" supertip="The approved baseline span. Reads Start and Finish; the stack index decides which bar sits where." onAction="OnAddEntityClick"/>
-              <button id="entCustomActivity" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="CUA" screentip="Style-defined span" supertip="Needs a style key from the Style group. Reads Start and Finish; an unknown key is an error, never a fallback." onAction="OnAddEntityClick"/>
+              <button id="entCustomActivity" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="CUA" screentip="Style-defined span" supertip="Needs a style key from the Format group. Reads Start and Finish; an unknown key is an error, never a fallback." onAction="OnAddEntityClick"/>
               <menuSeparator id="sepAddActivityEvents" title="Events"/>
               <button id="entDelayEvent" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="DLY" screentip="Delay span" supertip="An explicit delay period. Reads Start and Finish; drawn in its own red body with the label inside by default." onAction="OnAddEntityClick"/>
               <button id="entCriticalInterval" getImage="GetGlyph" getLabel="GetEntityMenuLabel" getEnabled="GetCriticalIntervalEnabled" keytip="CRI" screentip="Critical portion" supertip="Reads its own Start and Finish. Attaches to the nearest activity that can own it; disabled when none can." onAction="OnAddEntityClick"/>
@@ -47,7 +56,7 @@
           </splitButton>
 
           <splitButton id="spbAddMilestone" size="large" getEnabled="GetEnabled">
-            <button id="btnAddMilestone" getLabel="GetAddEntityPrimaryLabel" getImage="GetAddEntityPrimaryImage" keytip="AM" screentip="Add a milestone row" supertip="Adds the milestone type named on the button. Open the list for every milestone type." getEnabled="GetEnabled" onAction="OnAddMilestoneClick"/>
+            <button id="btnAddMilestone" getLabel="GetAddEntityPrimaryLabel" getImage="GetAddEntityPrimaryImage" keytip="AM" screentip="Add a milestone row" supertip="Adds the milestone type named on the button. Open the list for every milestone type. Greyed when the workbook has no initialised Gantt table or another sheet is active." getEnabled="GetEnabled" onAction="OnAddMilestoneClick"/>
             <menu id="mnuAddMilestone">
               <menuSeparator id="sepAddMilestone" title="Milestone"/>
               <button id="entAsPlannedMilestone" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="APM" screentip="Planned milestone" supertip="A planned milestone. A four-point diamond at its Start date; Finish is never read." onAction="OnAddEntityClick"/>
@@ -55,12 +64,12 @@
               <button id="entBaselineMilestone" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="BLM" screentip="Baseline milestone" supertip="A baseline milestone. A four-point diamond at its Start date; Finish is never read." onAction="OnAddEntityClick"/>
               <button id="entCriticalMilestone" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="CRM" screentip="Critical milestone" supertip="A critical milestone. A four-point diamond at its Start date; it takes no styling from a nearby interval." onAction="OnAddEntityClick"/>
               <menuSeparator id="sepAddMilestoneCustom" title="Custom"/>
-              <button id="entCustomMilestone" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="CUM" screentip="Style-defined milestone" supertip="Needs a style key from the Style group. A diamond at its Start date; an unknown key is an error, never a fallback." onAction="OnAddEntityClick"/>
+              <button id="entCustomMilestone" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="CUM" screentip="Style-defined milestone" supertip="Needs a style key from the Format group. A diamond at its Start date; an unknown key is an error, never a fallback." onAction="OnAddEntityClick"/>
             </menu>
           </splitButton>
 
           <splitButton id="spbAddElements" size="large" getEnabled="GetEnabled">
-            <button id="btnAddDelineator" getLabel="GetAddEntityPrimaryLabel" getImage="GetAddEntityPrimaryImage" keytip="AD" screentip="Add a delineator or a structural row" supertip="Adds the element type named on the button. Open the list for a spacer or a splitter." getEnabled="GetEnabled" onAction="OnAddDelineatorClick"/>
+            <button id="btnAddDelineator" getLabel="GetAddEntityPrimaryLabel" getImage="GetAddEntityPrimaryImage" keytip="AD" screentip="Add a delineator or a structural row" supertip="Adds the element type named on the button. Open the list for a spacer or a splitter. Greyed when the workbook has no initialised Gantt table or another sheet is active." getEnabled="GetEnabled" onAction="OnAddDelineatorClick"/>
             <menu id="mnuAddElements">
               <menuSeparator id="sepAddElementsMarker" title="Chart marker"/>
               <button id="entDelineator" getImage="GetGlyph" getLabel="GetEntityMenuLabel" keytip="DEL" screentip="Full-height date line" supertip="A full-height line at its Start date. Finish, lane and stack are kept but flagged as not used." onAction="OnAddEntityClick"/>
@@ -74,48 +83,28 @@
             <button id="btnPasteActivities" label="Paste activities" getImage="GetGlyph" keytip="PA" screentip="Paste the copied activity list" supertip="Pastes a two-to-four-column list from Excel, a CSV file or a plain-text editor. A header is skipped and blank rows become Spacers. The list is written without a dialog when it is unambiguous; otherwise the preview opens. Open the list to force the preview." getEnabled="GetEnabled" onAction="OnPasteActivitiesClick"/>
             <menu id="mnuPasteActivities">
               <button id="btnPasteWithPreview" label="Paste with preview..." keytip="PP" screentip="Preview the pasted list" supertip="Opens the preview even when the list looks unambiguous, so you can change the profile and the blank, footer and WBS handling before anything is written." onAction="OnPasteWithPreviewClick"/>
+              <!-- R5.27: Undo paste reverses this button's own action, so it lives in this
+                   button's menu, below a separator. R2.11f: it is enabled only while the
+                   session still holds the ids the last paste wrote on this chart, and it
+                   deletes nothing unless those rows are still one unchanged, child-free
+                   block. Its id, keytip, gate and callback are unchanged. -->
+              <menuSeparator id="sepPasteUndo"/>
+              <button id="btnUndoPaste" label="Undo paste" getImage="GetGlyph" keytip="UP" screentip="Undo the last pasted list" supertip="Deletes the rows the last paste wrote. It runs only while those rows are still present as one unchanged block; otherwise nothing is deleted. Greyed while no paste can be undone." getEnabled="GetUndoPasteEnabled" onAction="OnUndoPasteClick"/>
             </menu>
           </splitButton>
 
-          <button id="btnRemove" label="Remove" size="large" getImage="GetGlyph" keytip="X" screentip="Remove the selected row" supertip="Deletes the selected row and re-homes its children. A confirmation is shown unless you opted out this session." getEnabled="GetEnabled" onAction="OnRemoveClick"/>
-
-          <!-- R2.11f: Undo paste is enabled only while the session still holds the ids the
-               last paste wrote on this chart. It deletes nothing unless those rows are still
-               present as one unchanged, child-free block. -->
-          <button id="btnUndoPaste" label="Undo paste" getImage="GetGlyph" keytip="UP" screentip="Undo the last pasted list" supertip="Deletes the rows the last paste wrote. It runs only while those rows are still present as one unchanged block; otherwise nothing is deleted." getEnabled="GetUndoPasteEnabled" onAction="OnUndoPasteClick"/>
-        </group>
-        <!-- R5.16a: Ordering and Outline are one group. Promote and Demote are
-             Excel's own outline group/ungroup operations, and Up/Down reorder
-             the row inside its sibling run, so they read as one subject. A
-             two-wide, three-storey grid keeps the group narrow. -->
-        <group id="grpOutline" label="Outline" getVisible="GetVisible">
-          <box id="boxOutlineRow1" boxStyle="horizontal">
-            <button id="btnPromoteToParent" label="Promote" getImage="GetGlyph" keytip="P" screentip="Promote the row to top level" supertip="Moves the selected row out of its group and resequences the top-level rows." getEnabled="GetEnabled" onAction="OnPromoteToParentClick"/>
-            <button id="btnDemoteToChild" label="Demote" getImage="GetGlyph" keytip="E" screentip="Demote the row under the group above" supertip="Moves the selected row into the group above it and re-homes its own children." getEnabled="GetEnabled" onAction="OnDemoteToChildClick"/>
-          </box>
-          <!-- TODO(R5.10): Up/Down are gated on workbook + initialised only. Once the add-in
-               tracks the active cell (R5.10 cell tracking), gate them on a resolved table body
-               selection so a boundary no-op cannot be requested from the ribbon. -->
-          <box id="boxOutlineRow2" boxStyle="horizontal">
-            <button id="btnMoveUp" label="Up" getImage="GetGlyph" keytip="U" screentip="Move the row up" supertip="Swaps the selected row with the row above. At the top of the table the command does nothing." getEnabled="GetEnabled" onAction="OnMoveUpClick"/>
-            <button id="btnMoveDown" label="Down" getImage="GetGlyph" keytip="N" screentip="Move the row down" supertip="Swaps the selected row with the row below. At the bottom of the table the command does nothing." getEnabled="GetEnabled" onAction="OnMoveDownClick"/>
-          </box>
-          <box id="boxOutlineRow3" boxStyle="horizontal">
-            <button id="btnExpandAllGroups" label="Expand all" getImage="GetGlyph" keytip="G" screentip="Expand every outline group" supertip="Shows every grouped child row. The chart is unchanged because hidden rows still keep their place." getEnabled="GetEnabled" onAction="OnExpandAllGroupsClick"/>
-            <button id="btnCollapseAllGroups" label="Collapse all" getImage="GetGlyph" keytip="C" screentip="Collapse every outline group" supertip="Hides every grouped child row using the same row state as Excel's own outline controls." getEnabled="GetEnabled" onAction="OnCollapseAllGroupsClick"/>
-          </box>
-        </group>
-        <!-- R5.18h, surface revised 2026-11-14 and R5.22: ONE split button. The primary
-             toggles all six columns (none hidden hides all; any hidden shows all) and its
-             label states the ACTION, because a split button has no pressed state. The menu
-             keeps one row per column: a toggle, not a selection, whose own label and 16px
-             tick/dash state the current visibility. The row ids are `col` + the schema
-             display name, exactly the ids the Core contract's toggleable set names, so the
-             rows are a projection of the catalogue rather than a second list.
-             `size`/`getEnabled` belong on the splitButton; the menu is its drop-down. -->
-        <group id="grpColumns" label="Columns" getVisible="GetVisible">
+          <!-- R5.18h, surface revised 2026-11-14 and R5.22: ONE split button. The primary
+               toggles all six columns (none hidden hides all; any hidden shows all) and its
+               label states the ACTION, because a split button has no pressed state. The menu
+               keeps one row per column: a toggle, not a selection, whose own label and 16px
+               tick/dash state the current visibility. The row ids are `col` + the schema
+               display name, exactly the ids the Core contract's toggleable set names, so the
+               rows are a projection of the catalogue rather than a second list.
+               `size`/`getEnabled` belong on the splitButton; the menu is its drop-down.
+               R5.27: the split moved here from the retired Columns group, directly before
+               Remove, so the recovery path for hidden columns sits where the rows are. -->
           <splitButton id="spbColumnVisibility" size="large" getEnabled="GetEnabled">
-            <button id="btnColumnVisibilityAll" keytip="CA" getLabel="GetColumnVisibilityAllLabel" getImage="GetGlyph" screentip="Hide or show every table column" supertip="Hides all six table columns so only the chart shows. When any column is hidden, shows them all. The menu toggles one column at a time." onAction="OnColumnVisibilityToggleAll"/>
+            <button id="btnColumnVisibilityAll" keytip="CA" getLabel="GetColumnVisibilityAllLabel" getImage="GetGlyph" screentip="Hide or show every table column" supertip="Hides all six table columns so only the chart shows. When any column is hidden, shows them all. The menu toggles one column at a time. Greyed when the workbook has no initialised Gantt table or another sheet is active." onAction="OnColumnVisibilityToggleAll"/>
             <menu id="mnuColumnVisibility" keytip="CO" screentip="Table columns" supertip="Toggles one table column. Every column may be hidden, leaving the chart alone.">
               <button id="colType" keytip="1" screentip="Show or hide Type" supertip="Shows or hides the Type column. Its label and tick state the current visibility." getLabel="GetColumnVisibilityLabel" getImage="GetColumnVisibilityImage" onAction="OnColumnVisibilityToggle"/>
               <button id="colActivityID" keytip="2" screentip="Show or hide Activity ID" supertip="Shows or hides the Activity ID column. Its label and tick state the current visibility." getLabel="GetColumnVisibilityLabel" getImage="GetColumnVisibilityImage" onAction="OnColumnVisibilityToggle"/>
@@ -125,67 +114,203 @@
               <button id="colDuration" keytip="6" screentip="Show or hide Duration" supertip="Shows or hides the Duration column. Its label and tick state the current visibility." getLabel="GetColumnVisibilityLabel" getImage="GetColumnVisibilityImage" onAction="OnColumnVisibilityToggle"/>
             </menu>
           </splitButton>
+
+          <button id="btnRemove" label="Remove" size="large" getImage="GetGlyph" keytip="X" screentip="Remove the selected row" supertip="Deletes the selected row and re-homes its children. A confirmation is shown unless you opted out this session. Greyed when the active cell is not in a table body row." getEnabled="GetEnabled" onAction="OnRemoveClick"/>
         </group>
-        <group id="grpLabels" label="Labels" getVisible="GetVisible">
-          <!-- Owner request 2026-12-02: the chart title heads the Labels group; it is a
-               chart-wide label, so it sits above the per-row label controls.
-               R5.5: dynamic item lists — items are projected from the selected
-               row's Type (EntityTypeCatalog) at query time, so no option list
-               is authored twice. The captions are short because the group label
-               already supplies the context. -->
-          <button id="btnChartTitle" label="Chart title..." getImage="GetGlyph" keytip="H" screentip="Edit the chart title" supertip="Sets the title shown above the Gantt chart. Clearing the title hides it." getEnabled="GetEnabled" onAction="OnChartTitleClick"/>
-          <box id="boxDescriptionLabel" boxStyle="horizontal">
-            <labelControl id="lblDescriptionLabel" label="Description"/>
-            <dropDown id="ddnDescriptionLabel" keytip="DL" screentip="Description label position" supertip="Places the description label for the selected row. The list offers only positions the row's type permits." getEnabled="GetEnabled" getItemCount="GetDescriptionLabelCount" getItemID="GetDescriptionLabelItemID" getItemLabel="GetDescriptionLabelItemLabel" getSelectedItemIndex="GetDescriptionLabelSelectedIndex" onAction="OnDescriptionLabelChange"/>
+        <!-- R5.16a: Ordering and Outline are one group. Promote and Demote are
+             Excel's own outline group/ungroup operations, and Up/Down reorder
+             the row inside its sibling run, so they read as one subject. A
+             two-wide, three-storey grid keeps the group narrow. -->
+        <group id="grpOutline" label="Outline" getVisible="GetVisible">
+          <box id="boxOutlineRow1" boxStyle="horizontal">
+            <button id="btnPromoteToParent" label="Promote" getImage="GetGlyph" keytip="P" screentip="Promote the row to top level" supertip="Moves the selected row out of its group and resequences the top-level rows. Greyed when the selected row cannot move that way." getEnabled="GetEnabled" onAction="OnPromoteToParentClick"/>
+            <button id="btnDemoteToChild" label="Demote" getImage="GetGlyph" keytip="E" screentip="Demote the row under the group above" supertip="Moves the selected row into the group above it and re-homes its own children. Greyed when the selected row cannot move that way." getEnabled="GetEnabled" onAction="OnDemoteToChildClick"/>
           </box>
-          <box id="boxDateLabel" boxStyle="horizontal">
-            <labelControl id="lblDateLabel" label="Date"/>
-            <dropDown id="ddnDateLabel" keytip="DT" screentip="Date label choice" supertip="Chooses which date label the selected row shows. A delineator chooses a label corner instead." getEnabled="GetEnabled" getItemCount="GetDateLabelCount" getItemID="GetDateLabelItemID" getItemLabel="GetDateLabelItemLabel" getSelectedItemIndex="GetDateLabelSelectedIndex" onAction="OnDateLabelChange"/>
+          <!-- TODO(R5.10): Up/Down are gated on workbook + initialised only. Once the add-in
+               tracks the active cell (R5.10 cell tracking), gate them on a resolved table body
+               selection so a boundary no-op cannot be requested from the ribbon. -->
+          <box id="boxOutlineRow2" boxStyle="horizontal">
+            <button id="btnMoveUp" label="Up" getImage="GetGlyph" keytip="U" screentip="Move the row up" supertip="Swaps the selected row with the row above. At the top of the table the command does nothing. Greyed when the row cannot move that way." getEnabled="GetEnabled" onAction="OnMoveUpClick"/>
+            <button id="btnMoveDown" label="Down" getImage="GetGlyph" keytip="N" screentip="Move the row down" supertip="Swaps the selected row with the row below. At the bottom of the table the command does nothing. Greyed when the row cannot move that way." getEnabled="GetEnabled" onAction="OnMoveDownClick"/>
+          </box>
+          <box id="boxOutlineRow3" boxStyle="horizontal">
+            <button id="btnExpandAllGroups" label="Expand all" getImage="GetGlyph" keytip="G" screentip="Expand every outline group" supertip="Shows every grouped child row. The chart is unchanged because hidden rows still keep their place. Greyed when the table has no outline groups." getEnabled="GetEnabled" onAction="OnExpandAllGroupsClick"/>
+            <button id="btnCollapseAllGroups" label="Collapse all" getImage="GetGlyph" keytip="C" screentip="Collapse every outline group" supertip="Hides every grouped child row using the same row state as Excel's own outline controls. Greyed when the table has no outline groups." getEnabled="GetEnabled" onAction="OnCollapseAllGroupsClick"/>
           </box>
         </group>
-        <group id="grpStyleTheme" label="Style" getVisible="GetVisible">
-          <!-- Owner request 2026-12-02: Theme settings heads the group and the per-row
-               selector stacks below its caption. Surface revision 2026-11-17 (owner ruling):
-               the per-row style selector is a Style subject, not a Labels one. The caption says
-               "Custom style" because the group heading already says Style. Chart title moved to
-               the Labels group, where the other labels live. -->
-          <box id="boxCustomStyle" boxStyle="vertical">
-            <button id="btnThemeSettings" label="Theme settings..." getImage="GetGlyph" keytip="T" screentip="Open the theme settings" supertip="Edits entity styles, chart chrome, and custom styles. Changes apply to the chart after they are saved." getEnabled="GetEnabled" onAction="OnThemeSettingsClick"/>
-            <labelControl id="lblCustomStyle" label="Custom style:"/>
-            <dropDown id="ddnCustomStyle" keytip="CS" screentip="Custom style for the row" supertip="Assigns a custom style to the selected Custom Activity or Custom Milestone row." getEnabled="GetEnabled" getItemCount="GetCustomStyleCount" getItemID="GetCustomStyleItemID" getItemLabel="GetCustomStyleItemLabel" getSelectedItemIndex="GetCustomStyleSelectedIndex" onAction="OnCustomStyleChange"/>
+        <!-- R5.27: Labels and Style are one "Format" group. The group id stays
+             `grpLabels` so the visibility truth table and the tab-order pins are
+             unchanged, and every control keeps its id, gate, keytip and callback.
+             R5.27 increment 3 (owner instruction 2026-12-08): the group is two
+             vertical columns. Column 1 carries the chart-wide title and the two
+             per-row label rows, as the owner asked ("chart title, description
+             label, date label"); column 2 carries Theme settings as a split with
+             the per-row custom-style selector below it. `boxFormatRows` is
+             dissolved: the two label rows are children of the first column. -->
+        <group id="grpLabels" label="Format" getVisible="GetVisible">
+          <box id="boxFormatColumn" boxStyle="vertical">
+            <!-- Owner request 2026-12-02: the chart title is a chart-wide label, so it
+                 heads the group above the per-row label controls. R5.5: dynamic item
+                 lists — items are projected from the selected row's Type
+                 (EntityTypeCatalog) at query time, so no option list is authored twice.
+                 The captions are short because the group label supplies the context. -->
+            <button id="btnChartTitle" label="Chart title..." getImage="GetGlyph" keytip="H" screentip="Edit the chart title" supertip="Sets the title shown above the Gantt chart. Clearing the title hides it." getEnabled="GetEnabled" onAction="OnChartTitleClick"/>
+            <box id="boxDescriptionLabel" boxStyle="horizontal">
+              <labelControl id="lblDescriptionLabel" label="Description"/>
+              <dropDown id="ddnDescriptionLabel" keytip="DL" screentip="Description label position" supertip="Places the description label for the selected row. The list offers only positions the row's type permits. Greyed unless exactly one table row is selected." getEnabled="GetEnabled" getItemCount="GetDescriptionLabelCount" getItemID="GetDescriptionLabelItemID" getItemLabel="GetDescriptionLabelItemLabel" getSelectedItemIndex="GetDescriptionLabelSelectedIndex" onAction="OnDescriptionLabelChange"/>
+            </box>
+            <box id="boxDateLabel" boxStyle="horizontal">
+              <labelControl id="lblDateLabel" label="Date"/>
+              <dropDown id="ddnDateLabel" keytip="DT" screentip="Date label choice" supertip="Chooses which date label the selected row shows. A delineator chooses a label corner instead. Greyed unless exactly one table row is selected." getEnabled="GetEnabled" getItemCount="GetDateLabelCount" getItemID="GetDateLabelItemID" getItemLabel="GetDateLabelItemLabel" getSelectedItemIndex="GetDateLabelSelectedIndex" onAction="OnDateLabelChange"/>
+            </box>
+          </box>
+          <!-- R5.27 increment 3 (owner instruction 2026-12-08): Theme settings is the
+               primary of a split whose MENU IS THE STYLE LIST, so assigning a style is
+               one click from the arrow. RibbonX cannot project a runtime list into a
+               menu, so the list is a fixed bank of rows whose label and visibility are
+               projected per index at query time: row 1 is the "None" clear item, the
+               next rows follow the chart's style registry, and a row past the count is
+               hidden. The last row opens the dialog that creates, renames and deletes
+               styles. A row is hidden (never greyed) when no single style-key row is
+               selected, so the menu cannot offer a dead choice. -->
+          <box id="boxFormatTheme" boxStyle="vertical">
+            <splitButton id="spbThemeSettings" size="large" getEnabled="GetEnabled">
+              <button id="btnThemeSettings" label="Theme settings..." getImage="GetGlyph" keytip="T" screentip="Open the theme settings" supertip="Edits entity styles, chart chrome, and custom styles. Changes apply to the chart after they are saved." getEnabled="GetEnabled" onAction="OnThemeSettingsClick"/>
+              <menu id="mnuThemeSettings">
+                <button id="sty1" keytip="S1" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty2" keytip="S2" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty3" keytip="S3" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty4" keytip="S4" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty5" keytip="S5" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty6" keytip="S6" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty7" keytip="S7" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty8" keytip="S8" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty9" keytip="S9" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty10" keytip="S10" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty11" keytip="S11" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty12" keytip="S12" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty13" keytip="S13" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty14" keytip="S14" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty15" keytip="S15" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty16" keytip="S16" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty17" keytip="S17" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty18" keytip="S18" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty19" keytip="S19" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <button id="sty20" keytip="S20" screentip="Assign a custom style" supertip="Assigns this style to the selected Custom Activity or Custom Milestone row. Rows past the style list are hidden." getLabel="GetCustomStyleRowLabel" getVisible="GetCustomStyleRowVisible" onAction="OnCustomStyleRowPick"/>
+                <menuSeparator id="sepThemeStyles"/>
+                <button id="btnCustomStylesEdit" label="Custom styles..." keytip="TC" getImage="GetGlyph" getEnabled="GetEnabled" screentip="Manage custom styles" supertip="Creates, renames and deletes the styles the rows above assign. Opens the Theme settings dialog." onAction="OnThemeSettingsClick"/>
+              </menu>
+            </splitButton>
           </box>
         </group>
         <!-- R5.16a: Plot Area and Plot Time Scale were one subject split across
              two groups. They are now one "Chart" group with a per-date row.
              Width and height are outputs, so they render as labels rather than
-             disabled edit boxes. -->
+             disabled edit boxes.
+             R5.27: the output-size and margin rows moved here from the retired
+             "Size" group, so one group holds everything that shapes the chart page:
+             its dates, its scale, its output size and its display mode. The two new
+             boxes are layout columns only. R5.27 increment 3: the size and margin
+             rows are now large split buttons, so the group is still three rows tall
+             (dates, size/margin, duration) but those two rows are taller. -->
         <group id="grpPlotArea" label="Chart" getVisible="GetVisible">
-          <!-- R5.1a: each date row is Label, edit box, calendar button, Auto box.
-               The picker sits between the two inputs it edits, and both rows use
-               the same glyph because the label column and the supertip name the
-               end; one slug keeps the asset pair and the decode shared. -->
-          <box id="boxPlotStart" boxStyle="horizontal">
-            <labelControl id="lblPlotStartDate" label="Start"/>
-            <editBox id="edtPlotStartDate" keytip="SD" screentip="Explicit start date" supertip="The chart start date in dd-mmm-yy form. It is disabled while the automatic start is checked." getText="GetPlotStartDate" getEnabled="GetPlotStartDateEnabled" onChange="OnPlotStartDateChange" sizeString="dd-mmm-yy"/>
-            <!-- R5.1a: the label is the control's accessible NAME, hidden so the
-                 row stays one line; the glyph alone would be announced unnamed. -->
-            <button id="btnPlotStartCalendar" label="Start date" showLabel="false" keytip="SC" getImage="GetGlyph" screentip="Pick a start date" supertip="Opens a calendar to choose the chart start date. Disabled while the automatic start is checked." getEnabled="GetEnabled" onAction="OnPlotStartCalendarClick"/>
-            <checkBox id="chkPlotStartAuto" label="Auto" keytip="SA" screentip="Automatic start date" supertip="Lets the chart start at the first activity. Uncheck to type or pick an explicit start date." getPressed="GetPlotStartAuto" getEnabled="GetEnabled" onAction="OnPlotStartAutoClick"/>
+          <box id="boxChartDates" boxStyle="vertical">
+            <!-- R5.1a: each date row is Label, edit box, calendar button, Auto box.
+                 The picker sits between the two inputs it edits, and both rows use
+                 the same glyph because the label column and the supertip name the
+                 end; one slug keeps the asset pair and the decode shared.
+                 R5.27 increment 3 (2026-12-08): the increment-2 date splits are
+                 reverted by owner instruction — "the way they were before worked
+                 better". The four controls are siblings again, and the Auto tick is
+                 visible on the ribbon face because the box is no longer a menu row.
+                 Do not re-split this row without a new owner ruling. -->
+            <box id="boxPlotStart" boxStyle="horizontal">
+              <labelControl id="lblPlotStartDate" label="Start"/>
+              <editBox id="edtPlotStartDate" keytip="SD" screentip="Explicit start date" supertip="The chart start date in dd-mmm-yy form. It is disabled while the automatic start is checked." getText="GetPlotStartDate" getEnabled="GetPlotStartDateEnabled" onChange="OnPlotStartDateChange" sizeString="dd-mmm-yy"/>
+              <!-- R5.1a: the label is the control's accessible NAME, hidden so the
+                   row stays one line; the glyph alone would be announced unnamed. -->
+              <button id="btnPlotStartCalendar" label="Start date" showLabel="false" keytip="SC" getImage="GetGlyph" screentip="Pick a start date" supertip="Opens a calendar to choose the chart start date. Disabled while the automatic start is checked." getEnabled="GetEnabled" onAction="OnPlotStartCalendarClick"/>
+              <checkBox id="chkPlotStartAuto" label="Auto" keytip="SA" screentip="Automatic start date" supertip="Lets the chart start at the first activity. Uncheck to type or pick an explicit start date." getPressed="GetPlotStartAuto" getEnabled="GetEnabled" onAction="OnPlotStartAutoClick"/>
+            </box>
+            <box id="boxPlotFinish" boxStyle="horizontal">
+              <labelControl id="lblPlotFinishDate" label="Finish"/>
+              <editBox id="edtPlotFinishDate" keytip="FD" screentip="Explicit finish date" supertip="The chart finish date in dd-mmm-yy form. It is disabled while the automatic finish is checked." getText="GetPlotFinishDate" getEnabled="GetPlotFinishDateEnabled" onChange="OnPlotFinishDateChange" sizeString="dd-mmm-yy"/>
+              <button id="btnPlotFinishCalendar" label="Finish date" showLabel="false" keytip="FC" getImage="GetGlyph" screentip="Pick a finish date" supertip="Opens a calendar to choose the chart finish date. Disabled while the automatic finish is checked." getEnabled="GetEnabled" onAction="OnPlotFinishCalendarClick"/>
+              <checkBox id="chkPlotFinishAuto" label="Auto" keytip="FA" screentip="Automatic finish date" supertip="Lets the chart end at the last activity. Uncheck to type or pick an explicit finish date." getPressed="GetPlotFinishAuto" getEnabled="GetEnabled" onAction="OnPlotFinishAutoClick"/>
+            </box>
+            <box id="boxPlotTimeScale" boxStyle="horizontal">
+              <labelControl id="lblPlotTimeScale" label="Scale"/>
+              <dropDown id="ddnPlotTimeScale" keytip="K" screentip="Chart time scale" supertip="Chooses the month, quarter, or week scale and the month label form. The chart redraws after the choice is saved." getSelectedItemIndex="GetTimeScale" getEnabled="GetEnabled" onAction="OnTimeScaleChange">
+                <item id="Month-MM" label="Month (MM)"/>
+                <item id="Month-MMM" label="Month (MMM)"/>
+                <item id="Quarter" label="Quarter"/>
+                <item id="Week" label="Week"/>
+              </dropDown>
+            </box>
           </box>
-          <box id="boxPlotFinish" boxStyle="horizontal">
-            <labelControl id="lblPlotFinishDate" label="Finish"/>
-            <editBox id="edtPlotFinishDate" keytip="FD" screentip="Explicit finish date" supertip="The chart finish date in dd-mmm-yy form. It is disabled while the automatic finish is checked." getText="GetPlotFinishDate" getEnabled="GetPlotFinishDateEnabled" onChange="OnPlotFinishDateChange" sizeString="dd-mmm-yy"/>
-            <button id="btnPlotFinishCalendar" label="Finish date" showLabel="false" keytip="FC" getImage="GetGlyph" screentip="Pick a finish date" supertip="Opens a calendar to choose the chart finish date. Disabled while the automatic finish is checked." getEnabled="GetEnabled" onAction="OnPlotFinishCalendarClick"/>
-            <checkBox id="chkPlotFinishAuto" label="Auto" keytip="FA" screentip="Automatic finish date" supertip="Lets the chart end at the last activity. Uncheck to type or pick an explicit finish date." getPressed="GetPlotFinishAuto" getEnabled="GetEnabled" onAction="OnPlotFinishAutoClick"/>
-          </box>
-          <box id="boxPlotTimeScale" boxStyle="horizontal">
-            <labelControl id="lblPlotTimeScale" label="Scale"/>
-            <dropDown id="ddnPlotTimeScale" keytip="K" screentip="Chart time scale" supertip="Chooses the month, quarter, or week scale and the month label form. The chart redraws after the choice is saved." getSelectedItemIndex="GetTimeScale" getEnabled="GetEnabled" onAction="OnTimeScaleChange">
-              <item id="Month-MM" label="Month (MM)"/>
-              <item id="Month-MMM" label="Month (MMM)"/>
-              <item id="Quarter" label="Quarter"/>
-              <item id="Week" label="Week"/>
-            </dropDown>
+          <!-- R5.16a: the preset rows are one list that also shows the current
+               preset, and their ids are the durable SizePreset keys. The Custom row
+               is the exception, because ids are global.
+               R5.27: the three Size rows keep their owner-ruled internal order —
+               Size, Margin, then one measure row.
+               R5.27 increment 3 (owner ruling 2026-12-08): Size and Margin are split
+                   buttons whose menus hold plain preset rows, one level deep. Each row
+                   id is the durable preset key, so OnPresetRowPick needs no index table;
+                   the two Custom rows and the two primaries all open the Page setup form,
+                   which is the only writer: OK performs one ApplyPageSetup, Cancel
+                   mutates nothing, and a refused write restores the stored snapshot.
+                   `size` belongs on the splitButton, never on a menu child. The primaries
+                   project the closed-state values (GetSizeCaptionLabel /
+                   GetMarginCaptionLabel), and the two dimensions are read-only
+                   labelControls — the retired edit boxes `edtSizeWidthCm`/`edtMarginCm`
+                   have no replacement control. -->
+          <box id="boxChartSize" boxStyle="vertical">
+            <box id="boxSizePreset" boxStyle="horizontal">
+              <!-- R5.27 increment 3 (owner instruction 2026-12-08): the primary NAMES the
+                   current size and the arrow lists the presets directly — one level, not
+                   a gallery inside a menu. The rows carry the durable SizePreset keys as
+                   ids, so the pick handler needs no second table. `Custom size...` opens
+                   the Page setup form instead of entering custom mode, which is the only
+                   path that writes a custom size now. -->
+              <splitButton id="spbSize" size="large" getEnabled="GetEnabled">
+                <button id="btnSizeSetup" getLabel="GetSizeCaptionLabel" keytip="SU" getImage="GetGlyph" getEnabled="GetEnabled" screentip="Page size" supertip="Names the page size the chart is generated for. Click to open the Page setup form; open the list to pick a preset, or Custom size to open the form on its custom fields." onAction="OnPageSetupClick"/>
+                <menu id="mnuSize">
+                  <button id="A4Portrait" label="A4 (portrait)" keytip="ZP" screentip="A4 portrait" supertip="Generates the chart for an A4 page held upright." onAction="OnPresetRowPick"/>
+                  <button id="A4Landscape" label="A4 (landscape)" keytip="ZL" screentip="A4 landscape" supertip="Generates the chart for an A4 page held sideways." onAction="OnPresetRowPick"/>
+                  <button id="Presentation16x9" label="Presentation 16:9" keytip="Z9" screentip="16:9 slide" supertip="Generates the chart for a 16:9 presentation slide." onAction="OnPresetRowPick"/>
+                  <button id="Presentation4x3" label="Presentation 4:3" keytip="Z4" screentip="4:3 slide" supertip="Generates the chart for a 4:3 presentation slide." onAction="OnPresetRowPick"/>
+                  <menuSeparator id="sepSizeCustom"/>
+                  <button id="SizeCustom" label="Custom size..." keytip="ZC" screentip="Custom page size" supertip="Opens the Page setup form on its custom fields, where the width and margin are typed and the resulting height is measured." onAction="OnPresetRowPick"/>
+                </menu>
+              </splitButton>
+            </box>
+            <box id="boxMargin" boxStyle="horizontal">
+              <!-- The margin row mirrors the size row: the primary names the current
+                   margin and the arrow lists the presets directly. `Custom margin...`
+                   opens the Page setup form on its margin fields. The margin preset and
+                   the custom margin are both ignored while the size is Custom, so the
+                   primary stays available there and the rows do not. -->
+              <splitButton id="spbMargin" size="large" getEnabled="GetEnabled">
+                <button id="btnMarginSetup" getLabel="GetMarginCaptionLabel" keytip="MU" getImage="GetGlyph" getEnabled="GetEnabled" screentip="Page margin" supertip="Names the chart page margin. Click to open the Page setup form; open the list to pick a preset, or Custom margin to open the form on its margin fields. A custom size ignores the page margin." onAction="OnPageSetupClick"/>
+                <menu id="mnuMargin">
+                  <button id="Narrow" label="Narrow (0.635 cm)" keytip="MA" screentip="Narrow margin" supertip="Leaves a narrow band around the chart on the page. Greyed while the size is Custom, because a custom size ignores the page margin." getEnabled="GetMarginEnabled" onAction="OnPresetRowPick"/>
+                  <button id="Normal" label="Normal (1.78 cm)" keytip="MO" screentip="Normal margin" supertip="Leaves the default band around the chart on the page. Greyed while the size is Custom, because a custom size ignores the page margin." getEnabled="GetMarginEnabled" onAction="OnPresetRowPick"/>
+                  <button id="Wide" label="Wide (2.54 cm)" keytip="MW" screentip="Wide margin" supertip="Leaves a wide band around the chart on the page. Greyed while the size is Custom, because a custom size ignores the page margin." getEnabled="GetMarginEnabled" onAction="OnPresetRowPick"/>
+                  <menuSeparator id="sepMarginCustom"/>
+                  <button id="Custom" label="Custom margin..." keytip="MX" screentip="Custom page margin" supertip="Opens the Page setup form on its margin fields, where the margin in centimetres is typed. Greyed while the size is Custom, because a custom size ignores the page margin." getEnabled="GetMarginEnabled" onAction="OnPresetRowPick"/>
+                </menu>
+              </splitButton>
+            </box>
+            <!-- Owner ruling 2026-11-27: the rows are Size, Margin, then ONE measure
+                 column. R5.27 increment 3 (owner instruction 2026-12-08): the two
+                 visible dimensions are read-only labels stacked vertically, with no
+                 editable capability. Editing a custom size or margin is done through
+                 the Page setup form; the margin value stays visible in the caption
+                 above, so the retired `edtMarginCm` needs no replacement control. -->
+            <box id="boxPlotReadouts" boxStyle="vertical">
+              <labelControl id="lblPlotWidth" getLabel="GetPlotWidthLabel"/>
+              <labelControl id="lblPlotHeight" getLabel="GetPlotHeightLabel"/>
+            </box>
           </box>
           <!-- R5.25: Duration is the chart's display mode beside the scale. The primary
                names and toggles the mode; the menu holds the two mutually exclusive
@@ -198,47 +323,6 @@
               <button id="btnWorkDaySettings" label="Work day settings..." keytip="WD" screentip="Edit the working calendar" supertip="Chooses which weekdays are working days and records custom public or bank holidays. The calendar applies to every Gantt chart sheet in this workbook." getEnabled="GetEnabled" onAction="OnWorkdaySettingsClick"/>
             </menu>
           </splitButton>
-        </group>
-        <group id="grpPlotSize" label="Size" getVisible="GetVisible">
-          <!-- R5.16a: the four preset rows are one dropdown that also shows the
-               current preset, and their item ids are the durable SizePreset keys.
-               The Custom row is the exception, because ids are global. -->
-          <box id="boxSizePreset" boxStyle="horizontal">
-            <labelControl id="lblSize" label="Size"/>
-            <!-- RibbonX ids are global across the tab, never the settings value: the
-                 margin dropdown already owns "Custom", and the host refuses the whole
-                 custom UI when two items share an id. The durable SizePreset key stays
-                 "Custom" in the workbook; only this item's id is SizeCustom. -->
-            <dropDown id="ddnSize" keytip="SZ" screentip="Output size" supertip="Chooses the page or slide size the chart is generated for, or Custom to type the width in centimetres. The current size is shown." getSelectedItemIndex="GetSize" getEnabled="GetEnabled" onAction="OnSizeChange">
-              <item id="A4Portrait" label="A4 (portrait)"/>
-              <item id="A4Landscape" label="A4 (landscape)"/>
-              <item id="Presentation16x9" label="Presentation 16:9"/>
-              <item id="Presentation4x3" label="Presentation 4:3"/>
-              <item id="SizeCustom" label="Custom"/>
-            </dropDown>
-          </box>
-          <box id="boxMargin" boxStyle="horizontal">
-            <labelControl id="lblMargin" label="Margin"/>
-            <dropDown id="ddnMargin" keytip="M" screentip="Page margin" supertip="Chooses the chart page margin. Custom uses the centimetre value beside it. Disabled while the size is Custom, because a custom size ignores page margins." getSelectedItemIndex="GetMargin" getEnabled="GetMarginEnabled" onAction="OnMarginChange">
-              <item id="Narrow" label="Narrow (0.635 cm)"/>
-              <item id="Normal" label="Normal (1.78 cm)"/>
-              <item id="Wide" label="Wide (2.54 cm)"/>
-              <item id="Custom" label="Custom"/>
-            </dropDown>
-            <editBox id="edtMarginCm" keytip="MC" screentip="Custom margin in centimetres" supertip="The custom page margin in centimetres. It applies when the margin choice is Custom and is disabled while the size is Custom." getText="GetMarginCm" getEnabled="GetMarginCmEnabled" onChange="OnMarginCmChange" sizeString="0.00"/>
-            <labelControl id="lblMarginUnit" label="cm"/>
-          </box>
-          <!-- Owner ruling 2026-11-27: the rows are Size, Margin, then ONE measure row
-               whose W is the width box and whose H is the measured height. The box
-               replaces the separate W readout: with a preset it is disabled and shows
-               that preset's live width, and in Custom it shows the stored width and
-               accepts edits. The H is always the measured height, never a typed one. -->
-          <box id="boxPlotDimensions" boxStyle="horizontal">
-            <labelControl id="lblSizeWidth" label="Width"/>
-            <editBox id="edtSizeWidthCm" keytip="SW" screentip="Chart width in centimetres" supertip="The chart width in centimetres. While the size is Custom the box is editable: the data table keeps its column widths and the plot takes the rest, and page presets and margins are ignored. With a preset the box is disabled and shows that preset's width." getText="GetSizeWidthCm" getEnabled="GetSizeWidthCmEnabled" onChange="OnSizeWidthCmChange" sizeString="00.00"/>
-            <labelControl id="lblSizeWidthUnit" label="cm"/>
-            <labelControl id="lblPlotHeight" getLabel="GetPlotHeightLabel"/>
-          </box>
         </group>
         <!-- R5.16a: the group previously labelled "Gantt Creator" (id
              grpPlaceholder) is the sheet/chart maintenance group. It is now
@@ -289,10 +373,17 @@
              to the user's active PowerPoint slide without ever saving or closing it.
              Export PNG renders the chart at its own size: the image is copied to the
              clipboard by default, and the split button's menu switches the main action to
-             a verified file write (owner ruling 2026-11-23). -->
+             a verified file write (owner ruling 2026-11-23).
+             R5.27: Copy and Send run the identical pipeline, so they are one split button.
+             Copy is the primary because it works without PowerPoint and is the safe
+             default; Send keeps its id, keytip, gate and callback as the menu row. -->
         <group id="grpExport" label="Export" getVisible="GetVisible">
-          <button id="btnCopyEditable" label="Copy editable" size="large" getImage="GetGlyph" keytip="CP" screentip="Copy the Gantt as editable shapes" supertip="Copies the chart and table as one editable group of shapes. Paste it into Excel or PowerPoint, then ungroup to edit the elements. A table with error rows copies the valid rows and says what was left out." getEnabled="GetEnabled" onAction="OnCopyEditableClick"/>
-          <button id="btnSendToPowerPoint" label="Send to PowerPoint" size="large" getImage="GetGlyph" keytip="SP" screentip="Send the Gantt to PowerPoint" supertip="Pastes the same editable chart and table as one group on the active PowerPoint slide, fitted to the slide. Your presentation is never saved, closed, or terminated." getEnabled="GetEnabled" onAction="OnSendToPowerPointClick"/>
+          <splitButton id="spbCopySend" size="large" getEnabled="GetEnabled">
+            <button id="btnCopyEditable" label="Copy editable" getImage="GetGlyph" keytip="CP" screentip="Copy the Gantt as editable shapes" supertip="Copies the chart and table as one editable group of shapes. Paste it into Excel or PowerPoint, then ungroup to edit the elements. A table with error rows copies the valid rows and says what was left out. Open the list to send the same group to PowerPoint." getEnabled="GetEnabled" onAction="OnCopyEditableClick"/>
+            <menu id="mnuCopySend">
+              <button id="btnSendToPowerPoint" label="Send to PowerPoint" getImage="GetGlyph" keytip="SP" screentip="Send the Gantt to PowerPoint" supertip="Pastes the same editable chart and table as one group on the active PowerPoint slide, fitted to the slide. Your presentation is never saved, closed, or terminated. Greyed until the workbook is fully initialised and this chart's sheet is active." getEnabled="GetEnabled" onAction="OnSendToPowerPointClick"/>
+            </menu>
+          </splitButton>
           <!-- R8.8 (owner ruling 2026-11-23): the export action is a split button. The main
                action delivers to the selected target (clipboard by default); the menu's two
                toggles choose it radio-style, and the choice is saved in the workbook. `size`
@@ -306,6 +397,12 @@
           </splitButton>
         </group>
         <group id="grpDiagnostics" label="Diagnostics" getVisible="GetVisible">
+          <!-- ADR-0058: Diagnostics and Open log are the recovery surface and keep
+               their own top-level buttons with their own gates (workbook presence and
+               log availability). R5.27 deliberately does not split or merge them: the
+               two gates differ, so neither could be a primary that is correct in every
+               state, and a recovery command must never hide behind the state it
+               recovers from. -->
           <button id="btnDiagnostics" label="Diagnostics" getImage="GetGlyph" keytip="D" screentip="Show diagnostics" supertip="Shows the add-in version, Office version, and bitness, with a link to the log file." getEnabled="GetEnabled" onAction="OnDiagnosticsClick"/>
           <button id="btnOpenLog" label="Open log file" getImage="GetGlyph" keytip="L" screentip="Open the log file" supertip="Opens the add-in log in your default text editor." getEnabled="GetEnabled" onAction="OnOpenLogClick"/>
         </group>

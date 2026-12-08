@@ -278,8 +278,12 @@ internal sealed record RibbonState(
         // R8.8: the PNG split's primary and both target toggles are chart commands too. The
         // toggles sit inside the split, so gating the container already closes the menu; they
         // are named here as well so the truth table never disagrees with the container.
+        // R5.27: Copy editable is the primary of the Copy/Send split, and Send is its only
+        // menu row. The container is named here so its arrow can never stay live beside a
+        // disabled primary; the primary and the row keep their own entry as before.
         RibbonControlIds.CopyEditable
             or RibbonControlIds.SendToPowerPoint
+            or RibbonControlIds.CopySendSplit
             or RibbonControlIds.DuplicateChart
             or RibbonControlIds.ExportPng
             or RibbonControlIds.ExportPngSplit
@@ -350,10 +354,9 @@ internal sealed record RibbonState(
         // one user-created style key existing: an enabled dropdown with zero
         // items reads as broken, so a workbook with no custom styles leaves
         // it greyed until Theme settings creates one.
-        RibbonControlIds.CustomStyle =>
-            HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet
-            && CustomStyleSelectionAvailable
-            && CustomStyleOptions is { Count: > 0 },
+        // R5.27 increment 3 (owner instruction 2026-12-08): the custom-style control is a
+        // bank of menu rows now, so the rule moved to IsCustomStyleMenuAvailable and the
+        // row getters ask it directly. Same predicate, one definition.
         // R5.9b: Remove needs a body row under the active cell; a header or an
         // off-table cell leaves it grey instead of raising a refusal dialog.
         RibbonControlIds.Remove =>
@@ -368,6 +371,10 @@ internal sealed record RibbonState(
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet && HasGroups,
         RibbonControlIds.CollapseAllGroups =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet && HasGroups,
+        // R5.27 increment 3 (owner instruction 2026-12-08): the increment-2 date splits
+        // are reverted, so the two Auto boxes carry the pre-increment-2 shared chart arm
+        // exactly, with no container clause beside them. The picker and the date box keep
+        // their own `!auto` entries below.
         RibbonControlIds.PlotStartAuto =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
         RibbonControlIds.PlotFinishAuto =>
@@ -393,14 +400,24 @@ internal sealed record RibbonState(
             or RibbonControlIds.DurationModeWorking
             or RibbonControlIds.WorkdaySettings =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        RibbonControlIds.Margin =>
+        // R5.27 increment 3: Size and Margin are split buttons. The containers and their
+        // primaries are chart commands on the shared arm, so the arrow cannot stay live
+        // beside a disabled primary. The preset rows are plain menu buttons with no
+        // getEnabled, so only these four ids appear. The width/height readouts are
+        // outputs, never inputs, so they are labelControls (lblPlotWidth/lblPlotHeight)
+        // and never appear in this table.
+        RibbonControlIds.MarginSplit
+            or RibbonControlIds.MarginSetup
+            or RibbonControlIds.SizeSplit
+            or RibbonControlIds.SizeSetup =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        // R5.16a: the four preset buttons are one dropdown. The width/height
-        // readouts are outputs, never inputs, so they are labelControls and
-        // never appear in this table.
-        RibbonControlIds.SizeDropdown =>
-            HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        RibbonControlIds.ThemeSettings =>
+        // R5.27 increment 3: the Theme settings split and its "Custom styles..." row are
+        // chart commands. The container is named so its arrow cannot stay live beside a
+        // disabled primary; the row is named so the truth table never disagrees with the
+        // document. The gallery items carry no getEnabled, so only these two are added.
+        RibbonControlIds.ThemeSettings
+            or RibbonControlIds.ThemeSettingsSplit
+            or RibbonControlIds.CustomStylesEdit =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
         RibbonControlIds.ChartTitle =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
@@ -411,6 +428,17 @@ internal sealed record RibbonState(
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
         _ => true,
     };
+
+    /// <summary>
+    /// Gets whether the custom-style menu may offer choices: exactly one style-key row is
+    /// selected and at least one user-created style exists (R5.27 increment 3). The menu
+    /// rows are hidden rather than greyed on this rule, so the list never shows a dead
+    /// entry; the pick handler still re-checks at execution time.
+    /// </summary>
+    internal bool IsCustomStyleMenuAvailable =>
+        HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet
+        && CustomStyleSelectionAvailable
+        && CustomStyleOptions is { Count: > 0 };
 
     /// <summary>
     /// Gets whether the group with <paramref name="groupId"/> is visible under
@@ -432,13 +460,13 @@ internal sealed record RibbonState(
         // table AND a present configuration. It is deliberately hidden in FirstRun and
         // NeedsRepair, where both of its commands would refuse.
         RibbonControlIds.ExportGroup => Mode == RibbonMode.Ready,
+        // R5.27: Columns, Style and Size are no longer groups. Their controls now live in
+        // Data, Format (still grpLabels) and Chart, all of which share this same arm, so
+        // the merge changes no group's visibility predicate.
         RibbonControlIds.DataGroup
             or RibbonControlIds.OutlineGroup
             or RibbonControlIds.LabelsGroup
-            or RibbonControlIds.ColumnsGroup
-            or RibbonControlIds.StyleThemeGroup
             or RibbonControlIds.PlotAreaGroup
-            or RibbonControlIds.PlotSizeGroup
             or RibbonControlIds.SheetGroup => Mode != RibbonMode.FirstRun,
         _ => false,
     };

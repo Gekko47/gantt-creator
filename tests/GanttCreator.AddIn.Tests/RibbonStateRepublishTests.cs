@@ -1,3 +1,4 @@
+using ExcelDna.Integration.CustomUI;
 using GanttCreator.Core;
 using GanttCreator.Office;
 using Moq;
@@ -57,8 +58,10 @@ public sealed class RibbonStateRepublishTests : IDisposable
     }
 
     /// <summary>
-    /// A Type edit moves the custom-style dropdown between enabled and disabled, because the
-    /// new Type's catalogue definition decides whether it requires a style key.
+    /// A Type edit moves the custom-style menu between available and hidden, because the
+    /// new Type's catalogue definition decides whether it requires a style key. R5.27
+    /// increment 3: the subject is the row bank's availability predicate and row 1's
+    /// visibility; the retired ddnCustomStyle getEnabled is the same projection.
     /// </summary>
     [Fact]
     public void A_type_change_republishes_the_cell_aware_controls()
@@ -99,15 +102,20 @@ public sealed class RibbonStateRepublishTests : IDisposable
                 new Dictionary<string, double>()));
         service.SetCatalogueReader(catalogues.Object);
 
+        var styleRow = new Mock<IRibbonControl>();
+        styleRow.SetupGet(control => control.Id).Returns(RibbonControlIds.CustomStyleRowPrefix + "1");
+
         service.Refresh();
-        Assert.False(service.GetEnabled(RibbonControlIds.CustomStyle));
+        Assert.False(service.IsCustomStyleMenuAvailable());
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(styleRow.Object, service));
 
         // The user changes the row's Type cell. The render may be suspended; the projection
         // is not, and it must resolve the NEW type's catalogue definition.
         type = "Custom Activity";
         service.RefreshAfterTableChange();
 
-        Assert.True(service.GetEnabled(RibbonControlIds.CustomStyle));
+        Assert.True(service.IsCustomStyleMenuAvailable());
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(styleRow.Object, service));
     }
 
     /// <summary>

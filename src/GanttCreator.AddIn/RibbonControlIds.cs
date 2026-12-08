@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace GanttCreator.AddIn;
 
 /// <summary>
@@ -155,17 +157,15 @@ internal static class RibbonControlIds
     internal const string ToggleCellLock = "btnToggleCellLock";
 
     /// <summary>
-    /// The Columns group (R5.18h). Named here as well as the dropdown because
-    /// <see cref="RibbonState.IsVisible"/> is fail-closed: a group the truth table does
-    /// not name is hidden, so the XML group and this constant are one decision.
-    /// </summary>
-    internal const string ColumnsGroup = "grpColumns";
-
-    /// <summary>
     /// The column-visibility SPLIT BUTTON (R5.22, ADR-0065 D3). Its primary toggles all
     /// six columns (none hidden hides all; any hidden shows all); its menu holds the
     /// per-column rows.
     /// </summary>
+    /// <remarks>
+    /// R5.27: the split lives in the Data group, directly before Remove. The former
+    /// one-control Columns group was folded into Data, so there is no group id here to
+    /// name; the split's own gate is unchanged.
+    /// </remarks>
     internal const string ColumnsSplitButton = "spbColumnVisibility";
 
     /// <summary>
@@ -243,14 +243,24 @@ internal static class RibbonControlIds
     internal const string DateLabel = "ddnDateLabel";
 
     /// <summary>
-    /// The custom-style dropdown (<c>getEnabled</c> driven by workbook +
-    /// initialised + a single style-key row + at least one user-created
-    /// style key). R5.6a: items are the non-built-in keys of the
-    /// configuration style registry, projected at query time; assigning
-    /// writes the selected row's hidden <c>StyleKey</c> cell. The ribbon's
-    /// <c>Style</c> group carries it beside a <c>Custom style</c> row label.
+    /// Prefix for the custom-style MENU ROWS (R5.27 increment 3). Row <c>sty1</c> is the
+    /// <c>None</c> clear item; <c>styN</c> projects registry item <c>N-1</c>, and the row
+    /// hides itself once the index passes the registry count. The rows replaced the
+    /// <c>ddnCustomStyle</c> drop-down, which is why the style-key assignment is now one
+    /// click from the theme split's arrow instead of two.
     /// </summary>
-    internal const string CustomStyle = "ddnCustomStyle";
+    internal const string CustomStyleRowPrefix = "sty";
+
+    /// <summary>The number of projected custom-style menu rows (R5.27 increment 3).</summary>
+    internal const int CustomStyleRowCount = 20;
+
+    /// <summary>
+    /// The ordered custom-style row ids, <c>sty1</c>..<c>sty20</c>, for invalidation and
+    /// for the contract tests that pin the bank size.
+    /// </summary>
+    internal static IEnumerable<string> CustomStyleRowIds() =>
+        Enumerable.Range(1, CustomStyleRowCount)
+            .Select(index => CustomStyleRowPrefix + index.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
     /// The Expand all groups button (<c>getEnabled</c> driven by workbook +
@@ -311,6 +321,12 @@ internal static class RibbonControlIds
     /// </summary>
     internal const string PlotFinishCalendar = "btnPlotFinishCalendar";
 
+    // R5.27 increment 3 (owner instruction 2026-12-08): the increment-2 date splits,
+    // `spbPlotStart`/`mnuPlotStartDate` and `spbPlotFinish`/`mnuPlotFinishDate`, are
+    // reverted. The picker, its edit box and the Auto box are siblings again, so the
+    // four split/menu constants are gone with their controls; a stale reference is a
+    // compile error.
+
     /// <summary>The plot time-scale dropdown (<c>getEnabled</c> driven by workbook + initialised).</summary>
     internal const string PlotTimeScale = "ddnPlotTimeScale";
 
@@ -337,42 +353,114 @@ internal static class RibbonControlIds
     internal const string WorkdaySettings = "btnWorkDaySettings";
 
     /// <summary>
-    /// The Custom item inside the Size dropdown (R8.9).
+    /// The Custom row inside the Size menu (R8.9).
     /// </summary>
     /// <remarks>
-    /// <b>Not the settings value.</b> RibbonX ids are global across the tab, so this item
-    /// cannot use <c>Custom</c>: the margin dropdown already owns that id and the host
+    /// <b>Not the settings value.</b> RibbonX ids are global across the tab, so this row
+    /// cannot use <c>Custom</c>: the margin menu already owns that id and the host
     /// rejects the whole custom UI with "The ID 'Custom' is duplicated". The durable
     /// workbook value stays <c>SizePreset = Custom</c>, which this id only selects.
     /// </remarks>
     internal const string SizeCustomItem = "SizeCustom";
 
-    /// <summary>The custom-width edit box (R8.9).</summary>
-    internal const string SizeWidthCm = "edtSizeWidthCm";
+    /// <summary>
+    /// The size SPLIT (R5.27 increment 3): <see cref="SizeSetup"/> is its primary and
+    /// <c>mnuSize</c> is its single menu child.
+    /// </summary>
+    internal const string SizeSplit = "spbSize";
 
-    /// <summary>The plot margin combobox (<c>getEnabled</c> driven by workbook + initialised).</summary>
-    internal const string Margin = "ddnMargin";
+    /// <summary>The size split's menu (R5.27 increment 3).</summary>
+    internal const string SizeMenu = "mnuSize";
 
-    /// <summary>The custom-margin edit box (<c>getEnabled</c> driven by the margin preset being Custom).</summary>
-    internal const string MarginCm = "edtMarginCm";
+    /// <summary>
+    /// The size split's primary (R5.27 increment 3). A <c>button</c> in the split's
+    /// primary slot; it names the current value and its 1-argument callback chooses the
+    /// Size section.
+    /// </summary>
+    internal const string SizeSetup = "btnSizeSetup";
+
+    /// <summary>
+    /// The plot margin SPLIT (R5.27 increment 3): <see cref="MarginSetup"/> is its primary
+    /// and <c>mnuMargin</c> is its single menu child.
+    /// </summary>
+    internal const string MarginSplit = "spbMargin";
+
+    /// <summary>The margin split's menu (R5.27 increment 3).</summary>
+    internal const string MarginMenu = "mnuMargin";
+
+    /// <summary>
+    /// The margin split's primary (R5.27 increment 3). It names the current value and its
+    /// 1-argument callback chooses the Margin section; it stays live while the size is
+    /// Custom, which is how that state is left.
+    /// </summary>
+    internal const string MarginSetup = "btnMarginSetup";
+
+    /// <summary>
+    /// The plot width readout (R5.27 increment 3). A <c>labelControl</c>, never an
+    /// input: the width and height are outputs, and the custom width is edited in the
+    /// Page setup form.
+    /// </summary>
+    internal const string PlotWidthLabel = "lblPlotWidth";
 
     /// <summary>
     /// The plot height readout (R5.16a). A <c>labelControl</c>, never an input: the
-    /// old permanently-disabled edit box read as a broken field. The width has no
-    /// readout of its own since 2026-11-27: <see cref="SizeWidthCm"/>'s box stands in
-    /// its place in the same row.
+    /// old permanently-disabled edit box read as a broken field. R5.27 increment 3
+    /// stacks it below <see cref="PlotWidthLabel"/> in <c>boxPlotReadouts</c>.
     /// </summary>
     internal const string PlotHeight = "lblPlotHeight";
 
     /// <summary>
-    /// The output-size dropdown (R5.16a). Replaces the four preset buttons and
-    /// also shows the current preset; its item ids are the durable
-    /// <see cref="Core.SizePreset"/> keys.
+    /// The four fixed size preset row ids plus <see cref="SizeCustomItem"/>. Their ids are
+    /// the durable <see cref="Core.SizePreset"/> keys, so the row pick handler maps a row
+    /// id to a preset with no second table (R5.27 increment 3).
     /// </summary>
-    internal const string SizeDropdown = "ddnSize";
+    internal static readonly string[] SizePresetRowIds =
+    [
+        "A4Portrait",
+        "A4Landscape",
+        "Presentation16x9",
+        "Presentation4x3",
+    ];
+
+    /// <summary>The three fixed margin preset row ids (R5.27 increment 3).</summary>
+    internal static readonly string[] MarginPresetRowIds =
+    [
+        "Narrow",
+        "Normal",
+        "Wide",
+    ];
+
+    /// <summary>The custom-margin row id; the size equivalent is <see cref="SizeCustomItem"/>.</summary>
+    internal const string MarginCustomItem = "Custom";
 
     /// <summary>The Theme settings button (<c>getEnabled</c> driven by workbook + initialised).</summary>
+    /// <remarks>
+    /// R5.27 increment 3: the button is now the primary of <see cref="ThemeSettingsSplit"/>.
+    /// Its id, label, gate, keytip and callback are unchanged.
+    /// </remarks>
     internal const string ThemeSettings = "btnThemeSettings";
+
+    /// <summary>
+    /// The Theme settings SPLIT (R5.27 increment 3): <see cref="ThemeSettings"/> is its
+    /// primary and <see cref="CustomStylesEdit"/> is its single menu row.
+    /// </summary>
+    /// <remarks>
+    /// The split exists because the owner asked for the theme settings to be a split
+    /// button. A primary without a menu is schema-invalid, and the only honest menu row is
+    /// the dialog that manages the styles the custom-style drop-down assigns. The row
+    /// reuses <c>OnThemeSettingsClick</c>, so the arrow repeats the primary's command; the
+    /// duplication is the accepted cost recorded in the increment-3 plan (D3-1).
+    /// </remarks>
+    internal const string ThemeSettingsSplit = "spbThemeSettings";
+
+    /// <summary>The Theme settings split's menu (R5.27 increment 3).</summary>
+    internal const string ThemeSettingsMenu = "mnuThemeSettings";
+
+    /// <summary>
+    /// The "Custom styles..." menu row (R5.27 increment 3). It opens the same Theme
+    /// settings dialog as its primary and exists because the split must carry a menu.
+    /// </summary>
+    internal const string CustomStylesEdit = "btnCustomStylesEdit";
 
     /// <summary>The Chart title button (<c>getEnabled</c> driven by workbook + initialised).</summary>
     internal const string ChartTitle = "btnChartTitle";
@@ -392,8 +480,9 @@ internal static class RibbonControlIds
     internal const string GetStartedGroup = "grpGetStarted";
 
     /// <summary>
-    /// The Data group: Add activity, Add milestone, Elements, Remove. Repair moved to the
-    /// Sheet group on the owner's 2026-12-02 request.
+    /// The Data group: Add activity, Add milestone, Elements, Paste, Columns, Remove.
+    /// Repair moved to the Sheet group on the owner's 2026-12-02 request, and the former
+    /// Columns group and Undo paste were folded into this one (R5.27).
     /// </summary>
     internal const string DataGroup = "grpData";
 
@@ -403,17 +492,23 @@ internal static class RibbonControlIds
     /// </summary>
     internal const string OutlineGroup = "grpOutline";
 
-    /// <summary>The Labels group (description, date).</summary>
+    /// <summary>
+    /// The Format group (R5.27): chart title, theme settings, custom style, description
+    /// label and date label.
+    /// </summary>
+    /// <remarks>
+    /// The group's XML label changed from "Labels" to "Format" when the Style group was
+    /// folded into it. The id is deliberately unchanged: it is the key the visibility
+    /// truth table, the tab-order pins and the invalidation paths already use, and
+    /// renaming it would be a compile-time-only churn with no behaviour behind it.
+    /// </remarks>
     internal const string LabelsGroup = "grpLabels";
 
-    /// <summary>The Style group (row style, theme settings, chart title).</summary>
-    internal const string StyleThemeGroup = "grpStyleTheme";
-
-    /// <summary>The Chart group: plot dates and the time scale (R5.16a merge).</summary>
+    /// <summary>
+    /// The Chart group: plot dates, the time scale, the output size and margin rows, and
+    /// the duration display mode (R5.16a merge, extended by R5.27).
+    /// </summary>
     internal const string PlotAreaGroup = "grpPlotArea";
-
-    /// <summary>The Size group: output size, margin, and the dimension readouts.</summary>
-    internal const string PlotSizeGroup = "grpPlotSize";
 
     /// <summary>
     /// The Sheet group: the Fix split (Repair, Validate), refresh, warnings, the two lock
@@ -429,8 +524,20 @@ internal static class RibbonControlIds
     internal const string ExportGroup = "grpExport";
 
     /// <summary>
-    /// The Copy Editable button (R6.8): the Export group's first member, gated on
-    /// workbook + initialised + the Gantt sheet being active, like every chart command.
+    /// The Copy Editable / Send to PowerPoint SPLIT BUTTON (R5.27). Copy is the primary
+    /// because it works without PowerPoint; Send is its single menu row. Both run the
+    /// same export pipeline and share one gate, so the container and its primary disable
+    /// together and the arrow never stays live beside a dead primary.
+    /// </summary>
+    internal const string CopySendSplit = "spbCopySend";
+
+    /// <summary>The Copy Editable / Send to PowerPoint split button's menu (R5.27).</summary>
+    internal const string CopySendMenu = "mnuCopySend";
+
+    /// <summary>
+    /// The Copy Editable button (R6.8): the primary of the Export group's Copy/Send
+    /// split (R5.27), gated on workbook + initialised + the Gantt sheet being active,
+    /// like every chart command.
     /// </summary>
     internal const string CopyEditable = "btnCopyEditable";
 

@@ -29,6 +29,8 @@ public class AddRowRibbonTests
         // R5.16: three large add split buttons, then the paste split, then the large
         // Remove. Initialise moved to the first-run Get started group, and the Fix split
         // moved to the Sheet group on the owner's 2026-12-02 request.
+        // R5.27: the former Columns group folded into Data, so its split is the group's
+        // fifth split and sits directly before Remove.
         XElement[] splits = [.. group.Elements(ns + "splitButton")];
         Assert.Equal(
             [
@@ -36,6 +38,7 @@ public class AddRowRibbonTests
                 RibbonControlIds.AddMilestoneSplit,
                 RibbonControlIds.AddElementsSplit,
                 RibbonControlIds.PasteActivitiesSplit,
+                RibbonControlIds.ColumnsSplitButton,
             ],
             splits.Select(element => element.Attribute("id")?.Value));
         Assert.All(splits, element => Assert.Equal("large", element.Attribute("size")?.Value));
@@ -49,6 +52,7 @@ public class AddRowRibbonTests
                 "OnAddMilestoneClick",
                 "OnAddDelineatorClick",
                 "OnPasteActivitiesClick",
+                "OnColumnVisibilityToggleAll",
             ],
             splits.Select(element => element.Elements(ns + "button").First().Attribute("onAction")?.Value));
 
@@ -56,6 +60,20 @@ public class AddRowRibbonTests
             group.Elements(ns + "button"),
             button => button.Attribute("id")?.Value == RibbonControlIds.Remove);
         Assert.Equal("large", remove.Attribute("size")?.Value);
+
+        // R5.27: Undo paste is no longer a top-level Data control; it is the Paste split's
+        // last menu row, after a separator, with its id, gate and keytip unchanged. Pinned
+        // here so a later layout pass cannot quietly drop it.
+        Assert.DoesNotContain(
+            group.Elements(ns + "button"),
+            button => button.Attribute("id")?.Value == RibbonControlIds.UndoPaste);
+        XElement pasteMenu = Assert.Single(
+            doc.Descendants(ns + "menu"),
+            menu => menu.Attribute("id")?.Value == RibbonControlIds.PasteActivitiesMenu);
+        Assert.Equal(
+            [RibbonControlIds.PasteWithPreview, RibbonControlIds.UndoPaste],
+            pasteMenu.Elements(ns + "button").Select(button => button.Attribute("id")?.Value));
+        Assert.Single(pasteMenu.Elements(ns + "menuSeparator"));
 
         Assert.DoesNotContain(
             group.Descendants(ns + "button"),
@@ -395,7 +413,7 @@ public class AddRowRibbonTests
             (
                 "entCustomActivity",
                 "Style-defined span",
-                "Needs a style key from the Style group. Reads Start and Finish; an unknown key is an error, never a fallback."),
+                "Needs a style key from the Format group. Reads Start and Finish; an unknown key is an error, never a fallback."),
             (
                 "entDelayEvent",
                 "Delay span",
@@ -435,7 +453,7 @@ public class AddRowRibbonTests
             (
                 "entCustomMilestone",
                 "Style-defined milestone",
-                "Needs a style key from the Style group. A diamond at its Start date; an unknown key is an error, never a fallback."),
+                "Needs a style key from the Format group. A diamond at its Start date; an unknown key is an error, never a fallback."),
             (
                 "entDelineator",
                 "Full-height date line",

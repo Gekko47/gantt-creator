@@ -174,13 +174,20 @@ public sealed partial class GanttRibbonXmlTests
             RibbonControlIds.MoveDown,
             RibbonControlIds.RefreshSheet,
             RibbonControlIds.ThemeSettings,
+            // R5.27 increment 3: the theme split and its menu row are gated too.
+            RibbonControlIds.ThemeSettingsSplit,
+            RibbonControlIds.CustomStylesEdit,
             RibbonControlIds.ChartTitle,
             RibbonControlIds.PlotStartDate,
             RibbonControlIds.PlotFinishDate,
             RibbonControlIds.PlotTimeScale,
-            RibbonControlIds.Margin,
-            RibbonControlIds.MarginCm,
-            RibbonControlIds.SizeDropdown,
+            // R5.27 increment 3: the two split containers and their primaries are gated
+            // too. The preset menu rows are plain buttons with no getEnabled, and the
+            // retired size/margin edit boxes went with the read-only labelControls.
+            RibbonControlIds.MarginSplit,
+            RibbonControlIds.MarginSetup,
+            RibbonControlIds.SizeSplit,
+            RibbonControlIds.SizeSetup,
         })
         {
             var matches = doc.Descendants(ns + "button")

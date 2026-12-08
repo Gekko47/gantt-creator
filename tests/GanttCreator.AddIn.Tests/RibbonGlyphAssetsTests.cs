@@ -184,22 +184,37 @@ public sealed class RibbonGlyphAssetsTests
     }
 
     [Fact]
-    public void The_size_dropdown_carries_no_glyph()
+    public void The_size_and_margin_primaries_carry_a_glyph_and_every_menu_row_carries_no_picture()
     {
-        // The owner ruled that Size should not show an icon: it is a text dropdown beside
-        // an inline label, and a picture there only crowds the row. CT_Item has no
-        // getImage either, so the four preset rows carry no picture at all.
+        // R5.27 increment 3: the split PRIMARIES are the ribbon controls, so they carry
+        // the glyph; the preset rows are menu children and carry no picture, because a
+        // picture there only crowds the list. Replaces `The_size_dropdown_carries_no_glyph`,
+        // which pinned the now-retired drop-down, and then its gallery form.
         XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(_workbookRibbonId));
 
-        XElement dropDown = doc.Descendants(_customUiNamespace + "dropDown")
-            .Single(element => (string?)element.Attribute("id") == "ddnSize");
+        foreach (string id in new[] { "btnSizeSetup", "btnMarginSetup" })
+        {
+            XElement primary = doc.Descendants(_customUiNamespace + "button")
+                .Single(element => (string?)element.Attribute("id") == id);
+            Assert.Equal("GetGlyph", (string?)primary.Attribute("getImage"));
+            Assert.Null(primary.Attribute("imageMso"));
+        }
 
-        Assert.Null(dropDown.Attribute("getImage"));
-        Assert.Null(dropDown.Attribute("imageMso"));
+        foreach (string menuId in new[] { "mnuSize", "mnuMargin" })
+        {
+            XElement menu = doc.Descendants(_customUiNamespace + "menu")
+                .Single(element => (string?)element.Attribute("id") == menuId);
+            Assert.Null(menu.Attribute("getImage"));
+            Assert.Null(menu.Attribute("imageMso"));
 
-        Assert.All(
-            dropDown.Elements(_customUiNamespace + "item"),
-            item => Assert.Null(item.Attribute("imageMso")));
+            Assert.All(
+                menu.Elements(_customUiNamespace + "button"),
+                row =>
+                {
+                    Assert.Null(row.Attribute("getImage"));
+                    Assert.Null(row.Attribute("imageMso"));
+                });
+        }
     }
 
     [Fact]

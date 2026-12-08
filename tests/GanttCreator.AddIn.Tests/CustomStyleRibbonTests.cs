@@ -1,3 +1,4 @@
+using System.Globalization;
 using ExcelDna.Integration.CustomUI;
 using GanttCreator.Core;
 using GanttCreator.Office;
@@ -64,6 +65,13 @@ public sealed class CustomStyleRibbonTests : IDisposable
     private static RibbonStateService ArmWithRow(
         TestSelectionIdentifier selection,
         GanttRowDto row,
+        params string[] customKeys) =>
+        ArmWithRow(RibbonStateService.Instance, selection, row, customKeys);
+
+    private static RibbonStateService ArmWithRow(
+        RibbonStateService service,
+        TestSelectionIdentifier selection,
+        GanttRowDto row,
         params string[] customKeys)
     {
         var definitions = new List<GanttStyleDefinition>
@@ -81,7 +89,6 @@ public sealed class CustomStyleRibbonTests : IDisposable
                 EntityColourCapability.StyleDefined));
         }
 
-        var service = RibbonStateService.Instance;
         service.SetApplicationAdapter(new TestExcelApplicationAdapter());
         service.SetSelectionIdentifier(selection);
         service.SetRibbon(null);
@@ -105,8 +112,13 @@ public sealed class CustomStyleRibbonTests : IDisposable
 
     private static SelectionFacts SingleRow() => new(true, true, 1, false, 1);
 
+    // R5.27 increment 3 (owner ruling 2026-12-08): the custom-style control is a bank of
+    // menu rows (sty1..sty20), not the retired ddnCustomStyle drop-down. Each old
+    // dropdown-enablement fact is re-expressed against the menu's availability predicate
+    // and row 1's projected visibility; the subject and the assertion strength are the
+    // same, the control that carries them is the row.
     [Fact]
-    public void The_dropdown_is_disabled_when_the_selection_is_not_one_body_row()
+    public void The_style_menu_is_unavailable_when_the_selection_is_not_one_body_row()
     {
         var selection = new TestSelectionIdentifier
         {
@@ -117,11 +129,12 @@ public sealed class CustomStyleRibbonTests : IDisposable
             Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
             "MyStyle");
 
-        Assert.False(service.GetEnabled(RibbonControlIds.CustomStyle));
+        Assert.False(service.IsCustomStyleMenuAvailable());
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
     }
 
     [Fact]
-    public void The_dropdown_is_enabled_for_a_single_custom_activity_row_with_custom_styles()
+    public void The_style_menu_is_available_for_a_single_custom_activity_row_with_custom_styles()
     {
         var selection = new TestSelectionIdentifier { Facts = SingleRow() };
         var service = ArmWithRow(
@@ -129,28 +142,30 @@ public sealed class CustomStyleRibbonTests : IDisposable
             Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
             "MyStyle");
 
-        Assert.True(service.GetEnabled(RibbonControlIds.CustomStyle));
+        Assert.True(service.IsCustomStyleMenuAvailable());
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
     }
 
     [Fact]
-    public void The_dropdown_is_enabled_for_a_single_custom_milestone_row()
+    public void The_style_menu_is_available_for_a_single_custom_milestone_row()
     {
         // R5.6a: Custom Milestone is a style-key type exactly as Custom
-        // Activity is, so the assignment control enables for it too.
+        // Activity is, so the assignment rows enable for it too.
         var selection = new TestSelectionIdentifier { Facts = SingleRow() };
         var service = ArmWithRow(
             selection,
             Row(EntityTypeCatalog.Format(GanttEntityType.CustomMilestone), null),
             "MyStyle");
 
-        Assert.True(service.GetEnabled(RibbonControlIds.CustomStyle));
+        Assert.True(service.IsCustomStyleMenuAvailable());
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
     }
 
     [Fact]
-    public void The_dropdown_is_disabled_when_no_custom_style_exists()
+    public void The_style_menu_is_unavailable_when_no_custom_style_exists()
     {
         // Positive test for the empty-options gate: only built-ins are
-        // registered, so the options are empty and the dropdown greys out
+        // registered, so the options are empty and every row is hidden
         // rather than presenting an empty list.
         var selection = new TestSelectionIdentifier { Facts = SingleRow() };
         var service = ArmWithRow(
@@ -158,11 +173,12 @@ public sealed class CustomStyleRibbonTests : IDisposable
             Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null));
 
         Assert.Equal(1, service.GetCustomStyleCount()); // the leading <c>None</c> clear item
-        Assert.False(service.GetEnabled(RibbonControlIds.CustomStyle));
+        Assert.False(service.IsCustomStyleMenuAvailable());
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
     }
 
     [Fact]
-    public void The_dropdown_is_disabled_for_a_non_style_type_even_with_custom_styles()
+    public void The_style_menu_is_unavailable_for_a_non_style_type_even_with_custom_styles()
     {
         var selection = new TestSelectionIdentifier { Facts = SingleRow() };
         var service = ArmWithRow(
@@ -170,11 +186,12 @@ public sealed class CustomStyleRibbonTests : IDisposable
             Row(EntityTypeCatalog.Format(GanttEntityType.AsPlannedActivity), null),
             "MyStyle");
 
-        // The control is disabled because the selection is not on a
+        // The rows are hidden because the selection is not on a
         // style-key row (Custom Activity / Custom Milestone), even though
-        // custom styles exist in the catalogue. The dropdown's item list
-        // always reflects the current catalogue: None + MyStyle = 2 items.
-        Assert.False(service.GetEnabled(RibbonControlIds.CustomStyle));
+        // custom styles exist in the catalogue. The item list always
+        // reflects the current catalogue: None + MyStyle = 2 items.
+        Assert.False(service.IsCustomStyleMenuAvailable());
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
         Assert.Equal(2, service.GetCustomStyleCount()); // None + MyStyle
     }
 
@@ -353,10 +370,14 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleItemLabel(control, 0, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleSelectedIndex(control, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.OnCustomStyleChange(control, "MyStyle", null!));
+        // R5.27 increment 3: the three row callbacks carry the same guard.
+        Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowLabel(control, null!));
+        Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowVisible(control, null!));
+        Assert.Throws<ArgumentNullException>(() => GanttRibbon.OnCustomStyleRowPick(control, null!));
     }
 
     [Fact]
-    public void An_unarmed_service_reports_an_empty_dropdown_rather_than_throwing()
+    public void An_unarmed_service_reports_an_empty_style_list_rather_than_throwing()
     {
         var control = new Mock<IRibbonControl>().Object;
         var service = new RibbonStateService();
@@ -365,6 +386,113 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.Equal(0, GanttRibbon.GetCustomStyleSelectedIndex(control, service));
         Assert.Equal("None", GanttRibbon.GetCustomStyleItemLabel(control, 0, service));
         Assert.Equal("None", GanttRibbon.GetCustomStyleItemID(control, 0, service));
+        Assert.Equal("None", GanttRibbon.GetCustomStyleRowLabel(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+    }
+
+    /// <summary>
+    /// R5.27 increment 3: row 1 projects the <c>None</c> clear item, the next rows follow
+    /// the registry, and a row whose index reaches the count projects an empty label. The
+    /// old dropdown's item-id/item-label pair is the same projection, now addressed by row.
+    /// </summary>
+    [Fact]
+    public void The_style_row_label_projects_none_then_the_registry_and_empty_past_the_count()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "Alpha", "Beta");
+
+        Assert.Equal(RibbonDropdownProjection.NoneLabel, GanttRibbon.GetCustomStyleRowLabel(StyleRow(1), service));
+        Assert.Equal("Alpha", GanttRibbon.GetCustomStyleRowLabel(StyleRow(2), service));
+        Assert.Equal("Beta", GanttRibbon.GetCustomStyleRowLabel(StyleRow(3), service));
+        Assert.Equal(string.Empty, GanttRibbon.GetCustomStyleRowLabel(StyleRow(4), service));
+        Assert.Equal(
+            string.Empty,
+            GanttRibbon.GetCustomStyleRowLabel(StyleRow(RibbonControlIds.CustomStyleRowCount), service));
+    }
+
+    /// <summary>
+    /// R5.27 increment 3: the rows are hidden without a style selection and offered only
+    /// while the index is inside the current style list. This is the row's replacement for
+    /// the old dropdown's <c>getEnabled</c> fact, and it pins the hidden-not-greyed rule.
+    /// </summary>
+    [Fact]
+    public void The_style_rows_are_hidden_without_a_style_selection_and_offered_for_a_real_row()
+    {
+        var noSelection = new TestSelectionIdentifier
+        {
+            Facts = new SelectionFacts(true, false, null, true, 0),
+        };
+        var unavailable = ArmWithRow(
+            noSelection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "MyStyle");
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), unavailable));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), unavailable));
+
+        RibbonStateService.Reset();
+
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var available = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "MyStyle");
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), available));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), available));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(3), available));
+    }
+
+    /// <summary>
+    /// R5.27 increment 3 positive control: a row inside the list assigns the key its index
+    /// maps to, and a row past the count assigns nothing. The production setter runs the
+    /// workbook command, so the seam records the key instead of writing a cell.
+    /// </summary>
+    [Fact]
+    public void The_style_row_pick_assigns_the_mapped_key_and_refuses_an_index_past_the_count()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = new RecordingStyleService();
+        ArmWithRow(
+            service,
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "Alpha", "Beta");
+
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(2), service);
+        Assert.Equal(["Alpha"], service.Assigned);
+
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(3), service);
+        Assert.Equal(["Alpha", "Beta"], service.Assigned);
+
+        // sty4 is past None+Alpha+Beta: it names no registry item, so nothing is assigned.
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(4), service);
+        Assert.Equal(["Alpha", "Beta"], service.Assigned);
+
+        // An id outside the bank is refused by the same index guard.
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(RibbonControlIds.CustomStyleRowCount + 1), service);
+        Assert.Equal(["Alpha", "Beta"], service.Assigned);
+    }
+
+    /// <summary>The menu row for a 1-based <c>styN</c> id.</summary>
+    private static IRibbonControl StyleRow(int row)
+    {
+        var control = new Mock<IRibbonControl>();
+        control.SetupGet(item => item.Id)
+            .Returns(RibbonControlIds.CustomStyleRowPrefix + row.ToString(CultureInfo.InvariantCulture));
+        return control.Object;
+    }
+
+    /// <summary>
+    /// Records the style key the row-pick handler assigns, so the routing fact needs no
+    /// Excel session: the production body runs the workbook command, which has no seam.
+    /// </summary>
+    private sealed class RecordingStyleService : RibbonStateService
+    {
+        internal List<string?> Assigned { get; } = [];
+
+        internal override void SetCustomStyleKey(string? styleKey) => Assigned.Add(styleKey);
     }
 
     private static readonly GanttChartRef Chart =

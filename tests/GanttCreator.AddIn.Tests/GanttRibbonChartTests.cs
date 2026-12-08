@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq;
+using System.Windows.Forms;
 using System.Xml.Linq;
 using ExcelDna.Integration.CustomUI;
 using GanttCreator.Core;
@@ -36,12 +37,31 @@ public sealed class GanttRibbonChartTests
             .Single(element => element.Attribute("id")?.Value == RibbonControlIds.PlotAreaGroup);
         Assert.Equal("Chart", group.Attribute("label")?.Value);
 
-        var labelIds = group.Descendants(ns + "labelControl")
-            .Select(element => element.Attribute("id")?.Value)
-            .ToList();
+        // R5.27: the date/scale rows and the size/margin rows are two vertical columns of
+        // the same group, so each column's captions are pinned where they live rather than
+        // as one flat list. The checks below stay scoped to the group and are unchanged.
+        XElement dates = Assert.Single(
+            group.Elements(ns + "box"),
+            element => (string?)element.Attribute("id") == "boxChartDates");
+        Assert.Equal("vertical", (string?)dates.Attribute("boxStyle"));
         Assert.Equal(
             ["lblPlotStartDate", "lblPlotFinishDate", "lblPlotTimeScale"],
-            labelIds);
+            dates.Descendants(ns + "labelControl").Select(element => element.Attribute("id")?.Value));
+
+        XElement size = Assert.Single(
+            group.Elements(ns + "box"),
+            element => (string?)element.Attribute("id") == "boxChartSize");
+        Assert.Equal("vertical", (string?)size.Attribute("boxStyle"));
+        // R5.27 increment 3 (owner ruling 2026-12-08): the lblSize/lblMargin captions are
+        // retired; the two values project through their split primaries, and only the two
+        // stacked dimension readouts remain labelControls. Successor to the old four-label
+        // list; it pins the absence of the captions in the same assertion.
+        Assert.Equal(
+            ["lblPlotWidth", "lblPlotHeight"],
+            size.Descendants(ns + "labelControl").Select(element => element.Attribute("id")?.Value));
+        Assert.DoesNotContain(
+            size.Descendants(ns + "labelControl"),
+            element => element.Attribute("id")?.Value is "lblSize" or "lblMargin");
 
         XElement startCheck = group.Descendants(ns + "checkBox")
             .Single(element => element.Attribute("id")?.Value == "chkPlotStartAuto");
@@ -99,7 +119,18 @@ public sealed class GanttRibbonChartTests
         Assert.Null(dropdown.Attribute("getSelectedIndex"));
         Assert.Equal("GetEnabled", dropdown.Attribute("getEnabled")?.Value);
         Assert.Equal("OnTimeScaleChange", dropdown.Attribute("onAction")?.Value);
-        Assert.Single(group.Descendants(ns + "dropDown"));
+
+        // R5.27 increment 3 (owner ruling 2026-12-08): the output-size and margin controls
+        // are split buttons whose menus are plain preset rows, so the group declares
+        // exactly one dropDown — the time scale — and no gallery at all. This is stronger
+        // than the old three-drop-down pin: a second drop-down and a stray gallery both fail.
+        Assert.Equal(
+            [RibbonControlIds.PlotTimeScale],
+            group.Descendants(ns + "dropDown").Select(element => element.Attribute("id")?.Value));
+        Assert.Empty(group.Descendants(ns + "gallery"));
+        Assert.Single(
+            group.Descendants(ns + "dropDown"),
+            element => (string?)element.Attribute("onAction") == "OnTimeScaleChange");
 
         Assert.Equal(
             ["Month (MM)", "Month (MMM)", "Quarter", "Week"],
@@ -115,81 +146,110 @@ public sealed class GanttRibbonChartTests
     }
 
     [Fact]
-    public void PlotSize_group_declares_dimensions_presets_and_margin()
+    public void Chart_size_column_declares_size_and_margin_splits_and_live_readouts()
     {
-        // R5.2: the plot-size group carries the read-only width/
-        // height displays (getText only — they are outputs, never
-        // inputs), the four output-size preset buttons, and the
-        // margin combobox with its custom-centimetre edit box.
-        // The width/height boxes are permanently disabled through
-        // the dedicated GetPlotDimensionsEnabled getter (R5.2 D4);
-        // the preset buttons are gated on the shared workbook fact;
-        // the custom-cm box is gated on the margin being Custom.
+        // R5.27 increment 3 (owner instruction 2026-12-08): the size column is two split
+        // rows and one stacked read-out column. Each primary names its current value, the
+        // two retired captions are gone, and no editable control remains in the column.
+        // R5.27: the retired "Size" group folded into Chart, so the container under test is
+        // the boxChartSize column inside grpPlotArea, not a group of its own.
         string xml = Ribbon.GetCustomUI(WorkbookRibbonId)!;
         XDocument doc = XDocument.Parse(xml);
         XNamespace ns = NamespaceCustomUI2010;
 
-        XElement group = doc.Descendants(ns + "group")
-            .Single(element => element.Attribute("id")?.Value == "grpPlotSize");
-        Assert.Equal("Size", group.Attribute("label")?.Value);
+        XElement group = Assert.Single(
+            doc.Descendants(ns + "box"),
+            element => element.Attribute("id")?.Value == "boxChartSize");
+        Assert.Equal("vertical", group.Attribute("boxStyle")?.Value);
+        Assert.Equal(
+            RibbonControlIds.PlotAreaGroup,
+            group.Parent?.Attribute("id")?.Value);
 
-        // Owner ruling 2026-11-27: the width label is gone and the width box stands in its
-        // place in the same row, so a preset shows its live width in a disabled field that
-        // becomes editable for Custom. The height stays a read-only label.
-        XElement widthBox = group.Descendants(ns + "editBox")
-            .Single(element => element.Attribute("id")?.Value == RibbonControlIds.SizeWidthCm);
-        Assert.Equal("GetSizeWidthCm", widthBox.Attribute("getText")?.Value);
-        Assert.Equal("GetSizeWidthCmEnabled", widthBox.Attribute("getEnabled")?.Value);
-        Assert.Equal("OnSizeWidthCmChange", widthBox.Attribute("onChange")?.Value);
+        // The two caption labels are retired: the closed-state value lives on the split
+        // primary (asserted below), so no second label can disagree with it.
         Assert.DoesNotContain(
             group.Descendants(ns + "labelControl"),
-            element => element.Attribute("id")?.Value == "lblPlotWidth");
+            element => element.Attribute("id")?.Value is "lblSize" or "lblMargin");
 
-        XElement heightLabel = group.Descendants(ns + "labelControl")
-            .Single(element => element.Attribute("id")?.Value == "lblPlotHeight");
-        Assert.Equal("GetPlotHeightLabel", heightLabel.Attribute("getLabel")?.Value);
+        // The two dimensions are read-only labels stacked in one vertical box.
+        XElement readouts = Assert.Single(
+            group.Elements(ns + "box"),
+            element => element.Attribute("id")?.Value == "boxPlotReadouts");
+        Assert.Equal("vertical", readouts.Attribute("boxStyle")?.Value);
+        Assert.Equal(
+            [RibbonControlIds.PlotWidthLabel, RibbonControlIds.PlotHeight],
+            readouts.Elements(ns + "labelControl").Select(element => element.Attribute("id")?.Value));
+        Assert.Equal(
+            ["GetPlotWidthLabel", "GetPlotHeightLabel"],
+            readouts.Elements(ns + "labelControl").Select(element => element.Attribute("getLabel")?.Value));
 
+        // The retirement is pinned as an absence: the two edit boxes and every caption
+        // that only described them must not reappear.
+        Assert.Empty(group.Descendants(ns + "editBox"));
         Assert.DoesNotContain(
-            group.Descendants(ns + "editBox"),
-            element => element.Attribute("id")?.Value is "edtPlotWidth" or "edtPlotHeight");
+            group.Descendants(ns + "labelControl"),
+            element => element.Attribute("id")?.Value
+                is "lblSizeWidth" or "lblSizeWidthUnit" or "lblMarginUnit");
 
-        // The four preset rows carry the durable SizePreset keys; the Custom row cannot,
-        // because RibbonX ids are global and the margin dropdown already owns "Custom".
-        XElement sizeDropdown = group.Descendants(ns + "dropDown")
-            .Single(element => element.Attribute("id")?.Value == RibbonControlIds.SizeDropdown);
-        Assert.Equal("GetSize", sizeDropdown.Attribute("getSelectedItemIndex")?.Value);
-        Assert.Equal("OnSizeChange", sizeDropdown.Attribute("onAction")?.Value);
+        // R5.27 increment 3: Size is a split whose menu is the flat preset list. The
+        // primary names the current size and opens the form; every row is a plain button
+        // whose id is the durable SizePreset key, so one 1-argument handler needs no index.
+        Assert.Empty(group.Descendants(ns + "gallery"));
+        XElement sizeSplit = Assert.Single(
+            group.Descendants(ns + "splitButton"),
+            element => element.Attribute("id")?.Value == RibbonControlIds.SizeSplit);
+        Assert.Equal("large", sizeSplit.Attribute("size")?.Value);
+        Assert.Equal("GetEnabled", sizeSplit.Attribute("getEnabled")?.Value);
+        XElement sizePrimary = Assert.Single(sizeSplit.Elements(ns + "button"));
+        Assert.Equal(RibbonControlIds.SizeSetup, sizePrimary.Attribute("id")?.Value);
+        Assert.Equal("GetSizeCaptionLabel", sizePrimary.Attribute("getLabel")?.Value);
+        Assert.Equal("OnPageSetupClick", sizePrimary.Attribute("onAction")?.Value);
+        Assert.Equal("GetGlyph", sizePrimary.Attribute("getImage")?.Value);
+        Assert.Null(sizePrimary.Attribute("size"));
+
+        XElement sizeMenu = Assert.Single(sizeSplit.Elements(ns + "menu"));
+        Assert.Equal(RibbonControlIds.SizeMenu, sizeMenu.Attribute("id")?.Value);
+        // The four fixed rows carry the durable SizePreset keys; the Custom row cannot,
+        // because RibbonX ids are global and the margin menu already owns "Custom".
         Assert.Equal(
             ["A4Portrait", "A4Landscape", "Presentation16x9", "Presentation4x3", RibbonControlIds.SizeCustomItem],
-            sizeDropdown.Descendants(ns + "item").Select(element => element.Attribute("id")?.Value));
-        Assert.DoesNotContain(
-            group.Descendants(ns + "button"),
-            element => element.Attribute("onAction")?.Value == "OnPresetClick");
+            sizeMenu.Elements(ns + "button").Select(element => element.Attribute("id")?.Value));
+        Assert.Equal(
+            ["sepSizeCustom"],
+            sizeMenu.Elements(ns + "menuSeparator").Select(element => element.Attribute("id")?.Value));
+        Assert.All(
+            sizeMenu.Elements(ns + "button"),
+            row => Assert.Equal("OnPresetRowPick", row.Attribute("onAction")?.Value));
 
-        XElement marginDropdown = group.Descendants(ns + "dropDown")
-            .Single(element => element.Attribute("id")?.Value == "ddnMargin");
-        Assert.Equal("GetMargin", marginDropdown.Attribute("getSelectedItemIndex")?.Value);
-        Assert.Null(marginDropdown.Attribute("getSelectedIndex"));
-        Assert.Equal("GetMarginEnabled", marginDropdown.Attribute("getEnabled")?.Value);
-        Assert.Equal("OnMarginChange", marginDropdown.Attribute("onAction")?.Value);
-        var marginLabels = marginDropdown.Descendants(ns + "item")
+        XElement marginSplit = Assert.Single(
+            group.Descendants(ns + "splitButton"),
+            element => element.Attribute("id")?.Value == RibbonControlIds.MarginSplit);
+        Assert.Equal("large", marginSplit.Attribute("size")?.Value);
+        Assert.Equal("GetEnabled", marginSplit.Attribute("getEnabled")?.Value);
+        XElement marginPrimary = Assert.Single(marginSplit.Elements(ns + "button"));
+        Assert.Equal(RibbonControlIds.MarginSetup, marginPrimary.Attribute("id")?.Value);
+        Assert.Equal("GetMarginCaptionLabel", marginPrimary.Attribute("getLabel")?.Value);
+        Assert.Equal("OnPageSetupClick", marginPrimary.Attribute("onAction")?.Value);
+        Assert.Equal("GetGlyph", marginPrimary.Attribute("getImage")?.Value);
+        Assert.Null(marginPrimary.Attribute("size"));
+
+        XElement marginMenu = Assert.Single(marginSplit.Elements(ns + "menu"));
+        Assert.Equal(RibbonControlIds.MarginMenu, marginMenu.Attribute("id")?.Value);
+        Assert.Equal(
+            [.. RibbonControlIds.MarginPresetRowIds, RibbonControlIds.MarginCustomItem],
+            marginMenu.Elements(ns + "button").Select(element => element.Attribute("id")?.Value));
+        Assert.Equal(
+            ["sepMarginCustom"],
+            marginMenu.Elements(ns + "menuSeparator").Select(element => element.Attribute("id")?.Value));
+        Assert.All(
+            marginMenu.Elements(ns + "button"),
+            row => Assert.Equal("OnPresetRowPick", row.Attribute("onAction")?.Value));
+        var marginLabels = marginMenu.Elements(ns + "button")
             .Select(element => element.Attribute("label")?.Value)
             .ToList();
         Assert.Equal(
-            ["Narrow (0.635 cm)", "Normal (1.78 cm)", "Wide (2.54 cm)", "Custom"],
+            ["Narrow (0.635 cm)", "Normal (1.78 cm)", "Wide (2.54 cm)", "Custom margin..."],
             marginLabels);
-
-        XElement marginCmBox = group.Descendants(ns + "editBox")
-            .Single(element => element.Attribute("id")?.Value == "edtMarginCm");
-        Assert.Equal("GetMarginCm", marginCmBox.Attribute("getText")?.Value);
-        Assert.Equal("GetMarginCmEnabled", marginCmBox.Attribute("getEnabled")?.Value);
-        Assert.Equal("OnMarginCmChange", marginCmBox.Attribute("onChange")?.Value);
-
-        XElement sizeWidthBox = group.Descendants(ns + "editBox")
-            .Single(element => element.Attribute("id")?.Value == RibbonControlIds.SizeWidthCm);
-        Assert.Equal("GetSizeWidthCm", sizeWidthBox.Attribute("getText")?.Value);
-        Assert.Equal("GetSizeWidthCmEnabled", sizeWidthBox.Attribute("getEnabled")?.Value);
-        Assert.Equal("OnSizeWidthCmChange", sizeWidthBox.Attribute("onChange")?.Value);
 
         // R8.9 is width-only: the withdrawn height box and the custom readout must not
         // reappear. Pinning their absence is what makes a re-introduction a test failure
@@ -381,9 +441,8 @@ public sealed class GanttRibbonChartTests
     }
 
     /// <summary>
-    /// The margin commit path forwards the selected item id
-    /// through the closed-set parser: an exact ordinal match
-    /// persists the preset, so the combobox and the stored
+    /// The margin commit path forwards the selected item id through the closed-set
+    /// parser: an exact ordinal match persists the preset, so the gallery and the stored
     /// setting cannot disagree.
     /// </summary>
     [Fact]
@@ -392,9 +451,27 @@ public sealed class GanttRibbonChartTests
         var service = new RibbonStateService();
         service.SetCatalogueWriter(null);
 
+        GanttRibbon.OnMarginChange(null, "Wide", service);
+
+        Assert.Equal(GanttPlotMargin.Wide, service.GetMargin());
+    }
+
+    /// <summary>
+    /// R5.27 increment 3: the Custom item opens the Page setup form on the Margin
+    /// section with Custom preselected instead of switching the stored margin
+    /// immediately. The form's OK is the only writer, so a cancelled dialog leaves the
+    /// stored preset untouched.
+    /// </summary>
+    [Fact]
+    public void OnMarginChange_custom_opens_the_page_setup_form_on_the_margin_section()
+    {
+        var service = new StubPageSetupDialogService();
+
         GanttRibbon.OnMarginChange(null, "Custom", service);
 
-        Assert.Equal(GanttPlotMargin.Custom, service.GetMargin());
+        Assert.Equal(PageSetupSection.Margin, service.OpenedSection);
+        Assert.True(service.OpenedSelectCustom);
+        Assert.Equal(GanttPlotMargins.Default, service.GetMargin());
     }
 
     /// <summary>
@@ -414,46 +491,12 @@ public sealed class GanttRibbonChartTests
     }
 
     /// <summary>
-    /// The custom-margin commit path parses the edited text
-    /// with the invariant culture and forwards the centimetre
-    /// value, so a locale-independent commit persists the
-    /// typed margin.
-    /// </summary>
-    [Fact]
-    public void OnMarginCmChange_forwards_the_parsed_cm_to_the_service()
-    {
-        var service = new RibbonStateService();
-        service.SetCatalogueWriter(null);
-
-        GanttRibbon.OnMarginCmChange(null, "2.5", service);
-
-        Assert.Equal(2.5, service.GetMarginCm());
-    }
-
-    /// <summary>
-    /// An unparsable commit is a no-op, so a partial keystroke
-    /// cannot corrupt the stored margin: the previous value
-    /// survives.
-    /// </summary>
-    [Fact]
-    public void OnMarginCmChange_refuses_an_unparsable_value()
-    {
-        var service = new RibbonStateService();
-        service.SetCatalogueWriter(null);
-        service.SetMarginCm(1.0);
-
-        GanttRibbon.OnMarginCmChange(null, "abc", service);
-
-        Assert.Equal(1.0, service.GetMarginCm());
-    }
-
-    /// <summary>
-    /// Excel's <c>dropDown.onAction</c> contract passes the control, the chosen
-    /// item id and its index. The item id selects the preset, so choosing A4
-    /// landscape stores it and the width/height displays and the next Refresh
-    /// agree. The control's own id is deliberately a different value here: the
-    /// contract is the item id, and reading <c>control.Id</c> was the live
-    /// defect this test now prevents.
+    /// The size handler forwards the chosen item id and never reads the control's own id.
+    /// The item id selects the preset, so choosing A4 landscape stores it and the
+    /// width/height displays and the next Refresh agree. The control's own id is
+    /// deliberately a different value here: the contract is the item id, and reading
+    /// <c>control.Id</c> was the live defect this test now prevents. R5.27 increment 3
+    /// replaces the gallery's id with the size menu's id on the control, not on the id.
     /// </summary>
     [Fact]
     public void OnSizeChange_routes_the_selected_item_id_to_the_service()
@@ -461,7 +504,7 @@ public sealed class GanttRibbonChartTests
         var service = new RibbonStateService();
         service.SetCatalogueWriter(null);
         var control = new Mock<IRibbonControl>();
-        control.SetupGet(c => c.Id).Returns(RibbonControlIds.SizeDropdown);
+        control.SetupGet(c => c.Id).Returns(RibbonControlIds.SizeMenu);
 
         GanttRibbon.OnSizeChange(control.Object, "A4Landscape", service);
 
@@ -480,27 +523,31 @@ public sealed class GanttRibbonChartTests
         service.SetCatalogueWriter(null);
         service.SetPreset(SizePresets.A4Landscape);
         var control = new Mock<IRibbonControl>();
-        control.SetupGet(c => c.Id).Returns(RibbonControlIds.SizeDropdown);
+        control.SetupGet(c => c.Id).Returns(RibbonControlIds.SizeMenu);
 
         GanttRibbon.OnSizeChange(control.Object, "A3", service);
 
         Assert.Equal(SizePresets.A4Landscape, service.GetPreset());
     }
 
-    /// <summary>R8.9: selecting Custom enters the custom size mode.</summary>
+    /// <summary>
+    /// R5.27 increment 3: the Size gallery's Custom item opens the Page setup form on
+    /// the Size section with Custom preselected; the form's width prefill is the live
+    /// composition width, which is the behaviour SetCustomSizeMode provided.
+    /// </summary>
     [Fact]
-    public void OnSizeChange_custom_enters_custom_mode()
+    public void OnSizeChange_custom_opens_the_page_setup_form_on_the_size_section()
     {
-        var service = new RibbonStateService();
-        service.SetCatalogueWriter(null);
+        var service = new StubPageSetupDialogService();
 
         GanttRibbon.OnSizeChange(null, RibbonControlIds.SizeCustomItem, service);
 
-        Assert.True(service.IsCustomSize());
-        Assert.True(SizePresets.IsCustom(service.GetPreset()));
+        Assert.Equal(PageSetupSection.Size, service.OpenedSection);
+        Assert.True(service.OpenedSelectCustom);
+        Assert.False(service.IsCustomSize());
     }
 
-    /// <summary>R8.9: the Custom item is the fifth dropdown row.</summary>
+    /// <summary>R8.9: the Custom row is the fifth item in the size menu.</summary>
     [Fact]
     public void GetSize_reports_the_custom_item_in_custom_mode()
     {
@@ -511,46 +558,16 @@ public sealed class GanttRibbonChartTests
         Assert.Equal(SizePresets.All.Count, GanttRibbon.GetSize(null, service));
     }
 
-    /// <summary>R8.9: the width box is enabled only on a ready chart in Custom mode.</summary>
+    /// <summary>
+    /// R8.9: a custom size makes the margin preset projection unavailable but not the
+    /// margin split or its primary, which are the always-live escape path from the
+    /// Custom-size state.
+    /// R5.27 increment 3 re-expresses the fact: GetMarginEnabled still composes the shared
+    /// chart gate with the Custom-size fact, and the split/primary carry the shared gate;
+    /// the preset rows themselves are plain buttons with no getEnabled.
+    /// </summary>
     [Fact]
-    public void Custom_mode_enables_the_width_box()
-    {
-        // The 2026-12-02 guard means a bare service (no chart) is disabled even in
-        // Custom mode; arm a ready chart so the Custom-size axis is the only variable.
-        RibbonStateService service = ArmedWithTableRead(
-            new TestExcelApplicationAdapter { ActiveWorkbook = true },
-            GanttTableReadOutcome.Ok([Row(1, "As-Planned Activity")], configurationPresent: true));
-        service.SetCatalogueWriter(null);
-        try
-        {
-            Assert.False(GanttRibbon.GetSizeWidthCmEnabled(null, service));
-
-            service.SetCustomSizeMode();
-
-            Assert.True(GanttRibbon.GetSizeWidthCmEnabled(null, service));
-        }
-        finally
-        {
-            RibbonStateService.Reset();
-        }
-    }
-
-    /// <summary>R8.9: a typed width is clamped to the approved band.</summary>
-    [Fact]
-    public void OnSizeWidthCmChange_clamps_to_the_band()
-    {
-        var service = new RibbonStateService();
-        service.SetCatalogueWriter(null);
-        service.SetCustomSizeMode();
-
-        GanttRibbon.OnSizeWidthCmChange(null, "500", service);
-
-        Assert.Equal(CustomSizeCm.MaximumCm, service.GetSizeWidthCm());
-    }
-
-    /// <summary>R8.9: a custom size disables both margin controls on a ready chart.</summary>
-    [Fact]
-    public void Custom_mode_disables_the_margin_gates()
+    public void Custom_mode_disables_the_margin_presets_and_keeps_the_primary_live()
     {
         RibbonStateService service = ArmedWithTableRead(
             new TestExcelApplicationAdapter { ActiveWorkbook = true },
@@ -564,11 +581,94 @@ public sealed class GanttRibbonChartTests
             service.SetCustomSizeMode();
 
             Assert.False(GanttRibbon.GetMarginEnabled(null, service));
-            Assert.False(GanttRibbon.GetMarginCmEnabled(null, service));
+            Assert.True(service.GetEnabled(RibbonControlIds.MarginSplit));
+            Assert.True(service.GetEnabled(RibbonControlIds.MarginSetup));
         }
         finally
         {
             RibbonStateService.Reset();
+        }
+    }
+
+    /// <summary>
+    /// R5.27 increment 3: both split primaries route to the one Page setup command and
+    /// choose the section from the control id. The stub answers Cancel, so the fact also
+    /// proves the command path mutates nothing until OK.
+    /// </summary>
+    [Fact]
+    public void OnPageSetupClick_routes_each_primary_to_its_section()
+    {
+        var service = new StubPageSetupDialogService();
+        var size = new Mock<IRibbonControl>();
+        size.SetupGet(c => c.Id).Returns(RibbonControlIds.SizeSetup);
+        var margin = new Mock<IRibbonControl>();
+        margin.SetupGet(c => c.Id).Returns(RibbonControlIds.MarginSetup);
+
+        GanttRibbon.OnPageSetupClick(size.Object, service);
+        Assert.Equal(PageSetupSection.Size, service.OpenedSection);
+        Assert.False(service.OpenedSelectCustom);
+
+        GanttRibbon.OnPageSetupClick(margin.Object, service);
+        Assert.Equal(PageSetupSection.Margin, service.OpenedSection);
+        Assert.False(service.OpenedSelectCustom);
+        Assert.Equal(2, service.Calls);
+    }
+
+    /// <summary>
+    /// R5.27 increment 3 positive control: the one menu-row handler routes a size id to
+    /// the size setter, a margin id to the margin setter, and the two Custom rows to the
+    /// Page setup form on the matching section. The row id is the only input, so no index
+    /// table can disagree with the menu.
+    /// </summary>
+    [Fact]
+    public void OnPresetRowPick_routes_size_margin_and_custom_rows()
+    {
+        var service = new StubPageSetupDialogService();
+        service.SetCatalogueWriter(null);
+
+        GanttRibbon.OnPresetRowPick(PresetRow("A4Landscape"), service);
+        Assert.Equal(SizePresets.A4Landscape, service.GetPreset());
+
+        GanttRibbon.OnPresetRowPick(PresetRow("Wide"), service);
+        Assert.Equal(GanttPlotMargin.Wide, service.GetMargin());
+
+        GanttRibbon.OnPresetRowPick(PresetRow(RibbonControlIds.SizeCustomItem), service);
+        Assert.Equal(PageSetupSection.Size, service.OpenedSection);
+        Assert.True(service.OpenedSelectCustom);
+
+        GanttRibbon.OnPresetRowPick(PresetRow(RibbonControlIds.MarginCustomItem), service);
+        Assert.Equal(PageSetupSection.Margin, service.OpenedSection);
+        Assert.True(service.OpenedSelectCustom);
+        Assert.Equal(2, service.Calls);
+    }
+
+    /// <summary>The ribbon control a preset menu row passes to the shared handler.</summary>
+    private static IRibbonControl PresetRow(string id)
+    {
+        var control = new Mock<IRibbonControl>();
+        control.SetupGet(item => item.Id).Returns(id);
+        return control.Object;
+    }
+
+    /// <summary>
+    /// Test double for the two page-setup entry points: answers the dialog with Cancel
+    /// instead of running a WinForms message loop, and records the section it was asked
+    /// to open.
+    /// </summary>
+    private sealed class StubPageSetupDialogService : RibbonStateService
+    {
+        public PageSetupSection? OpenedSection { get; private set; }
+
+        public bool? OpenedSelectCustom { get; private set; }
+
+        public int Calls { get; private set; }
+
+        protected override DialogResult ShowPageSetupDialog(PageSetupForm dialog)
+        {
+            Calls++;
+            OpenedSection = dialog.Section;
+            OpenedSelectCustom = dialog.SelectCustomOnOpen;
+            return DialogResult.Cancel;
         }
     }
 
@@ -602,7 +702,8 @@ public sealed class GanttRibbonChartTests
     /// The live defect of 2026-11-13: on a blank sheet <c>GetSize</c> returned
     /// -1, and Excel rejected it with "The callback function GetSize on control
     /// ddnSize returned an invalid value". Every reachable state must name a real
-    /// item, including the state where no workbook, table, or preset exists.
+    /// item, including the state where no workbook, table, or preset exists; the
+    /// menu's preset rows are the items that index resolves against.
     /// </summary>
     [Fact]
     public void GetSize_never_returns_an_negative_index()
@@ -616,21 +717,27 @@ public sealed class GanttRibbonChartTests
     }
 
     /// <summary>
-    /// The dropdown's items <em>are</em> the fixed catalogue in order, followed by
-    /// the single runtime Custom item. An item added to one without the other would
-    /// let <c>GetSize</c> name an index the dropdown cannot resolve — the same
-    /// "invalid value" the host reported for a negative index.
+    /// The size menu's rows <em>are</em> the fixed catalogue in order, followed by the
+    /// single runtime Custom row. A row added to one without the other would let
+    /// <c>GetSize</c> name an index the menu cannot resolve — the same "invalid value"
+    /// the host reported for a negative index.
     /// </summary>
+    /// <remarks>
+    /// Successor to `The_size_dropdown_items_are_the_size_preset_catalogue_in_order`, then
+    /// to its gallery form. The element changed twice (dropDown -> gallery -> menu rows);
+    /// the ids, the order and the "GetSize must resolve every row" contract are identical,
+    /// and the row-id equality is the same assertion against the shipped list.
+    /// </remarks>
     [Fact]
-    public void The_size_dropdown_items_are_the_size_preset_catalogue_in_order()
+    public void The_size_menu_rows_are_the_size_preset_catalogue_in_order()
     {
         XDocument document = XDocument.Parse(Ribbon.GetCustomUI(WorkbookRibbonId)!);
         XNamespace ns = document.Root!.Name.Namespace;
         string[] itemIds =
         [
-            .. document.Descendants(ns + "dropDown")
-                .Where(dropDown => (string?)dropDown.Attribute("id") == RibbonControlIds.SizeDropdown)
-                .SelectMany(dropDown => dropDown.Elements(ns + "item"))
+            .. document.Descendants(ns + "menu")
+                .Where(menu => (string?)menu.Attribute("id") == RibbonControlIds.SizeMenu)
+                .SelectMany(menu => menu.Elements(ns + "button"))
                 .Select(item => (string?)item.Attribute("id") ?? string.Empty),
         ];
 

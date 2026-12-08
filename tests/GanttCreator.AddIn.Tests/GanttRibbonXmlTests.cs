@@ -92,58 +92,108 @@ public sealed partial class GanttRibbonXmlTests
         Assert.Equal("large", (string?)button.Attribute("size"));
     }
 
+    /// <summary>
+    /// R5.27 increment 3 (owner instruction 2026-12-08): Format is two vertical columns.
+    /// Column 1 carries the chart title and the two per-row label rows — the owner's
+    /// "chart title, description label, date label" order; column 2 carries the Theme
+    /// settings split whose menu IS the style-row bank. `boxFormatRows` is dissolved, so
+    /// the two label rows are children of the first column.
+    /// </summary>
+    /// <remarks>
+    /// Successor to `The_format_group_holds_title_theme_and_custom_style`; it pins both
+    /// columns, the dissolved wrapper, the split's primary and its menu — the 20-row bank,
+    /// the separator and the dialog row. The retired `ddnCustomStyle`/`lblCustomStyle`
+    /// selector is pinned as an absence, so the fact is stronger than the one it replaces.
+    /// </remarks>
     [Fact]
-    public void The_custom_style_selector_lives_in_the_style_group()
+    public void The_format_group_has_two_columns_one_carrying_the_theme_split()
     {
-        // Owner ruling 2026-11-17: a row's style is a Style subject, not a Labels one.
-        // Owner request 2026-12-02: Theme settings, the caption and the selector share one
-        // vertical box, so the button heads the stack and the selector sits below its
-        // caption. Chart title moved to the Labels group. Pinned so a later layout pass
-        // cannot move either control back without this fact following.
         XDocument doc = XDocument.Parse(Ribbon.GetCustomUI(WorkbookRibbonId)!);
         XNamespace ns = doc.Root!.Name.Namespace;
 
-        XElement style = Assert.Single(
-            doc.Descendants(ns + "group"),
-            element => (string?)element.Attribute("id") == RibbonControlIds.StyleThemeGroup);
-        XElement labels = Assert.Single(
+        XElement format = Assert.Single(
             doc.Descendants(ns + "group"),
             element => (string?)element.Attribute("id") == RibbonControlIds.LabelsGroup);
+        Assert.Equal("Format", (string?)format.Attribute("label"));
 
-        XElement customStyle = Assert.Single(style.Elements());
-        Assert.Equal("boxCustomStyle", (string?)customStyle.Attribute("id"));
-        Assert.Equal("vertical", (string?)customStyle.Attribute("boxStyle"));
+        // Exactly two columns, in the owner's order: labels first, theme second.
+        Assert.Equal(
+            ["boxFormatColumn", "boxFormatTheme"],
+            format.Elements(ns + "box").Select(element => (string?)element.Attribute("id")));
 
-        string?[] boxChildren =
-            [.. customStyle.Elements().Select(element => (string?)element.Attribute("id"))];
+        XElement labelsColumn = Assert.Single(
+            format.Elements(ns + "box"),
+            element => (string?)element.Attribute("id") == "boxFormatColumn");
+        Assert.Equal("vertical", (string?)labelsColumn.Attribute("boxStyle"));
         Assert.Equal(
             new string?[]
             {
-                RibbonControlIds.ThemeSettings,
-                "lblCustomStyle",
-                RibbonControlIds.CustomStyle,
+                RibbonControlIds.ChartTitle,
+                "boxDescriptionLabel",
+                "boxDateLabel",
             },
-            boxChildren);
+            labelsColumn.Elements().Select(element => (string?)element.Attribute("id")));
 
-        Assert.Single(
-            style.Descendants(ns + "dropDown"),
-            element => (string?)element.Attribute("id") == RibbonControlIds.CustomStyle);
-        XElement caption = Assert.Single(
-            style.Descendants(ns + "labelControl"),
-            element => (string?)element.Attribute("id") == "lblCustomStyle");
-        Assert.Equal("Custom style:", (string?)caption.Attribute("label"));
-
-        // The chart title now heads the Labels group and is no longer in Style.
-        Assert.Contains(
-            labels.Elements(ns + "button"),
-            element => (string?)element.Attribute("id") == RibbonControlIds.ChartTitle);
+        // The increment-2 wrapper is dissolved: the two label rows are direct children of
+        // the first column, and no element anywhere still names boxFormatRows.
         Assert.DoesNotContain(
-            style.Descendants(ns + "button"),
-            element => (string?)element.Attribute("id") == RibbonControlIds.ChartTitle);
+            doc.Descendants(),
+            element => (string?)element.Attribute("id") == "boxFormatRows");
 
+        XElement themeColumn = Assert.Single(
+            format.Elements(ns + "box"),
+            element => (string?)element.Attribute("id") == "boxFormatTheme");
+        Assert.Equal("vertical", (string?)themeColumn.Attribute("boxStyle"));
+
+        XElement split = Assert.Single(themeColumn.Elements(ns + "splitButton"));
+        Assert.Equal(RibbonControlIds.ThemeSettingsSplit, (string?)split.Attribute("id"));
+        Assert.Equal("large", (string?)split.Attribute("size"));
+        Assert.Equal("GetEnabled", (string?)split.Attribute("getEnabled"));
+
+        XElement primary = Assert.Single(split.Elements(ns + "button"));
+        Assert.Equal(RibbonControlIds.ThemeSettings, (string?)primary.Attribute("id"));
+        Assert.Equal("OnThemeSettingsClick", (string?)primary.Attribute("onAction"));
+        Assert.Equal("GetEnabled", (string?)primary.Attribute("getEnabled"));
+        Assert.Null(primary.Attribute("size"));
+
+        XElement menu = Assert.Single(split.Elements(ns + "menu"));
+        Assert.Equal(RibbonControlIds.ThemeSettingsMenu, (string?)menu.Attribute("id"));
+
+        // R5.27 increment 3 (owner ruling 2026-12-08): the menu IS the style list — a
+        // contiguous bank of sty1..sty20 rows, then the separator, then the dialog row.
+        Assert.Equal(
+            [.. RibbonControlIds.CustomStyleRowIds(), "sepThemeStyles", RibbonControlIds.CustomStylesEdit],
+            menu.Elements().Select(element => (string?)element.Attribute("id")));
+
+        Assert.All(
+            menu.Elements(ns + "button")
+                .Where(element => (string?)element.Attribute("id") != RibbonControlIds.CustomStylesEdit),
+            styleRow =>
+            {
+                Assert.Equal("GetCustomStyleRowLabel", (string?)styleRow.Attribute("getLabel"));
+                Assert.Equal("GetCustomStyleRowVisible", (string?)styleRow.Attribute("getVisible"));
+                Assert.Equal("OnCustomStyleRowPick", (string?)styleRow.Attribute("onAction"));
+                Assert.Null(styleRow.Attribute("getEnabled"));
+            });
+
+        XElement editRow = menu.Elements(ns + "button")
+            .Single(element => (string?)element.Attribute("id") == RibbonControlIds.CustomStylesEdit);
+        Assert.Equal("OnThemeSettingsClick", (string?)editRow.Attribute("onAction"));
+        Assert.Equal("GetGlyph", (string?)editRow.Attribute("getImage"));
+        Assert.Equal("GetEnabled", (string?)editRow.Attribute("getEnabled"));
+
+        // The retired selector must not come back: no second custom-style control and no
+        // boxCustomStyle wrapper anywhere in the Format group.
         Assert.DoesNotContain(
-            labels.Descendants(ns + "dropDown"),
-            element => (string?)element.Attribute("id") == RibbonControlIds.CustomStyle);
+            format.Descendants(),
+            element => (string?)element.Attribute("id")
+                is "boxCustomStyle" or "lblCustomStyle" or "ddnCustomStyle");
+
+        // The three retired group ids must not return. They are gone from RibbonControlIds
+        // too, so a stale reference anywhere is a compile error rather than a silent pass.
+        Assert.DoesNotContain(
+            doc.Descendants(ns + "group"),
+            element => (string?)element.Attribute("id") is "grpStyleTheme" or "grpColumns" or "grpPlotSize");
     }
 
     [Fact]
@@ -405,6 +455,8 @@ public sealed partial class GanttRibbonXmlTests
         // state, not a RibbonState fact. It is excluded here like the read-only plot
         // dimensions and pinned separately below, so the shared truth table keeps meaning
         // exactly the controls RibbonState.IsEnabled answers.
+        // R5.27 increment 3: the Size and Margin preset rows carry no getEnabled; only the
+        // two split containers and their primaries are gated, and both are named below.
         var gatedIds = doc.Descendants(ns + "button")
             .Concat(doc.Descendants(ns + "toggleButton"))
             .Concat(doc.Descendants(ns + "dropDown"))
@@ -437,14 +489,28 @@ public sealed partial class GanttRibbonXmlTests
                 RibbonControlIds.MoveDown,
                 RibbonControlIds.ExpandAllGroups,
                 RibbonControlIds.CollapseAllGroups,
-                // Owner request 2026-12-02: Chart title heads the Labels group, which
-                // precedes Style, so it comes before Theme settings.
+                // Owner request 2026-12-02: Chart title heads the Format group, so it
+                // comes before Theme settings.
                 RibbonControlIds.ChartTitle,
                 RibbonControlIds.ThemeSettings,
+                // R5.27 increment 3: Theme settings is now the primary of a split, and
+                // btnCustomStylesEdit is its menu row, so the row follows the primary in
+                // document order. The query groups by element type, not by container.
+                RibbonControlIds.CustomStylesEdit,
                 // R5.1a: each calendar button carries its edit box's exact gate,
                 // so an enabled picker can never sit beside a disabled box.
                 RibbonControlIds.PlotStartCalendar,
                 RibbonControlIds.PlotFinishCalendar,
+                // R5.27 increment 3: the Size and Margin split primaries are buttons in
+                // the Chart group between the date rows and the duration split.
+                RibbonControlIds.SizeSetup,
+                RibbonControlIds.MarginSetup,
+                // R5.27 increment 3: the margin preset rows carry the margin gate, so all
+                // four are greyed while the size is Custom, where a page margin is ignored.
+                RibbonControlIds.MarginPresetRowIds[0],
+                RibbonControlIds.MarginPresetRowIds[1],
+                RibbonControlIds.MarginPresetRowIds[2],
+                RibbonControlIds.MarginCustomItem,
                 // R5.25: the duration split's primary and its Work day settings row sit
                 // in the Chart group after the two calendar pickers.
                 RibbonControlIds.DurationModePrimary,
@@ -494,35 +560,26 @@ public sealed partial class GanttRibbonXmlTests
                 // split's Ready + active-Gantt-sheet gate (owner decision 2026-12-02).
                 RibbonControlIds.ExportPngTargetClipboard,
                 RibbonControlIds.ExportPngTargetFile,
-                // R5.5: the description-label dropdown is the first
-                // selection-gated control — it shares the workbook+initialised
-                // part of the truth table and adds the single-row condition
-                // inside it. R5.14 adds the parallel date-label dropdown
-                // beside it in the Labels group, gated on the same facts.
-                // R5.6a adds the custom-style dropdown after it (document
-                // order), gated on a single style-key row AND at least one
-                // user-created style key existing.
+                // R5.5: the description-label dropdown shares the
+                // workbook+initialised part of the truth table and adds the
+                // single-row condition inside it. R5.14 adds the parallel
+                // date-label dropdown, gated on the same facts.
+                // R5.27 increment 3: the custom-style control is a bank of menu rows whose
+                // availability is projected through getVisible, not a gated control, so no
+                // custom-style id appears in this truth table any more.
                 RibbonControlIds.DescriptionLabel,
                 RibbonControlIds.DateLabel,
-                RibbonControlIds.CustomStyle,
-                // R5.16a: the merged Chart group holds the dates and the scale;
-                // the Size group holds the size dropdown and the margin pair.
+                // R5.16a: the merged Chart group holds the dates and the scale; the size
+                // and margin preset rows are plain menu buttons with no getEnabled.
                 // Dropdowns are listed before edit boxes, and menus between the
                 // two, because the query groups by element type rather than by
                 // document order.
                 RibbonControlIds.PlotTimeScale,
-                RibbonControlIds.SizeDropdown,
-                RibbonControlIds.Margin,
                 RibbonControlIds.PlotStartDate,
                 RibbonControlIds.PlotFinishDate,
-                // R8.9: the custom width box is gated on the same workbook +
-                // initialised fact plus Custom mode itself, so it joins the pinned
-                // set. The owner ruling of 2026-11-27 puts the width box below the
-                // margin row and below the live W/H measures, so it is now last in
-                // document order. The height box was withdrawn with the
-                // width-only ruling.
-                RibbonControlIds.MarginCm,
-                RibbonControlIds.SizeWidthCm,
+                // R5.27 increment 3: the two dimension edit boxes and their gates are
+                // retired with the read-only labelControls, so no size/margin edit box
+                // remains in the pinned set.
             ],
             gatedIds);
     }
@@ -577,36 +634,44 @@ public sealed partial class GanttRibbonXmlTests
     }
 
     /// <summary>
-    /// The measure row is the width box plus the height label (owner ruling 2026-11-27).
+    /// The two dimensions are stacked, read-only label projections (R5.27 increment 3).
     /// </summary>
     /// <remarks>
-    /// R5.16a put two read-only labels here. The width label is gone: its box now stands in
-    /// the same row, showing the preset's live width while disabled and the stored width
-    /// while it is editable, which is the same row the owner asked for. The height stays a
-    /// label because it is always an output.
+    /// Successor to `Plot_measure_row_is_the_width_box_and_the_height_label`. The retired
+    /// edit boxes and unit labels must stay retired, so the fact pins their absence as
+    /// well as the two projections; it is stronger than the fact it replaces.
     /// </remarks>
     [Fact]
-    public void Plot_measure_row_is_the_width_box_and_the_height_label()
+    public void Plot_readouts_are_two_stacked_projected_labels()
     {
         string xml = Ribbon.GetCustomUI(WorkbookRibbonId)!;
         XDocument doc = XDocument.Parse(xml);
         XNamespace ns = NamespaceCustomUI2010;
 
+        XElement readouts = Assert.Single(
+            doc.Descendants(ns + "box"),
+            element => element.Attribute("id")?.Value == "boxPlotReadouts");
+        Assert.Equal("vertical", readouts.Attribute("boxStyle")?.Value);
         Assert.Equal(
-            ["GetPlotHeightLabel"],
-            doc.Descendants(ns + "labelControl")
-                .Select(element => element.Attribute("getLabel")?.Value)
-                .Where(value => value == "GetPlotHeightLabel"));
-        Assert.DoesNotContain(
-            doc.Descendants(ns + "labelControl"),
-            element => element.Attribute("id")?.Value == "lblPlotWidth");
+            [RibbonControlIds.PlotWidthLabel, RibbonControlIds.PlotHeight],
+            readouts.Elements(ns + "labelControl").Select(element => element.Attribute("id")?.Value));
+        Assert.Equal(
+            ["GetPlotWidthLabel", "GetPlotHeightLabel"],
+            readouts.Elements(ns + "labelControl").Select(element => element.Attribute("getLabel")?.Value));
+
         Assert.DoesNotContain(
             doc.Descendants(ns + "editBox"),
-            element => element.Attribute("id")?.Value is "edtPlotWidth" or "edtPlotHeight");
+            element => element.Attribute("id")?.Value
+                is "edtSizeWidthCm" or "edtMarginCm" or "edtPlotWidth" or "edtPlotHeight");
+        Assert.DoesNotContain(
+            doc.Descendants(ns + "labelControl"),
+            element => element.Attribute("id")?.Value
+                is "lblSizeWidth" or "lblSizeWidthUnit" or "lblMarginUnit");
 
         var service = new RibbonStateService();
+        Assert.Equal("W", GanttRibbon.GetPlotWidthLabel(null, service));
         Assert.Equal("H", GanttRibbon.GetPlotHeightLabel(null, service));
-        Assert.NotNull(GanttRibbon.GetSizeWidthCm(null, service));
+        Assert.NotNull(GanttRibbon.GetMarginCaptionLabel(null, service));
     }
 
 }

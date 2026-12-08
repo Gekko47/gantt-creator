@@ -386,10 +386,17 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.False(service.GetEnabled(RibbonControlIds.ToggleChartLock));
         Assert.False(service.GetEnabled(RibbonControlIds.ToggleCellLock));
         Assert.False(service.GetEnabled(RibbonControlIds.ThemeSettings));
+        // R5.27 increment 3: the theme split and its menu row are chart commands too.
+        Assert.False(service.GetEnabled(RibbonControlIds.ThemeSettingsSplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.CustomStylesEdit));
         Assert.False(service.GetEnabled(RibbonControlIds.ChartTitle));
         Assert.False(service.GetEnabled(RibbonControlIds.PlotTimeScale));
-        Assert.False(service.GetEnabled(RibbonControlIds.SizeDropdown));
-        Assert.False(service.GetEnabled(RibbonControlIds.Margin));
+        // R5.27 increment 3: the Size and Margin split containers and their primaries carry
+        // the shared chart arm; the preset menu rows carry no getEnabled of their own.
+        Assert.False(service.GetEnabled(RibbonControlIds.SizeSplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.SizeSetup));
+        Assert.False(service.GetEnabled(RibbonControlIds.MarginSplit));
+        Assert.False(service.GetEnabled(RibbonControlIds.MarginSetup));
 
         Assert.True(service.GetEnabled(RibbonControlIds.InitialiseSheet));
         Assert.True(service.GetEnabled(RibbonControlIds.RepairConfig));

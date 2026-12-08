@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using ExcelDna.Integration.CustomUI;
 using GanttCreator.Core;
+using Moq;
 
 namespace GanttCreator.AddIn.Tests;
 
@@ -34,17 +35,45 @@ public class RibbonDropdownContractTests
     /// The item ids of a dropDown, in the shipped XML's order, resolved through
     /// <c>GetCustomUI</c> so the test reads the document Excel reads.
     /// </summary>
-    private static List<string> ItemIds(string dropDownId)
+    private static List<string> ItemIds(string listId)
     {
         GanttRibbon ribbon = new();
         XDocument document = XDocument.Parse(ribbon.GetCustomUI("Microsoft.Excel.Workbook"));
         return
         [
-            .. document.Descendants(_ns + "dropDown")
-                .Where(dropDown => (string?)dropDown.Attribute("id") == dropDownId)
-                .SelectMany(dropDown => dropDown.Elements(_ns + "item"))
+            .. document.Descendants()
+                .Where(element => element.Name.LocalName == "dropDown")
+                .Where(element => (string?)element.Attribute("id") == listId)
+                .SelectMany(element => element.Elements(_ns + "item"))
                 .Select(item => (string?)item.Attribute("id") ?? string.Empty),
         ];
+    }
+
+    /// <summary>
+    /// The <c>button</c> row ids of a menu, in the shipped XML's order. Separators are not
+    /// buttons, so they drop out; R5.27 increment 3 made the Size and Margin lists flat
+    /// preset rows rather than galleries or item lists.
+    /// </summary>
+    private static List<string> MenuRowIds(string menuId)
+    {
+        GanttRibbon ribbon = new();
+        XDocument document = XDocument.Parse(ribbon.GetCustomUI("Microsoft.Excel.Workbook"));
+        return
+        [
+            .. document.Descendants()
+                .Where(element => element.Name.LocalName == "menu")
+                .Where(element => (string?)element.Attribute("id") == menuId)
+                .SelectMany(element => element.Elements(_ns + "button"))
+                .Select(item => (string?)item.Attribute("id") ?? string.Empty),
+        ];
+    }
+
+    /// <summary>The ribbon control a menu row passes to the shared row-pick handler.</summary>
+    private static IRibbonControl Row(string id)
+    {
+        var control = new Mock<IRibbonControl>();
+        control.SetupGet(item => item.Id).Returns(id);
+        return control.Object;
     }
 
     private static RibbonStateService ArmedService()
@@ -57,19 +86,60 @@ public class RibbonDropdownContractTests
         return service;
     }
 
-    [Fact]
-    public void Every_margin_item_id_lands_on_its_own_index()
+    /// <summary>
+    /// A service whose page-setup seam answers Cancel, so iterating the menu's Custom
+    /// row does not open a modal dialog in the test host. The form is still
+    /// constructed (production does that), but no message loop runs.
+    /// </summary>
+    private sealed class StubPageSetupDialogService : RibbonStateService
     {
-        List<string> ids = ItemIds(RibbonControlIds.Margin);
-        Assert.NotEmpty(ids);
-        var service = ArmedService();
+        public PageSetupSection? OpenedSection { get; private set; }
+
+        public bool? OpenedSelectCustom { get; private set; }
+
+        protected override DialogResult ShowPageSetupDialog(PageSetupForm dialog)
+        {
+            OpenedSection = dialog.Section;
+            OpenedSelectCustom = dialog.SelectCustomOnOpen;
+            return DialogResult.Cancel;
+        }
+    }
+
+    /// <summary>
+    /// R5.27 increment 3: the margin menu's row ids are the durable preset keys, and the
+    /// shared row-pick handler must land each fixed row on its own selected index while
+    /// the Custom row opens the Page setup form on the Margin section.
+    /// </summary>
+    /// <remarks>
+    /// Successor to `Every_margin_item_id_lands_on_its_own_index`: the list moved from a
+    /// gallery to plain rows, so the invocation changed from `OnMarginChange(itemId)` to
+    /// `OnPresetRowPick(row)`. The id-to-index contract is identical, and the explicit
+    /// row-id equality makes it stronger.
+    /// </remarks>
+    [Fact]
+    public void Every_margin_preset_row_lands_on_its_own_index()
+    {
+        List<string> ids = MenuRowIds(RibbonControlIds.MarginMenu);
+        Assert.Equal([.. RibbonControlIds.MarginPresetRowIds, RibbonControlIds.MarginCustomItem], ids);
+        var service = new StubPageSetupDialogService();
 
         foreach ((string id, int expectedIndex) in ids.Select((id, index) => (id, index)))
         {
-            GanttRibbon.OnMarginChange(null, id, service);
+            GanttRibbon.OnPresetRowPick(Row(id), service);
 
-            // The id the dropdown sends must be the key the handler accepts: a
-            // mismatch here is the "selecting an item does nothing" defect.
+            // R5.27 increment 3: Custom opens the Page setup form on the Margin
+            // section instead of switching the stored margin. The form's OK is the
+            // only writer, so the cancelled stub leaves the selection unchanged; the
+            // route is the assertion for that row.
+            if (string.Equals(id, RibbonControlIds.MarginCustomItem, StringComparison.Ordinal))
+            {
+                Assert.Equal(PageSetupSection.Margin, service.OpenedSection);
+                Assert.True(service.OpenedSelectCustom);
+                continue;
+            }
+
+            // The id the row sends must be the key the handler accepts: a
+            // mismatch here is the "selecting a row does nothing" defect.
             Assert.Equal(expectedIndex, GanttRibbon.GetMargin(null, service));
         }
     }
@@ -89,16 +159,39 @@ public class RibbonDropdownContractTests
         }
     }
 
+    /// <summary>
+    /// R5.27 increment 3: the size menu's fixed row ids are the durable `SizePreset` keys,
+    /// and the shared row-pick handler must land each one on its own selected index while
+    /// the Custom row opens the Page setup form on the Size section.
+    /// </summary>
+    /// <remarks>
+    /// Successor to `Every_size_item_id_lands_on_its_own_index`: the list moved from a
+    /// gallery to plain rows, so the invocation changed from `OnSizeChange(itemId)` to
+    /// `OnPresetRowPick(row)`. The id-to-index contract is identical, and the explicit
+    /// row-id equality makes it stronger.
+    /// </remarks>
     [Fact]
-    public void Every_size_item_id_lands_on_its_own_index()
+    public void Every_size_preset_row_lands_on_its_own_index()
     {
-        List<string> ids = ItemIds(RibbonControlIds.SizeDropdown);
-        Assert.NotEmpty(ids);
-        var service = ArmedService();
+        List<string> ids = MenuRowIds(RibbonControlIds.SizeMenu);
+        Assert.Equal(
+            [.. SizePresets.All.Select(preset => preset.Key), RibbonControlIds.SizeCustomItem],
+            ids);
+        var service = new StubPageSetupDialogService();
 
         foreach ((string id, int expectedIndex) in ids.Select((id, index) => (id, index)))
         {
-            GanttRibbon.OnSizeChange(null, id, service);
+            GanttRibbon.OnPresetRowPick(Row(id), service);
+
+            // R5.27 increment 3: the Custom row opens the Page setup form on the
+            // Size section. The form's OK is the only writer, so the cancelled stub
+            // leaves the preset unchanged; the route is the assertion for that row.
+            if (string.Equals(id, RibbonControlIds.SizeCustomItem, StringComparison.Ordinal))
+            {
+                Assert.Equal(PageSetupSection.Size, service.OpenedSection);
+                Assert.True(service.OpenedSelectCustom);
+                continue;
+            }
 
             Assert.Equal(expectedIndex, GanttRibbon.GetSize(null, service));
         }

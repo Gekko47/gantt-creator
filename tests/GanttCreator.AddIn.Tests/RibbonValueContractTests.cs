@@ -1,3 +1,5 @@
+using GanttCreator.Core;
+
 namespace GanttCreator.AddIn.Tests;
 
 /// <summary>
@@ -50,10 +52,37 @@ public class RibbonValueContractTests
 
         Assert.NotNull(GanttRibbon.GetPlotStartDate(null, service));
         Assert.NotNull(GanttRibbon.GetPlotFinishDate(null, service));
-        Assert.NotNull(GanttRibbon.GetMarginCm(null, service));
-        // Owner ruling 2026-11-27: the width box replaced the width readout label.
-        Assert.NotNull(GanttRibbon.GetSizeWidthCm(null, service));
+        // R5.27 increment 3 step 5: the two edit boxes retired, so the retired getters
+        // are replaced by the three projections the ribbon actually serves.
+        Assert.NotNull(GanttRibbon.GetSizeCaptionLabel(null, service));
+        Assert.NotNull(GanttRibbon.GetMarginCaptionLabel(null, service));
+        Assert.NotNull(GanttRibbon.GetPlotWidthLabel(null, service));
         Assert.NotNull(GanttRibbon.GetPlotHeightLabel(null, service));
+    }
+
+    /// <summary>
+    /// The three closed-state projections show the stored values: the size caption is the
+    /// preset's display name, the margin caption carries the custom centimetres, and the
+    /// width readout is the preset's live width. This is the value half the retired edit
+    /// boxes and drop-down faces used to carry (R5.27 increment 3 step 5).
+    /// </summary>
+    [Fact]
+    public void The_size_margin_and_width_projections_show_the_stored_values()
+    {
+        RibbonStateService service = ArmedService();
+
+        service.SetPreset(SizePresets.A4Portrait);
+        Assert.Equal("A4 (portrait)", GanttRibbon.GetSizeCaptionLabel(null, service));
+        Assert.Equal("W 21.00 cm", GanttRibbon.GetPlotWidthLabel(null, service));
+
+        // R5.27 increment 3: the caption sits on the split primary, whose supertip
+        // already names the subject, so the projection is the preset and value only.
+        service.SetMargin(GanttPlotMargin.Custom);
+        service.SetMarginCm(1.5);
+        Assert.Equal("Custom (1.50 cm)", GanttRibbon.GetMarginCaptionLabel(null, service));
+
+        service.SetMargin(GanttPlotMargin.Wide);
+        Assert.Equal("Wide (2.54 cm)", GanttRibbon.GetMarginCaptionLabel(null, service));
     }
 
     /// <summary>
