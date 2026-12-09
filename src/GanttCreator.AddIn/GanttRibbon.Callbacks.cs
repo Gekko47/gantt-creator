@@ -1768,6 +1768,100 @@ public partial class GanttRibbon : ExcelRibbon
             "Size");
     }
 
+    private const string _pagePortraitGlyph = "page-portrait";
+    private const string _pageLandscapeGlyph = "page-landscape";
+    private const string _slide16x9Glyph = "slide-16x9";
+    private const string _slide4x3Glyph = "slide-4x3";
+    private const string _scalingGlyph = "scaling";
+
+    /// <summary>
+    /// Excel's <c>getImage</c> callback for the Size split primary (R5.27 icon refinement
+    /// increment 3). The face follows the stored preset, so the picture and the caption
+    /// cannot disagree. Never throws.
+    /// </summary>
+    /// <param name="control">The ribbon control Excel is asking about.</param>
+    /// <returns>The 32 px picture, or null when the asset is unavailable.</returns>
+    /// <remarks>
+    /// <c>getImage</c> is not a legal attribute on <c>splitButton</c>; it belongs on the
+    /// primary <c>button</c>, which is the control Excel asks about. The callback is
+    /// re-queried on the same invalidation that already refreshes the caption, so a preset
+    /// pick repaints the face without reopening the form.
+    /// </remarks>
+    public object? GetSizeImage(IRibbonControl control) =>
+        GetSizeImage(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="GetSizeImage(IRibbonControl)"/> against an injected state service.
+    /// Internal so contract tests can verify the routing without the session singleton.
+    /// Never throws.
+    /// </summary>
+    /// <param name="control">The ribbon control, or null when unavailable.</param>
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <returns>The 32 px picture, or null when the asset is unavailable.</returns>
+    internal static object? GetSizeImage(IRibbonControl? control, RibbonStateService stateService) =>
+        GetSizeImage(control, stateService, slug => RibbonGlyphAssets.ForState(slug, 32));
+
+    /// <summary>
+    /// Runs <see cref="GetSizeImage(IRibbonControl?, RibbonStateService)"/> against an
+    /// injected resolver, mirroring <see cref="GetGlyph(IRibbonControl?, Func{string?, object?})"/>
+    /// while taking a non-null slug, because <see cref="SizeGlyphSlug"/> is total.
+    /// Internal so tests can observe the chosen slug without decoding a picture.
+    /// </summary>
+    /// <param name="control">The ribbon control, or null.</param>
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <param name="resolve">The resolver to call with the preset's slug.</param>
+    /// <returns>Whatever the resolver returns.</returns>
+    internal static object? GetSizeImage(
+        IRibbonControl? control,
+        RibbonStateService stateService,
+        Func<string, object?> resolve)
+    {
+        _ = control;
+        ArgumentNullException.ThrowIfNull(stateService);
+        ArgumentNullException.ThrowIfNull(resolve);
+        SizePreset? preset = RibbonGetter.Read(
+            stateService,
+            s => s.GetPreset(),
+            null);
+        return resolve(SizeGlyphSlug(preset));
+    }
+
+    /// <summary>
+    /// Maps a stored preset to its 32 px glyph slug (R5.27 icon refinement increment 3,
+    /// owner ruling D6). The four fixed presets each carry their own orientation glyph;
+    /// Custom reuses <c>scaling</c>; null and unknown presets fall back to the caption's
+    /// own default, A4 portrait.
+    /// </summary>
+    /// <param name="preset">The stored preset, or null when none is known.</param>
+    /// <returns>The asset slug, never null or empty.</returns>
+    internal static string SizeGlyphSlug(SizePreset? preset)
+    {
+        if (preset is not null)
+        {
+            if (string.Equals(preset.Key, SizePresets.A4Landscape.Key, StringComparison.Ordinal))
+            {
+                return _pageLandscapeGlyph;
+            }
+
+            if (string.Equals(preset.Key, SizePresets.Presentation16x9.Key, StringComparison.Ordinal))
+            {
+                return _slide16x9Glyph;
+            }
+
+            if (string.Equals(preset.Key, SizePresets.Presentation4x3.Key, StringComparison.Ordinal))
+            {
+                return _slide4x3Glyph;
+            }
+
+            if (string.Equals(preset.Key, SizePresets.CustomKey, StringComparison.Ordinal))
+            {
+                return _scalingGlyph;
+            }
+        }
+
+        return _pagePortraitGlyph;
+    }
+
     /// <summary>
     /// Runs the Size handler against an injected state service. Internal so
     /// contract tests can verify the routing without the session singleton.

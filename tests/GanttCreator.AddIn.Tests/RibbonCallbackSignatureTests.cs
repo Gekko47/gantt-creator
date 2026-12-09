@@ -175,6 +175,22 @@ public class RibbonCallbackSignatureTests
     }
 
     [Fact]
+    public void The_size_image_callback_has_the_getImage_signature()
+    {
+        // R5.27 icon refinement increment 3: GetSizeImage is a new callback, and a wrong
+        // arity compiles and passes every other ribbon test before failing in the host.
+        MethodInfo method = Assert.Single(
+            typeof(GanttRibbon).GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            candidate => candidate.Name == nameof(GanttRibbon.GetSizeImage));
+        CallbackRule getImage = _rules.First(rule =>
+            rule.Element == "*" && rule.Attribute == "getImage");
+
+        Assert.True(
+            IsCompatible(getImage, method),
+            "GetSizeImage must take IRibbonControl and return object.");
+    }
+
+    [Fact]
     public void The_signature_validator_flags_a_callback_with_an_extra_parameter()
     {
         // Positive control: the live defect. A dropdown action that takes the

@@ -204,7 +204,8 @@ public sealed class GanttRibbonChartTests
         Assert.Equal(RibbonControlIds.SizeSetup, sizePrimary.Attribute("id")?.Value);
         Assert.Equal("GetSizeCaptionLabel", sizePrimary.Attribute("getLabel")?.Value);
         Assert.Equal("OnPageSetupClick", sizePrimary.Attribute("onAction")?.Value);
-        Assert.Equal("GetGlyph", sizePrimary.Attribute("getImage")?.Value);
+        // R5.27 icon refinement increment 3: the picture follows the stored preset.
+        Assert.Equal("GetSizeImage", sizePrimary.Attribute("getImage")?.Value);
         Assert.Null(sizePrimary.Attribute("size"));
 
         XElement sizeMenu = Assert.Single(sizeSplit.Elements(ns + "menu"));

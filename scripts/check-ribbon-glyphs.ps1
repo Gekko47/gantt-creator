@@ -20,7 +20,8 @@
       4. each PNG is exactly that size and its ink is the approved stroke colour for that
          palette, measured as an alpha-weighted mean so antialiasing cannot fail the gate
          and a wrong colour cannot pass it;
-      5. the six state glyphs exist in both palettes at 16 px.
+      5. the six state glyphs exist in both palettes at 16 px, and the ten add-primary
+         slugs plus the five preset-driven size slugs exist at 32 px.
 
     A glyph image that matches the naming grammar is an orphan if nothing references it,
     and that is a failure too: it means the catalogue and the assets disagree.
@@ -139,6 +140,18 @@ function Test-GlyphFile {
     return $null
 }
 
+function Get-GlyphOrphanName {
+    [CmdletBinding()]
+    param(
+        [string[]]$Name,
+        [System.Collections.Generic.HashSet[string]]$Referenced
+    )
+
+    return @($Name | Where-Object {
+        $_ -match '-(light|dark)-(16|32)\.png$' -and -not $Referenced.Contains($_)
+    })
+}
+
 # --- Positive test ---------------------------------------------------------------------
 # Synthesised images prove the checker fails what it must fail. Without this, a broken
 # measurement would report every asset as fine.
@@ -207,6 +220,18 @@ try {
         $selfTestFailures.Add('a light glyph passed as the dark stroke')
     }
 
+    # R5.27 icon refinement increment 3: a referenced-set omission must be reported, or a
+    # new 32 px asset can ship as an orphan while the gate still says OK.
+    $orphanProbe = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $null = $orphanProbe.Add('kept-light-32.png')
+    if (@(Get-GlyphOrphanName -Name @('kept-light-32.png') -Referenced $orphanProbe).Count -ne 0) {
+        $selfTestFailures.Add('a referenced asset was reported as an orphan')
+    }
+
+    if (@(Get-GlyphOrphanName -Name @('brand-new-light-32.png') -Referenced $orphanProbe).Count -ne 1) {
+        $selfTestFailures.Add('a 32 px asset absent from the referenced set was not reported as an orphan')
+    }
+
     if ($selfTestFailures.Count -gt 0) {
         Write-Error ('check-ribbon-glyphs self-test failed: ' + ($selfTestFailures -join '; '))
         exit 1
@@ -249,6 +274,8 @@ $dynamicCallbacks = @(
     'GetToggleCellLockImage'
     'GetToggleChartLockImage'
     'GetColumnVisibilityImage'
+    # R5.27 icon refinement increment 3: the Size split primary's face follows the preset.
+    'GetSizeImage'
 )
 
 foreach ($match in [regex]::Matches($ribbonText, 'id="([^"]+)"[^>]*getImage="([^"]+)"')) {
@@ -326,11 +353,14 @@ foreach ($match in [regex]::Matches($catalogueText, 'internal const string \w+ =
     }
 }
 
-# The eight glyphs the three add primaries can show, at 32 px. The set mirrors the
-# generator's state table and is pinned by RibbonGlyphAssetsTests, which asserts every
-# GanttEntityType maps into exactly these eight. The three concept slugs were added by the
-# 2026-11-17 surface revision so a primary whose label names Delay Event, a procurement
-# period or a Custom row cannot keep showing the family picture.
+# 32 px pictures reached through callbacks rather than the catalogue: the ten the three
+# add primaries can show, and the five the Size split primary can show. The add set
+# mirrors the generator's state table and is pinned by RibbonGlyphAssetsTests, which
+# asserts every GanttEntityType maps into exactly those ten; the three concept slugs were
+# added by the 2026-11-17 surface revision so a primary whose label names Delay Event, a
+# procurement period or a Custom row cannot keep showing the family picture. The five
+# size slugs are the four fixed presets plus the reused `scaling` for Custom (R5.27 icon
+# refinement increment 3, owner ruling D6).
 $primaryGlyphs = @(
     'add-activity'
     'add-milestone'
@@ -342,6 +372,11 @@ $primaryGlyphs = @(
     'splitter'
     'procurement'
     'span-delay'
+    'page-portrait'
+    'page-landscape'
+    'slide-16x9'
+    'slide-4x3'
+    'scaling'
 )
 foreach ($slug in $primaryGlyphs) {
     foreach ($palette in @('light', 'dark')) {
@@ -358,10 +393,9 @@ foreach ($slug in $primaryGlyphs) {
 }
 
 # Orphans: a themed asset nothing references means the catalogue and the assets disagree.
-$orphans = Get-ChildItem -LiteralPath $resourceDirectory -Filter '*.png' |
-    Where-Object { $_.Name -match '-(light|dark)-(16|32)\.png$' } |
-    Where-Object { -not $referenced.Contains($_.Name) } |
-    Select-Object -ExpandProperty Name
+$orphans = Get-GlyphOrphanName -Name @(
+    Get-ChildItem -LiteralPath $resourceDirectory -Filter '*.png' | Select-Object -ExpandProperty Name
+) -Referenced $referenced
 
 foreach ($orphan in $orphans) {
     $failures.Add("$orphan is committed but nothing references it")

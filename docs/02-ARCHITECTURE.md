@@ -309,13 +309,18 @@ are now edited in the Page setup form, which keeps `ApplyPageSetup` as the singl
 shipped increment-3 corrective ruling (owner, 2026-12-08) makes both page-setup splits one level
 deep: `spbSize`/`mnuSize` and `spbMargin`/`mnuMargin` hold plain preset `button` rows, not a
 `gallery`, and the primaries project the current value through `GetSizeCaptionLabel` and
-`GetMarginCaptionLabel`. The theme split's menu is the custom-style list: a contiguous bank of
-twenty `styN` rows (`GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`, `OnCustomStyleRowPick`)
-plus `btnCustomStylesEdit`; the retired `ddnCustomStyle` and `lblCustomStyle` controls have no
-replacement, and the retired `lblSize`/`lblMargin` captions have none either. Every group still
-carries `getVisible`, a surviving control's `getEnabled` is unchanged wherever it already had one,
-and every split container carries the same gate as its primary. The date rows are the four
-siblings again — label, edit box, icon-only picker and Auto — so no date control is a split
+`GetMarginCaptionLabel`. The Size primary's picture follows the stored preset through
+`GetSizeImage` (one 32 px orientation glyph per fixed preset, `scaling` for Custom), while the
+Margin primary keeps the static `GetGlyph` picture; `getImage` belongs on the primary `button`,
+because `splitButton` has no image slot. The theme split's menu is the custom-style list: a
+contiguous bank of twenty `styN` rows (`GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`,
+`OnCustomStyleRowPick`) plus `btnCustomStylesEdit`; the retired `ddnCustomStyle` and
+`lblCustomStyle` controls have no replacement, and the retired `lblSize`/`lblMargin` captions have
+none either. A glyph is served at the size its control renders: the theme, duplicate-chart and
+every other large primary use 32 px assets, and no large button carries a 16 px face. Every group
+still carries `getVisible`, a surviving control's `getEnabled` is unchanged wherever it already
+had one, and every split container carries the same gate as its primary. The date rows are the
+four siblings again — label, edit box, icon-only picker and Auto — so no date control is a split
 container and there is no Auto-arm container exception. The shipped contract counts are 100
 command ids, 46 `onAction`, 2 `onChange`, 113 gate-map entries, 13 splits and 20 style rows.
 

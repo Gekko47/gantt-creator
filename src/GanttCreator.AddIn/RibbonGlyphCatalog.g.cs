@@ -99,7 +99,6 @@ internal static class RibbonGlyphCatalog
         ["btnThemeSettings"] = new Entry("theme-settings", 32),
         ["btnCustomStylesEdit"] = new Entry("theme-settings", 16),
         ["btnChartTitle"] = new Entry("chart-title", 16),
-        ["btnSizeSetup"] = new Entry("scaling", 32),
         ["btnMarginSetup"] = new Entry("scan", 32),
         ["btnPlotStartCalendar"] = new Entry("calendar", 16),
         ["btnPlotFinishCalendar"] = new Entry("calendar", 16),

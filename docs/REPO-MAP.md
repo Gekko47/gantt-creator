@@ -410,9 +410,11 @@ reshapes Format and Chart (see below).
   `OnPageSetupClick` (1-argument, shared by the two page-setup primaries) opens the form on the
   section named by `control.Id`. `GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`/
   `OnCustomStyleRowPick` project and apply the style bank. `GetSizeCaptionLabel`,
-  `GetMarginCaptionLabel` and `GetPlotWidthLabel` are the value projections;
-  `GetSizeWidthCm`/`GetSizeWidthCmEnabled`/`GetMarginCm`/`GetMarginCmEnabled` and the two
-  `onChange` handlers retired with their edit boxes.
+  `GetMarginCaptionLabel` and `GetPlotWidthLabel` are the value projections; `GetSizeImage`
+  serves the Size primary's 32 px picture from the stored preset through `SizeGlyphSlug`
+  (`page-portrait`, `page-landscape`, `slide-16x9`, `slide-4x3`, and `scaling` for Custom), with
+  an internal resolver overload for tests. `GetSizeWidthCm`/`GetSizeWidthCmEnabled`/`GetMarginCm`/
+  `GetMarginCmEnabled` and the two `onChange` handlers retired with their edit boxes.
 - **Tests**: `RibbonLayoutContractTests` (`tests/GanttCreator.AddIn.Tests`) has thirteen facts. It
   pins the 100 command-bearing ids (there is no `gallery` element type), the 46 `onAction` and
   2 `onChange` name sets, the 113-entry id-to-`getEnabled` map for commands and all thirteen split

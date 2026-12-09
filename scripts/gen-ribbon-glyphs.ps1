@@ -251,6 +251,29 @@ $glyphs = [ordered]@{
         'M21 17v2a2 2 0 0 1-2 2h-2'
         'M7 21H5a2 2 0 0 1-2-2v-2'
     )
+    # R5.27 icon refinement increment 3 (owner ruling D6, 2026-12-08): one picture per
+    # fixed size preset. The page pair differs by the sheet's own orientation, and the
+    # slide pair by the frame's aspect ratio, so the four never share one generic page.
+    # Lucide's 24 x 24 box, stroke 2; the triangles are stroked closed paths like Lucide's
+    # own play glyph rather than filled marks the generator cannot express.
+    'page-portrait'     = @(
+        'rect:6,2,12,20,2'
+        'M9 7h6'
+        'M9 11h6'
+    )
+    'page-landscape'    = @(
+        'rect:2,6,20,12,2'
+        'M6 10h12'
+        'M6 14h8'
+    )
+    'slide-16x9'        = @(
+        'rect:2,6,20,11,1'
+        'M10 9v5l4.5-2.5z'
+    )
+    'slide-4x3'         = @(
+        'rect:4,3,16,12,1'
+        'M10.5 7.5v6l5-3z'
+    )
     # R5.1a: the plot-date pickers. Lucide `calendar`, shared by both rows:
     # the label column and the supertip name the end, so two glyphs would add
     # an asset pair and a second decode for no gain.
@@ -380,7 +403,9 @@ $controlGlyphs = [ordered]@{
     btnChartTitle           = @{ Glyph = 'chart-title'; Size = 16 }
     # R5.27 increment 3: the Size and Margin split primaries are large controls, so they
     # ask for 32 px; their galleries and item rows carry no picture at all.
-    btnSizeSetup            = @{ Glyph = 'scaling'; Size = 32 }
+    # R5.27 icon refinement increment 3: btnSizeSetup left this table because its picture
+    # follows the stored preset through GetSizeImage; its five possible assets are state
+    # glyphs below.
     btnMarginSetup          = @{ Glyph = 'scan'; Size = 32 }
     btnPlotStartCalendar    = @{ Glyph = 'calendar'; Size = 16 }
     btnPlotFinishCalendar   = @{ Glyph = 'calendar'; Size = 16 }
@@ -400,7 +425,8 @@ $controlGlyphs = [ordered]@{
 # Pictures that follow state rather than control identity, as `slug|size`. The three
 # add primaries are here because their label follows the last menu pick (R5.18g): a
 # button that says "Spacer" while drawing a delineator is the same defect the label
-# fix removed, one channel over.
+# fix removed, one channel over. The size primary is here for the same reason since
+# R5.27 increment 3 of the icon refinement: its face follows the stored preset.
 $stateGlyphs = @(
     'column-visible|16'
     'column-hidden|16'
@@ -418,6 +444,11 @@ $stateGlyphs = @(
     'circle-dashed|32'
     'critical-span|32'
     'critical-milestone|32'
+    'page-portrait|32'
+    'page-landscape|32'
+    'slide-16x9|32'
+    'slide-4x3|32'
+    'scaling|32'
 )
 
 # Positive guard: a table entry naming geometry that does not exist is a hard

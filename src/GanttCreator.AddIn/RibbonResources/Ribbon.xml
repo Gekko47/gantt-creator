@@ -271,9 +271,13 @@
                    a gallery inside a menu. The rows carry the durable SizePreset keys as
                    ids, so the pick handler needs no second table. `Custom size...` opens
                    the Page setup form instead of entering custom mode, which is the only
-                   path that writes a custom size now. -->
+                   path that writes a custom size now.
+                   R5.27 icon refinement increment 3 (owner ruling D6, 2026-12-08): the
+                   primary's picture follows the stored preset through GetSizeImage — one
+                   orientation glyph per fixed preset, `scaling` for Custom. The callback
+                   sits on the primary button because `getImage` is not legal on splitButton. -->
               <splitButton id="spbSize" size="large" getEnabled="GetEnabled">
-                <button id="btnSizeSetup" getLabel="GetSizeCaptionLabel" keytip="SU" getImage="GetGlyph" getEnabled="GetEnabled" screentip="Page size" supertip="Names the page size the chart is generated for. Click to open the Page setup form; open the list to pick a preset, or Custom size to open the form on its custom fields." onAction="OnPageSetupClick"/>
+                <button id="btnSizeSetup" getLabel="GetSizeCaptionLabel" keytip="SU" getImage="GetSizeImage" getEnabled="GetEnabled" screentip="Page size" supertip="Names the page size the chart is generated for. Click to open the Page setup form; open the list to pick a preset, or Custom size to open the form on its custom fields." onAction="OnPageSetupClick"/>
                 <menu id="mnuSize">
                   <button id="A4Portrait" label="A4 (portrait)" keytip="ZP" screentip="A4 portrait" supertip="Generates the chart for an A4 page held upright." onAction="OnPresetRowPick"/>
                   <button id="A4Landscape" label="A4 (landscape)" keytip="ZL" screentip="A4 landscape" supertip="Generates the chart for an A4 page held sideways." onAction="OnPresetRowPick"/>

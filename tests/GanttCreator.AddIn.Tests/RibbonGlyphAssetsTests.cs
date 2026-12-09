@@ -247,15 +247,19 @@ public sealed class RibbonGlyphAssetsTests
         // the glyph; the preset rows are menu children and carry no picture, because a
         // picture there only crowds the list. Replaces `The_size_dropdown_carries_no_glyph`,
         // which pinned the now-retired drop-down, and then its gallery form.
+        // R5.27 icon refinement increment 3: the Size primary follows the stored preset
+        // through its own callback; the Margin primary keeps the static catalogue glyph.
         XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(_workbookRibbonId));
 
-        foreach (string id in new[] { "btnSizeSetup", "btnMarginSetup" })
-        {
-            XElement primary = doc.Descendants(_customUiNamespace + "button")
-                .Single(element => (string?)element.Attribute("id") == id);
-            Assert.Equal("GetGlyph", (string?)primary.Attribute("getImage"));
-            Assert.Null(primary.Attribute("imageMso"));
-        }
+        XElement sizePrimary = doc.Descendants(_customUiNamespace + "button")
+            .Single(element => (string?)element.Attribute("id") == RibbonControlIds.SizeSetup);
+        Assert.Equal("GetSizeImage", (string?)sizePrimary.Attribute("getImage"));
+        Assert.Null(sizePrimary.Attribute("imageMso"));
+
+        XElement marginPrimary = doc.Descendants(_customUiNamespace + "button")
+            .Single(element => (string?)element.Attribute("id") == RibbonControlIds.MarginSetup);
+        Assert.Equal("GetGlyph", (string?)marginPrimary.Attribute("getImage"));
+        Assert.Null(marginPrimary.Attribute("imageMso"));
 
         foreach (string menuId in new[] { "mnuSize", "mnuMargin" })
         {
@@ -272,6 +276,110 @@ public sealed class RibbonGlyphAssetsTests
                     Assert.Null(row.Attribute("imageMso"));
                 });
         }
+    }
+
+    [Fact]
+    public void GetSizeImage_maps_each_preset_to_its_orientation_glyph()
+    {
+        // R5.27 icon refinement increment 3 (owner ruling D6, 2026-12-08): each of the four
+        // fixed presets has its own picture - an upright page, a sideways page, a 16:9 slide
+        // and a 4:3 slide - and Custom reuses `scaling`. Null and unknown presets fall back
+        // to the caption's own default, A4 portrait.
+        Assert.Equal("page-portrait", GanttRibbon.SizeGlyphSlug(SizePresets.A4Portrait));
+        Assert.Equal("page-landscape", GanttRibbon.SizeGlyphSlug(SizePresets.A4Landscape));
+        Assert.Equal("slide-16x9", GanttRibbon.SizeGlyphSlug(SizePresets.Presentation16x9));
+        Assert.Equal("slide-4x3", GanttRibbon.SizeGlyphSlug(SizePresets.Presentation4x3));
+        Assert.Equal(
+            "scaling",
+            GanttRibbon.SizeGlyphSlug(SizePresets.Custom(CustomSizeCm.FromClampedWidth(21.0))));
+        Assert.Equal("page-portrait", GanttRibbon.SizeGlyphSlug(null));
+
+        // The resolver seam (review finding N1): the callback hands the slug to the
+        // resolver, so a test can observe the mapping without decoding a picture.
+        RibbonStateService state = new();
+        state.SetPreset(SizePresets.A4Landscape);
+        string? observed = null;
+        object? picture = GanttRibbon.GetSizeImage(
+            new GlyphStubControl(RibbonControlIds.SizeSetup),
+            state,
+            slug =>
+            {
+                observed = slug;
+                return null;
+            });
+
+        Assert.Null(picture);
+        Assert.Equal("page-landscape", observed);
+    }
+
+    [Fact]
+    public void Two_different_presets_serve_two_different_images()
+    {
+        // The face must be re-queried, not cached: the callback reads the stored preset on
+        // every call, so picking a new size repaints with a different picture. The resolver
+        // observes two slugs, and the real resolver proves both assets decode at 32 px.
+        RibbonStateService state = new();
+        List<string> slugs = [];
+        Func<string, object?> observe = slug =>
+        {
+            slugs.Add(slug);
+            return null;
+        };
+
+        state.SetPreset(SizePresets.A4Portrait);
+        GanttRibbon.GetSizeImage(new GlyphStubControl(RibbonControlIds.SizeSetup), state, observe);
+
+        state.SetPreset(SizePresets.Presentation16x9);
+        GanttRibbon.GetSizeImage(new GlyphStubControl(RibbonControlIds.SizeSetup), state, observe);
+
+        Assert.Equal(["page-portrait", "slide-16x9"], slugs);
+        Assert.NotEqual(slugs[0], slugs[1]);
+        Assert.NotNull(RibbonGlyphAssets.ForState(slugs[0], 32));
+        Assert.NotNull(RibbonGlyphAssets.ForState(slugs[1], 32));
+    }
+
+    [Fact]
+    public void Every_large_split_primary_serves_a_32px_glyph()
+    {
+        // The defect class behind increments 1 and 2: a large split primary that resolves a
+        // 16 px catalogue entry is upscaled by Excel. The add-entity primaries use their own
+        // callback and are pinned by their own facts.
+        XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(_workbookRibbonId));
+
+        Assert.Empty(LargeSplitPrimaryViolations(
+            doc,
+            id => RibbonGlyphCatalog.TryGet(id, out RibbonGlyphCatalog.Entry entry) ? entry.Size : 32));
+
+        // Positive control: the helper must name the offending id, not pass every split.
+        // The Margin primary is a GetGlyph split primary, so the fake 16 px answer reaches
+        // the helper; the Size primary is callback-driven and is not in this set.
+        Assert.Equal(
+            [RibbonControlIds.MarginSetup],
+            LargeSplitPrimaryViolations(
+                doc,
+                id => id == RibbonControlIds.MarginSetup ? 16 : 32));
+    }
+
+    private static List<string> LargeSplitPrimaryViolations(
+        XDocument doc,
+        Func<string?, int?> sizeOf)
+    {
+        List<string> violations = [];
+        foreach (XElement split in doc.Descendants(_customUiNamespace + "splitButton")
+            .Where(element => (string?)element.Attribute("size") == "large"))
+        {
+            foreach (XElement primary in split.Elements(_customUiNamespace + "button")
+                .Where(button => (string?)button.Attribute("getImage") == "GetGlyph"))
+            {
+                string? id = (string?)primary.Attribute("id");
+                if (sizeOf(id) != 32)
+                {
+                    violations.Add(id ?? "<unnamed>");
+                }
+            }
+        }
+
+        return violations;
     }
 
     [Fact]
