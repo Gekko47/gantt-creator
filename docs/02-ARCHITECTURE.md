@@ -322,7 +322,16 @@ empty state; rows 2-20 follow `CustomStyleOptions`, not the `None`-inclusive cou
 of an R5.27 increment-4 duplicate, not a command retirement; the retired `ddnCustomStyle` and
 `lblCustomStyle` controls have no replacement, and the retired `lblSize`/`lblMargin` captions have
 none either. A glyph is served at the size its control renders: the theme, duplicate-chart and
-every other large primary use 32 px assets, and no large button carries a 16 px face. Every group
+every other large primary use 32 px assets, and no large button carries a 16 px face. R5.28
+increment 7 gives the 28 approved 32 px pairs a two-tone Kroll ink (blue/sky, green/lime) with
+exactly four written Punch-red exceptions (`remove`, `critical-span`, `critical-milestone`,
+`send-to-powerpoint`) and keeps every 16 px pair on the neutral single stroke; `repair|32` is
+the one recorded single-colour exclusion. The generator emits
+`scripts/ribbon-glyph-manifest.json` from the same tables that draw the PNGs,
+
+`check-ribbon-glyphs.ps1` verifies the declared roles, size, ink, SHA-256 and orphans, and
+`gen-ribbon-glyphs.ps1 -Verify` proves byte-stable regeneration from `scripts/verify.ps1`.
+Every group
 still carries `getVisible`, a surviving control's `getEnabled` is unchanged wherever it already
 had one, and every split container carries the same gate as its primary. The date rows are the
 four siblings again — label, edit box, icon-only picker and Auto — so no date control is a split

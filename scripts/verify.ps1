@@ -14,11 +14,12 @@
       7. script lint (Pester)
       8. restore
       9. format (production only; tests/ tolerated per tests/Directory.Build.props)
-     10. build Release -warnaserror
-     11. publish AddIn (packed XLL)
-     12. test (OfficeIntegration excluded)
-     13. coverage threshold check
-     14. mutation gate (changed Core code)
+     10. ribbon glyph determinism (-Verify)
+     11. build Release -warnaserror
+     12. publish AddIn (packed XLL)
+     13. test (OfficeIntegration excluded)
+     14. coverage threshold check
+     15. mutation gate (changed Core code)
 
    The package vulnerability scan is NOT here (W15): it needs network access to
    read NuGet advisories, and this gate must work offline. CI runs it through
@@ -160,6 +161,15 @@ Invoke-Step 'format (production only; tests/ tolerated per tests/Directory.Build
     # verify-quick.ps1 so a local PASS predicts a CI PASS. Excludes tests/
     # where the xUnit style conventions are deliberately tolerated.
     dotnet format $Solution --verify-no-changes --exclude tests
+}
+
+Invoke-Step 'ribbon glyph determinism (-Verify)' {
+    # Review finding N6: render every pair into a temp folder and compare each
+    # SHA-256 with the committed PNG and the manifest entry. The manifest hash
+    # alone is not the proof (a joint regeneration moves both sides); this
+    # renders from the generator tables and writes nothing to the repository.
+    # verify-quick.ps1 keeps the fast manifest/ink/orphan run.
+    pwsh -NoProfile -File (Join-Path $PSScriptRoot 'gen-ribbon-glyphs.ps1') -Verify
 }
 
 Invoke-Step 'build Release -warnaserror' {

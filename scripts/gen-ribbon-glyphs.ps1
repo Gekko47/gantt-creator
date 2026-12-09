@@ -15,9 +15,14 @@
       * the state glyphs, where the picture follows a toggle or a row's own state:
         the column tick and dash, and the two padlock pairs.
 
-    Every glyph is rendered twice, in a light stroke and a dark stroke, so the
-    callback that answers Excel can pick the pair that matches the Office theme
-    (ADR-0063).
+    Every glyph is rendered twice, once for a light ribbon and once for a dark
+    one, so the callback that answers Excel can pick the pair that matches the
+    Office theme (ADR-0063).
+
+    R5.28 increment 7 gives the 28 approved large (32 px) pairs a two-tone ink:
+    a primary stroke plus a declared accent on named geometry items, drawn from
+    the closed Kroll pairing set (owner ruling D5, 2026-12-08). Every 16 px pair
+    keeps the single neutral stroke and is byte-identical after regeneration.
 
     Geometry is Lucide's, verbatim. Each entry below is the `d` attribute Lucide
     publishes for that icon on its 24 x 24 view box, with stroke width 2 and round
@@ -31,13 +36,26 @@
 .PARAMETER ResourceDirectory
     Where the PNGs are written. Defaults to the add-in's Resources folder.
 
+.PARAMETER Verify
+    Renders every pair into a temporary folder, compares each SHA-256 with the
+    committed PNG and the manifest entry, prints the byte-identical count and
+    writes nothing to the repository.
+
 .EXAMPLE
     pwsh -NoProfile -File scripts/gen-ribbon-glyphs.ps1
 
+.EXAMPLE
+    pwsh -NoProfile -File scripts/gen-ribbon-glyphs.ps1 -Verify
+
 .NOTES
     Deterministic on a machine: the same script, runtime and assembly produce the
-    same pixels, so a diff means the geometry or the palette changed. Run it, look
-    at the PNGs, commit them.
+    same pixels, so a diff means the geometry or the ink changed. Run it, look at
+    the PNGs, commit them.
+
+    The ink tables are the only source of colour. The generator also emits
+    `scripts/ribbon-glyph-manifest.json` from the same tables that draw the PNGs,
+    so the manifest cannot drift by hand. `-Verify` renders into a temp folder and
+    compares hashes, so a joint regeneration cannot hide a pixel change.
 
     This script supersedes `scripts/gen-column-visibility-icons.ps1`, which drew
     the same two families by hand with a fixed black pen and therefore could not
@@ -45,7 +63,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ResourceDirectory = (Join-Path $PSScriptRoot '..\src\GanttCreator.AddIn\Resources')
+    [string]$ResourceDirectory = (Join-Path $PSScriptRoot '..\src\GanttCreator.AddIn\Resources'),
+    [switch]$Verify
 )
 
 Set-StrictMode -Version Latest
@@ -54,15 +73,62 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 
+$committedDirectory = $ResourceDirectory
+if ($Verify) {
+    # Render away from the repository; the catalogues and manifest are not rewritten.
+    $ResourceDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ('gantt-glyph-verify-' + [guid]::NewGuid().ToString('N'))
+}
+
 $viewBox = 24.0
 $strokeWidth = 2.0
 
-# ADR-0063: neutral strokes only, so a glyph never competes with an Office accent
-# or a chart token. The light stroke clears 13:1 on the light ribbon; the dark
-# stroke clears 11:1 on Dark Gray and Black.
-$palettes = [ordered]@{
-    light = [System.Windows.Media.Color]::FromRgb(0x1F, 0x1F, 0x1F)
-    dark  = [System.Windows.Media.Color]::FromRgb(0xF2, 0xF2, 0xF2)
+# R5.28 increment 7 (owner ruling D5, 2026-12-08). These roles are the only colours
+# an icon may draw with. RGB is authoritative and the hex strings are derived from
+# it (#14487F from 20,72,127; #4C9FC8 from 76,159,200; #43B049 from 67,176,73;
+# #C4D600 from 196,214,0; #E2665C from 226,102,92). Tertiary brand colours (Light
+# Blue, Ocean Blue, Cool Gray, Pear Green) are deliberately absent, and no role
+# reuses the chart's critical/planned/as-built activity tokens. The neutral roles
+# keep the ADR-0063 contrast: 13:1 on the light ribbon and 11:1 on Dark Gray/Black.
+$inkRoles = [ordered]@{
+    'neutral-light' = @(0x1F, 0x1F, 0x1F)
+    'neutral-dark'  = @(0xF2, 0xF2, 0xF2)
+    'kroll-blue'    = @(0x14, 0x48, 0x7F)
+    'sky-blue'      = @(0x4C, 0x9F, 0xC8)
+    'kroll-green'   = @(0x43, 0xB0, 0x49)
+    'lime-green'    = @(0xC4, 0xD6, 0x00)
+    'punch'         = @(0xE2, 0x66, 0x5C)
+}
+
+# The closed approved-pairing set. Light and dark swap roles rather than change
+# hue: the lighter member becomes the primary stroke on a dark ribbon. `neutral`
+# is the single-colour path every 16 px pair keeps. `semantic-red` is a written
+# exception (owner ruling D5) limited to the four destructive/critical pairs; the
+# gate asserts that set exactly.
+$pairings = [ordered]@{
+    'neutral' = @{
+        Light     = @{ Primary = 'neutral-light'; Accent = 'neutral-light' }
+        Dark      = @{ Primary = 'neutral-dark'; Accent = 'neutral-dark' }
+        Exception = $false
+        Reason    = ''
+    }
+    'kroll-blue-sky-blue' = @{
+        Light     = @{ Primary = 'kroll-blue'; Accent = 'sky-blue' }
+        Dark      = @{ Primary = 'sky-blue'; Accent = 'kroll-blue' }
+        Exception = $false
+        Reason    = ''
+    }
+    'kroll-green-lime' = @{
+        Light     = @{ Primary = 'kroll-green'; Accent = 'lime-green' }
+        Dark      = @{ Primary = 'lime-green'; Accent = 'kroll-green' }
+        Exception = $false
+        Reason    = ''
+    }
+    'semantic-red' = @{
+        Light     = @{ Primary = 'punch'; Accent = 'kroll-blue' }
+        Dark      = @{ Primary = 'punch'; Accent = 'sky-blue' }
+        Exception = $true
+        Reason    = 'Written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).'
+    }
 }
 
 # Lucide geometry. A string is either a path `d`, `rect:x,y,w,h,rx`, or
@@ -449,6 +515,82 @@ $stateGlyphs = @(
     'scaling|32'
 )
 
+# Per-asset ink, keyed by `slug|size` exactly as the gate checks an asset. Every
+# pair in `$pairs` must have one entry; the guard below refuses a silently-missing
+# entry rather than defaulting a large icon to the neutral stroke. `Accent` holds
+# 1-based indexes into that slug's geometry array; `@()` means every item draws in
+# the primary colour, which is the single-colour path.
+$ink = [ordered]@{
+    # --- The 28 approved two-tone 32 px pairs (plan table A) ---------------------
+    'initialise-sheet|32'    = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3, 4); Exception = $false; Reason = '' }
+    'paste|32'               = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3, 4); Exception = $false; Reason = '' }
+    'undo|32'                = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
+    'show-columns|32'        = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
+    'scan|32'                = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3, 4); Exception = $false; Reason = '' }
+    'scaling|32'             = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3, 4); Exception = $false; Reason = '' }
+    'duration-mode|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
+    'copy-editable|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
+    'theme-settings|32'      = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3, 4, 5); Exception = $false; Reason = '' }
+    'duplicate-chart|32'     = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
+    'add-activity|32'        = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3); Exception = $false; Reason = '' }
+    'add-milestone|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3); Exception = $false; Reason = '' }
+    'delineator|32'          = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
+    'spacer|32'              = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
+    'splitter|32'            = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(1, 2, 3, 4, 5, 9, 10, 11); Exception = $false; Reason = '' }
+    'procurement|32'         = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 4, 6); Exception = $false; Reason = '' }
+    'span-delay|32'          = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
+    'circle-dashed|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 4, 6, 8); Exception = $false; Reason = '' }
+    'page-portrait|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
+    'page-landscape|32'      = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
+    'slide-16x9|32'          = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
+    'slide-4x3|32'           = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
+    'refresh-chart|32'       = @{ Pair = 'kroll-green-lime'; Accent = @(2, 4); Exception = $false; Reason = '' }
+    'export-png|32'          = @{ Pair = 'kroll-green-lime'; Accent = @(2, 3); Exception = $false; Reason = '' }
+
+    # --- The four Punch red exceptions (owner ruling D5, 2026-12-08) -------------
+    'remove|32'              = @{ Pair = 'semantic-red'; Accent = @(4, 5); Exception = $true; Reason = 'Destructive-action convention; Punch red is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).' }
+    'critical-span|32'       = @{ Pair = 'semantic-red'; Accent = @(4); Exception = $true; Reason = 'Critical-interval convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).' }
+    'critical-milestone|32'  = @{ Pair = 'semantic-red'; Accent = @(4); Exception = $true; Reason = 'Critical-milestone convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).' }
+    'send-to-powerpoint|32'  = @{ Pair = 'semantic-red'; Accent = @(3); Exception = $true; Reason = '#E2665C is Kroll Punch, a Kroll secondary used as an approximation for PowerPoint red-orange, not a Microsoft brand hex; a written exception (owner ruling D5, 2026-12-08).' }
+
+    # --- The one recorded 32 px exclusion (not one of the 28 named pairs) --------
+    # The plan's audit table lists `repair` at 16 px and table A omits it, but the
+    # shipped Fix split serves it at 32 px. Recolouring it would widen the owner-
+    # approved set from 28 to 29, so it keeps the neutral stroke and stays
+    # byte-identical; the manifest carries `excluded: true` with this reason.
+    'repair|32'              = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = 'Excluded from the approved two-tone set: plan table A names exactly 28 pairs and omits repair, while the shipped Fix split serves repair at 32 px. Keep the neutral stroke until an owner decision adds it.' }
+
+    # --- Every 16 px pair keeps the single neutral stroke (byte-identical) ------
+    'validate|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'add-activity|16'        = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'circle-dashed|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'span-delay|16'          = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'critical-span|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'procurement|16'         = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'add-milestone|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'critical-milestone|16'  = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'delineator|16'          = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'spacer|16'              = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'splitter|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'promote|16'             = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'demote|16'              = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'move-up|16'             = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'move-down|16'           = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'expand-all|16'          = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'collapse-all|16'        = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'chart-title|16'         = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'calendar|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'warnings|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'diagnostics|16'         = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'open-log|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'column-visible|16'      = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'column-hidden|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'cell-lock-closed|16'    = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'cell-lock-open|16'      = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'chart-lock-closed|16'   = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    'chart-lock-open|16'     = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+}
+
 # Positive guard: a table entry naming geometry that does not exist is a hard
 # failure, not a blank glyph at run time.
 $missing = @()
@@ -512,22 +654,48 @@ function Save-Glyph {
         [string]$Slug,
         [int]$Size,
         [string]$Palette,
-        [System.Windows.Media.Color]$Stroke
+        [System.Windows.Media.Color]$Primary,
+        [System.Windows.Media.Color]$Accent,
+        [int[]]$AccentItems
     )
 
     $visual = [System.Windows.Media.DrawingVisual]::new()
     $context = $visual.RenderOpen()
     try {
-        $brush = [System.Windows.Media.SolidColorBrush]::new($Stroke)
-        $pen = [System.Windows.Media.Pen]::new($brush, $strokeWidth)
-        $pen.StartLineCap = [System.Windows.Media.PenLineCap]::Round
-        $pen.EndLineCap = [System.Windows.Media.PenLineCap]::Round
-        $pen.LineJoin = [System.Windows.Media.PenLineJoin]::Round
+        $primaryBrush = [System.Windows.Media.SolidColorBrush]::new($Primary)
+        $primaryPen = [System.Windows.Media.Pen]::new($primaryBrush, $strokeWidth)
+        $primaryPen.StartLineCap = [System.Windows.Media.PenLineCap]::Round
+        $primaryPen.EndLineCap = [System.Windows.Media.PenLineCap]::Round
+        $primaryPen.LineJoin = [System.Windows.Media.PenLineJoin]::Round
+
+        # Single-colour assets reuse the primary brush and pen, so the draw calls
+        # are byte-for-byte the same shape the pre-recolour generator made.
+        $accentBrush = $primaryBrush
+        $accentPen = $primaryPen
+        $accentSet = [System.Collections.Generic.HashSet[int]]::new()
+        foreach ($index in $AccentItems) {
+            $null = $accentSet.Add($index)
+        }
+        if ($accentSet.Count -gt 0) {
+            $accentBrush = [System.Windows.Media.SolidColorBrush]::new($Accent)
+            $accentPen = [System.Windows.Media.Pen]::new($accentBrush, $strokeWidth)
+            $accentPen.StartLineCap = [System.Windows.Media.PenLineCap]::Round
+            $accentPen.EndLineCap = [System.Windows.Media.PenLineCap]::Round
+            $accentPen.LineJoin = [System.Windows.Media.PenLineJoin]::Round
+        }
 
         $scale = $Size / $viewBox
         $context.PushTransform([System.Windows.Media.ScaleTransform]::new($scale, $scale))
+        $itemIndex = 0
         foreach ($descriptor in $script:glyphs[$Slug]) {
+            $itemIndex++
             $item = Get-GlyphGeometry -Descriptor $descriptor
+            $brush = $primaryBrush
+            $pen = $primaryPen
+            if ($accentSet.Contains($itemIndex)) {
+                $brush = $accentBrush
+                $pen = $accentPen
+            }
             if ($item.Filled) {
                 $context.DrawGeometry($brush, $null, $item.Geometry)
             }
@@ -568,16 +736,138 @@ foreach ($pair in $stateGlyphs) {
     $null = $pairs.Add($pair)
 }
 
+# Positive guard: every asset pair has exactly one ink entry, every ink entry has
+# an asset, and every accent index names a real geometry item. A silently-missing
+# entry would default a large icon to the neutral stroke, so it is a hard failure.
+$inkProblems = @()
 foreach ($pair in $pairs) {
+    if (-not $ink.Contains($pair)) {
+        $inkProblems += "$pair has no ink entry"
+    }
+}
+foreach ($pair in $ink.Keys) {
+    if (-not $pairs.Contains($pair)) {
+        $inkProblems += "ink entry $pair has no asset pair"
+    }
+    $parts = $pair.Split('|')
+    $count = $glyphs[$parts[0]].Count
+    foreach ($index in $ink[$pair].Accent) {
+        if ($index -lt 1 -or $index -gt $count) {
+            $inkProblems += "$pair names accent item $index outside 1..$count"
+        }
+    }
+}
+if ($inkProblems.Count -gt 0) {
+    throw "Ink table does not match the asset table: $($inkProblems -join '; ')"
+}
+
+# Ordinal order, then numeric size, so the manifest and the write order are stable
+# run to run and machine to machine.
+$orderedPairs = [string[]]@($pairs)
+[Array]::Sort($orderedPairs, [System.StringComparer]::Ordinal)
+
+$assetRecords = [System.Collections.Generic.List[object]]::new()
+
+foreach ($pair in $orderedPairs) {
     $parts = $pair.Split('|')
     $slug = $parts[0]
     $size = [int]$parts[1]
-    foreach ($palette in $palettes.Keys) {
-        $file = Save-Glyph -Slug $slug -Size $size -Palette $palette -Stroke $palettes[$palette]
+    $entry = $ink[$pair]
+    $pairing = $pairings[$entry.Pair]
+    $inkKind = if ($entry.Accent.Count -gt 0) { 'TwoTone' } else { 'Single' }
+    foreach ($palette in @('light', 'dark')) {
+        $theme = if ($palette -eq 'light') { 'Light' } else { 'Dark' }
+        $roles = $pairing[$theme]
+        $primaryRole = $roles['Primary']
+        $accentRole = $roles['Accent']
+        $primaryRgb = $inkRoles[$primaryRole]
+        $accentRgb = $inkRoles[$accentRole]
+        $primaryColor = [System.Windows.Media.Color]::FromRgb($primaryRgb[0], $primaryRgb[1], $primaryRgb[2])
+        $accentColor = [System.Windows.Media.Color]::FromRgb($accentRgb[0], $accentRgb[1], $accentRgb[2])
+
+        $file = Save-Glyph -Slug $slug -Size $size -Palette $palette -Primary $primaryColor -Accent $accentColor -AccentItems $entry.Accent
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         Write-Host ('wrote {0} ({1} bytes)' -f $file.Name, $file.Length)
+
+        $assetRecords.Add([ordered]@{
+                slug        = $slug
+                size        = $size
+                palette     = $palette
+                ink         = $inkKind
+                pair        = $entry.Pair
+                primaryRole = $primaryRole
+                accentRole  = $accentRole
+                primaryHex  = ('#{0:X2}{1:X2}{2:X2}' -f $primaryRgb[0], $primaryRgb[1], $primaryRgb[2])
+                accentHex   = ('#{0:X2}{1:X2}{2:X2}' -f $accentRgb[0], $accentRgb[1], $accentRgb[2])
+                exception   = [bool]$entry.Exception
+                excluded    = [bool]($size -eq 32 -and $entry.Accent.Count -eq 0)
+                reason      = $entry.Reason
+                sha256      = $hash
+            })
         $written++
     }
 }
+
+$manifestPath = Join-Path $PSScriptRoot 'ribbon-glyph-manifest.json'
+
+if ($Verify) {
+    $failures = [System.Collections.Generic.List[string]]::new()
+    try {
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifestAssets = @($manifest.assets)
+        if ($manifestAssets.Count -ne $assetRecords.Count) {
+            $failures.Add(('manifest lists {0} asset(s), rendered {1}' -f $manifestAssets.Count, $assetRecords.Count))
+        }
+        $byKey = @{}
+        foreach ($asset in $manifestAssets) {
+            $byKey[('{0}|{1}|{2}' -f $asset.slug, $asset.size, $asset.palette)] = $asset
+        }
+
+        $identical = 0
+        foreach ($record in $assetRecords) {
+            $name = '{0}-{1}-{2}.png' -f $record['slug'], $record['palette'], $record['size']
+            $committedPath = Join-Path $committedDirectory $name
+            if (-not (Test-Path -LiteralPath $committedPath)) {
+                $failures.Add("$name is not committed")
+                continue
+            }
+            $committedHash = (Get-FileHash -LiteralPath $committedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($committedHash -ne $record['sha256']) {
+                $failures.Add("$name differs from the committed PNG")
+                continue
+            }
+            $key = '{0}|{1}|{2}' -f $record['slug'], $record['size'], $record['palette']
+            if (-not $byKey.ContainsKey($key)) {
+                $failures.Add("$name has no manifest entry")
+                continue
+            }
+            if ($byKey[$key].sha256.ToLowerInvariant() -ne $record['sha256']) {
+                $failures.Add("$name differs from its manifest hash")
+                continue
+            }
+            $identical++
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $ResourceDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    if ($failures.Count -gt 0) {
+        Write-Error ("verify: {0} asset(s) are not byte-identical:`n  - {1}" -f $failures.Count, ($failures -join "`n  - "))
+        exit 1
+    }
+
+    Write-Host ('verify: {0}/{0} byte-identical' -f $identical)
+    exit 0
+}
+
+$manifest = [ordered]@{
+    version          = 1
+    channelTolerance = 12
+    assets           = @($assetRecords)
+}
+Set-Content -LiteralPath $manifestPath -Value ($manifest | ConvertTo-Json -Depth 5) -Encoding utf8NoBOM
+Write-Host ('wrote {0}' -f (Split-Path -Leaf $manifestPath))
 
 # The C# catalogue is emitted from the SAME tables that drew the PNGs, so a glyph
 # cannot exist in one and not the other. scripts/check-ribbon-glyphs.ps1 re-derives

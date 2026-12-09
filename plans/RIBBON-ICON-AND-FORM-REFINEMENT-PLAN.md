@@ -594,6 +594,16 @@ The audit is keyed on `slug|size` because that is the unit the gate verifies. Ev
 
 Count check: 2 + 4 + 23 = 29. Table A is 28. Total 57 pairs, 114 PNGs (F25).
 
+> **Revision 3 correction (2026-12-09, increment 7 as shipped).** The audit above
+> mis-states `repair`: the shipped `btnRepairConfig` is in the large Fix split and
+> serves `repair|32`, not 16 px. Table A names exactly 28 pairs and omits `repair`,
+> so the implementation recolours the 28 named pairs and keeps `repair|32` single
+> with `excluded: true` and a written reason in the manifest. The single-colour
+> total is unchanged at 29 pairs: 28 at 16 px plus `repair|32`. The gate's segment
+> test is evaluated in premultiplied space (`12 * alpha + 1`) because WPF stores
+> Pbgra32; the plan's ±12 applies to visible ink and the extra unit is integer
+> storage rounding. Evidence: R5.28 increment 7.
+
 No icon may use a chart entity token. The activity tokens are `#00B0F0`, `#92D050`, `#00B050`, `#FF0000` ([`GanttCatalogues.cs:309`](../src/GanttCreator.Core/GanttCatalogues.cs:309)); none of the icon roles above reuses them.
 
 #### A7.3 Commands with no picture, and why
