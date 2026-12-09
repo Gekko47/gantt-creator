@@ -205,6 +205,9 @@ public sealed partial class GanttRibbonXmlTests
         // R5.20 (owner ruling 2026-11-16): the primary is a splitButton so the automatic
         // refresh switch lives in its menu, and `size="large"` belongs on the splitButton.
         // Owner request 2026-12-02: the Fix split moved here from Data and sits after the stack.
+        // R5.27 icon refinement increment 2 (2026-12-08): Duplicate chart is promoted out of
+        // the stack to a large direct group child after the Fix split, so the stack returns
+        // to the conventional three rows.
         XDocument doc = XDocument.Parse(Ribbon.GetCustomUI(WorkbookRibbonId)!);
         XNamespace ns = doc.Root!.Name.Namespace;
         XElement group = Assert.Single(
@@ -212,7 +215,7 @@ public sealed partial class GanttRibbonXmlTests
             element => (string?)element.Attribute("id") == RibbonControlIds.SheetGroup);
 
         XElement[] children = [.. group.Elements()];
-        Assert.Equal(3, children.Length);
+        Assert.Equal(4, children.Length);
 
         XElement split = children[0];
         Assert.Equal("splitButton", split.Name.LocalName);
@@ -238,12 +241,10 @@ public sealed partial class GanttRibbonXmlTests
                 RibbonControlIds.Warnings,
                 RibbonControlIds.ToggleCellLock,
                 RibbonControlIds.ToggleChartLock,
-                // R11.3e: Duplicate chart is the stack's fourth row, below the two toggles.
-                RibbonControlIds.DuplicateChart,
             },
             stacked);
 
-        // Owner edit 2026-12-02: the Fix split is the group's last child, after the stack.
+        // Owner edit 2026-12-02: the Fix split follows the stack.
         XElement fix = children[2];
         Assert.Equal("splitButton", fix.Name.LocalName);
         Assert.Equal(RibbonControlIds.FixSplit, (string?)fix.Attribute("id"));
@@ -255,6 +256,15 @@ public sealed partial class GanttRibbonXmlTests
         Assert.Equal(RibbonControlIds.FixMenu, (string?)fixMenu.Attribute("id"));
         XElement validate = Assert.Single(fixMenu.Elements(ns + "button"));
         Assert.Equal(RibbonControlIds.ValidateSheet, (string?)validate.Attribute("id"));
+
+        // R5.27 icon refinement increment 2: Duplicate chart is the group's last child, a
+        // large button of its own rather than the stack's fourth row.
+        XElement duplicate = children[3];
+        Assert.Equal("button", duplicate.Name.LocalName);
+        Assert.Equal(RibbonControlIds.DuplicateChart, (string?)duplicate.Attribute("id"));
+        Assert.Equal("large", (string?)duplicate.Attribute("size"));
+        Assert.Equal("GetGlyph", (string?)duplicate.Attribute("getImage"));
+        Assert.Equal("OnDuplicateChartClick", (string?)duplicate.Attribute("onAction"));
     }
 
     [Fact]
@@ -516,15 +526,16 @@ public sealed partial class GanttRibbonXmlTests
                 RibbonControlIds.DurationModePrimary,
                 RibbonControlIds.WorkdaySettings,
                 // Owner request 2026-12-02: the Sheet group order is Refresh, then the
-                // stack, then the Fix split the owner placed last.
+                // stack, then the Fix split.
                 RibbonControlIds.RefreshSheet,
                 RibbonControlIds.Warnings,
-                // R11.3e: Duplicate chart is a button in the Sheet group's stack, gated on the
-                // same Ready + active-Gantt-sheet fact as the Export group's chart commands,
-                // so the query names it here between Warnings and Copy Editable.
-                RibbonControlIds.DuplicateChart,
                 RibbonControlIds.RepairConfig,
                 RibbonControlIds.ValidateSheet,
+                // R5.27 icon refinement increment 2 (2026-12-08): Duplicate chart moved out
+                // of the stack to be the Sheet group's last child, so document order now
+                // places it after Validate. It keeps the same Ready + active-Gantt-sheet
+                // gate as the Export group's chart commands.
+                RibbonControlIds.DuplicateChart,
                 // R6.8: Copy Editable sits in the new Export group, between the Sheet and
                 // Diagnostics groups in document order, and carries the same R5.16b gate.
                 RibbonControlIds.CopyEditable,

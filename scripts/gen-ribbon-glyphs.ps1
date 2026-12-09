@@ -390,7 +390,9 @@ $controlGlyphs = [ordered]@{
     btnSendToPowerPoint     = @{ Glyph = 'send-to-powerpoint'; Size = 32 }
     btnExportPng            = @{ Glyph = 'export-png'; Size = 32 }
     btnWarnings             = @{ Glyph = 'warnings'; Size = 16 }
-    btnDuplicateChart       = @{ Glyph = 'duplicate-chart'; Size = 16 }
+    # R5.27 icon refinement increment 2 (2026-12-09): Duplicate chart is a large direct
+    # child of the Sheet group, so its face is served at 32 px rather than upscaled.
+    btnDuplicateChart       = @{ Glyph = 'duplicate-chart'; Size = 32 }
     btnDiagnostics          = @{ Glyph = 'diagnostics'; Size = 16 }
     btnOpenLog              = @{ Glyph = 'open-log'; Size = 16 }
 }

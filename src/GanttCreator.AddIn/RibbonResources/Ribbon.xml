@@ -327,7 +327,10 @@
         <!-- R5.16a: the group previously labelled "Gantt Creator" (id
              grpPlaceholder) is the sheet/chart maintenance group. It is now
              "Sheet". Owner request 2026-12-02: Repair moved here from Data, so the
-             group holds two large split buttons and one stacked column. -->
+             group holds two large split buttons and one stacked column.
+             R5.27 icon refinement increment 2 (2026-12-09): Duplicate chart is promoted
+             to a large direct child after the Fix split, so the group holds three large
+             controls beside the stack. -->
         <group id="grpSheet" label="Sheet" getVisible="GetVisible">
           <splitButton id="spbRefresh" size="large" getEnabled="GetEnabled">
             <button id="btnRefreshSheet" label="Refresh chart" getImage="GetGlyph" keytip="F" screentip="Refresh the Gantt chart" supertip="Rebuilds the chart from the whole table. Edits and ribbon commands also refresh automatically while automatic refresh is switched on in this button's menu." getEnabled="GetEnabled" onAction="OnRefreshSheetClick"/>
@@ -346,11 +349,6 @@
                  suspends the automatic refresh until Lock shapes or an explicit Refresh puts it back. -->
             <toggleButton id="btnToggleCellLock" getLabel="GetToggleCellLockLabel" keytip="CL" screentip="Lock or unlock the cells outside the table" supertip="Pressed means the cells outside the visible table are read-only. Unpressed means the whole sheet is editable. The visible table is always editable either way, so copy, paste and formatting are never blocked there." getImage="GetToggleCellLockImage" getEnabled="GetEnabled" getPressed="GetToggleCellLockPressed" onAction="OnToggleCellLockClick"/>
             <toggleButton id="btnToggleChartLock" getLabel="GetToggleChartLockLabel" keytip="LK" screentip="Lock or unlock the chart elements" supertip="Pressed means the chart's shapes are locked and cannot be dragged. Unpressed means you can move them; the automatic refresh pauses until you lock the chart again or refresh." getImage="GetToggleChartLockImage" getEnabled="GetEnabled" getPressed="GetToggleChartLockPressed" onAction="OnToggleChartLockClick"/>
-            <!-- R11.3e (ADR-0078): copies the active chart sheet into a new sheet so the two
-                 charts are edited independently. It is the fourth row of the stack and the
-                 only member that creates a sheet, which is why it sits with the maintenance
-                 controls rather than in Data. -->
-            <button id="btnDuplicateChart" label="Duplicate chart" getImage="GetGlyph" keytip="DC" screentip="Duplicate this Gantt chart sheet" supertip="Copies this Gantt sheet, its table and its data into a new sheet with its own chart identity, so both charts can be edited independently. The copy starts with this chart's own settings and a new data table name." getEnabled="GetEnabled" onAction="OnDuplicateChartClick"/>
           </box>
           <!-- Owner request 2026-12-02: the Fix split moved here from Data. Repair is a
                sheet-maintenance action, so it sits with Refresh and the lock toggles.
@@ -366,6 +364,14 @@
               <button id="btnValidateSheet" label="Validate" getImage="GetGlyph" keytip="QV" screentip="Validate the schedule table" supertip="Checks every row and reports errors and warnings as cell notes. Validation never changes your schedule data." getEnabled="GetEnabled" onAction="OnValidateSheetClick"/>
             </menu>
           </splitButton>
+          <!-- R11.3e (ADR-0078): copies the active chart sheet into a new sheet so the two
+               charts are edited independently. It is the only member that creates a sheet,
+               which is why it sits with the maintenance controls rather than in Data.
+               R5.27 icon refinement increment 2 (owner request 2026-12-08): the command is a
+               large direct child after the Fix split rather than the stack's fourth row, so
+               the stack returns to the conventional three-row height and the face can be
+               served at 32 px without upscaling. -->
+          <button id="btnDuplicateChart" label="Duplicate chart" size="large" getImage="GetGlyph" keytip="DC" screentip="Duplicate this Gantt chart sheet" supertip="Copies this Gantt sheet, its table and its data into a new sheet with its own chart identity, so both charts can be edited independently. The copy starts with this chart's own settings and a new data table name." getEnabled="GetEnabled" onAction="OnDuplicateChartClick"/>
         </group>
         <!-- R6.8/R7.6/R8.8: the Export group. Copy Editable runs the whole editable-export
              pipeline and reports success only after the clipboard formats are verified;

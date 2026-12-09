@@ -91,6 +91,40 @@ public sealed class RibbonGlyphAssetsTests
         }
     }
 
+    [Fact]
+    public void Every_large_button_with_a_catalogue_entry_serves_a_32px_glyph()
+    {
+        // R5.27 icon refinement increment 2: a large button must not carry a 16 px face,
+        // because Excel stretches it into the large slot. The positive control proves the
+        // helper reports a violation rather than passing every control.
+        XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(_workbookRibbonId));
+
+        Assert.Empty(LargeGlyphViolations(
+            doc,
+            id => RibbonGlyphCatalog.TryGet(id, out RibbonGlyphCatalog.Entry entry) ? entry.Size : null));
+
+        Assert.Contains(RibbonControlIds.DuplicateChart, LargeGlyphViolations(doc, _ => 16));
+    }
+
+    private static List<string> LargeGlyphViolations(
+        XDocument doc,
+        Func<string?, int?> sizeOf)
+    {
+        List<string> violations = [];
+        foreach (XElement button in doc.Descendants(_customUiNamespace + "button")
+            .Where(element => (string?)element.Attribute("size") == "large"
+                && (string?)element.Attribute("getImage") == "GetGlyph"))
+        {
+            string? id = (string?)button.Attribute("id");
+            if (sizeOf(id) != 32)
+            {
+                violations.Add(id ?? "<unnamed>");
+            }
+        }
+
+        return violations;
+    }
+
     [Theory]
     [InlineData(RibbonGlyphCatalog.ColumnVisible)]
     [InlineData(RibbonGlyphCatalog.ColumnHidden)]
