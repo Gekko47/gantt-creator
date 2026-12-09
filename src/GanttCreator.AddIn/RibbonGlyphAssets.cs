@@ -27,6 +27,7 @@ internal static class RibbonGlyphAssets
 {
     private const string _lightPaletteName = "light";
     private const string _darkPaletteName = "dark";
+    private const string _darkGrayPaletteName = "darkgray";
 
     /// <summary>
     /// Builds the embedded file name for one glyph.
@@ -40,9 +41,15 @@ internal static class RibbonGlyphAssets
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(slug);
 
-        string paletteName = palette == RibbonGlyphPalette.Dark
-            ? _darkPaletteName
-            : _lightPaletteName;
+        string paletteName = _lightPaletteName;
+        if (palette == RibbonGlyphPalette.Dark)
+        {
+            paletteName = _darkPaletteName;
+        }
+        else if (palette == RibbonGlyphPalette.DarkGray)
+        {
+            paletteName = _darkGrayPaletteName;
+        }
 
         return string.Create(
             CultureInfo.InvariantCulture,

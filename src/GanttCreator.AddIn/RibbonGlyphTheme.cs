@@ -8,7 +8,10 @@ internal enum RibbonGlyphPalette
     /// <summary>The near-black stroke, for the Colorful and White Office themes.</summary>
     Light,
 
-    /// <summary>The near-white stroke, for the Dark Gray and Black Office themes.</summary>
+    /// <summary>The neutral-mid stroke, for the Dark Gray Office theme.</summary>
+    DarkGray,
+
+    /// <summary>The near-white stroke, for the Black Office theme.</summary>
     Dark,
 }
 
@@ -87,6 +90,8 @@ internal static class RibbonGlyphTheme
                 return RibbonGlyphPalette.Light;
 
             case OfficeDarkGray:
+                return RibbonGlyphPalette.DarkGray;
+
             case OfficeBlack:
                 return RibbonGlyphPalette.Dark;
 

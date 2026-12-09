@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
     Verifies the ribbon glyph contract: the generated manifest, declared ink, pixel
-    size, SHA-256 and orphans, in both palettes.
+    size, SHA-256 and orphans, in every palette.
 
 .DESCRIPTION
     R5.19 replaced every imageMso on the Gantt Creator tab with a themed glyph
@@ -70,7 +70,7 @@ Add-Type -AssemblyName System.Drawing
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $channelTolerance = 12
-$manifestVersion = 3
+$manifestVersion = 4
 $contrastFloor = 3.0
 
 # The declared surface band per palette (Revision 6.1). R1 measures every declared ink
@@ -78,9 +78,11 @@ $contrastFloor = 3.0
 # are an Office-version assumption the live gate records per theme; they are not a
 # sampled measurement and no Office documentation is cited for them.
 $surfaceBands = [ordered]@{
-    light = @('#FFFFFF', '#F3F2F1')
-    dark  = @('#333333', '#000000')
+    light    = @('#FFFFFF', '#F3F2F1')
+    dark     = @('#333333', '#000000')
+    darkgray = @('#333333', '#2B2B2B')
 }
+$paletteNames = @($surfaceBands.Keys)
 
 # The only colour sources an icon may declare. A role outside this table is a
 # tertiary brand colour or a chart activity token, and is refused. The hex on the
@@ -88,6 +90,7 @@ $surfaceBands = [ordered]@{
 # fails, so the file cannot quietly introduce a new colour.
 $approvedRoles = [ordered]@{
     'neutral-light'     = '#1F1F1F'
+    'neutral-mid'       = '#D0D0D0'
     'neutral-dark'      = '#F2F2F2'
     'kroll-blue'        = '#14487F'
     'sky-blue'          = '#4C9FC8'
@@ -112,16 +115,18 @@ $solidRoles = @('solid-affirmative', 'solid-destructive')
 # The neutral mass each palette requires for a non-solid role, and the closed accent
 # set with the palette membership of each member.
 $neutralRamp = @{
-    light = 'neutral-light'
-    dark  = 'neutral-dark'
+    light    = 'neutral-light'
+    dark     = 'neutral-dark'
+    darkgray = 'neutral-mid'
 }
+$neutralRoles = @($neutralRamp.Values | Sort-Object -Unique)
 $accentRoles = @('kroll-blue', 'sky-blue', 'forest-green', 'forest-green-lift', 'punch')
 $accentMemberPalettes = @{
-    'kroll-blue'        = 'light'
-    'sky-blue'          = 'dark'
-    'forest-green'      = 'light'
-    'forest-green-lift' = 'dark'
-    'punch'             = 'both'
+    'kroll-blue'        = @('light')
+    'sky-blue'          = @('dark', 'darkgray')
+    'forest-green'      = @('light')
+    'forest-green-lift' = @('dark', 'darkgray')
+    'punch'             = @('light', 'dark', 'darkgray')
 }
 
 # The closed system and solid allowlists, exact-set tested both ways (Revision 5.5/5.4.2).
@@ -309,7 +314,7 @@ function Test-AccentRole {
             return "$label`: accent '$role' is not in the closed accent set {$($accentRoles -join ', ')}"
         }
         $membership = $accentMemberPalettes[$role]
-        if ($membership -ne 'both' -and $membership -ne $Asset.palette) {
+        if ($membership -notcontains $Asset.palette) {
             return "$label`: accent '$role' is not a $($Asset.palette) member"
         }
         if ($family.ContainsKey([string]$Asset.role) -and $family[[string]$Asset.role] -notcontains $role) {
@@ -406,8 +411,8 @@ function Test-InkSeparation {
         return $null
     }
 
-    $primaryIsNeutral = $PrimaryRole -eq 'neutral-light' -or $PrimaryRole -eq 'neutral-dark'
-    $accentIsNeutral = $AccentRole -eq 'neutral-light' -or $AccentRole -eq 'neutral-dark'
+    $primaryIsNeutral = $neutralRoles -contains $PrimaryRole
+    $accentIsNeutral = $neutralRoles -contains $AccentRole
     if (-not $primaryIsNeutral -and -not $accentIsNeutral) {
         return $null
     }
@@ -494,7 +499,7 @@ function Test-DeclaredInk {
     $problems = [System.Collections.Generic.List[string]]::new()
     $label = '{0}-{1}-{2}' -f $Asset.slug, $Asset.palette, $Asset.size
 
-    if ($Asset.palette -ne 'light' -and $Asset.palette -ne 'dark') {
+    if ($paletteNames -notcontains $Asset.palette) {
         $problems.Add("$label declares palette '$($Asset.palette)'")
     }
     if ($Asset.size -ne 16 -and $Asset.size -ne 32) {
@@ -682,7 +687,7 @@ function Get-GlyphOrphanName {
     )
 
     return @($Name | Where-Object {
-        $_ -match '-(light|dark)-(16|32)\.png$' -and -not $Referenced.Contains($_)
+        $_ -match '-(light|dark|darkgray)-(16|32)\.png$' -and -not $Referenced.Contains($_)
     })
 }
 
@@ -829,8 +834,23 @@ try {
     if ($null -eq (Test-NeutralRamp -Asset (Get-TestAsset -PrimaryRole 'kroll-blue' -PrimaryHex '#14487F'))) {
         $selfTestFailures.Add('a chromatic primary passed the neutral ramp')
     }
+    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Palette 'darkgray' -PrimaryRole 'neutral-mid' -PrimaryHex '#D0D0D0' -AccentRoles @('sky-blue') -AccentHexes @('#4C9FC8'))).Count -ne 0) {
+        $selfTestFailures.Add('a correct darkgray declaration was rejected')
+    }
+    if ($null -eq (Test-NeutralRamp -Asset (Get-TestAsset -Palette 'darkgray' -PrimaryRole 'neutral-dark' -PrimaryHex '#F2F2F2'))) {
+        $selfTestFailures.Add('darkgray declaring neutral-dark passed the neutral ramp')
+    }
+    if ($null -eq (Test-NeutralRamp -Asset (Get-TestAsset -Palette 'light' -PrimaryRole 'neutral-mid' -PrimaryHex '#D0D0D0'))) {
+        $selfTestFailures.Add('neutral-mid passed on the light palette')
+    }
+    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Palette 'midnight')).Count -eq 0) {
+        $selfTestFailures.Add('a fourth palette passed the closed palette set')
+    }
     if ($null -eq (Test-AccentRole -Asset (Get-TestAsset -AccentRoles @('sky-blue') -AccentHexes @('#4C9FC8')))) {
         $selfTestFailures.Add('sky-blue passed as a light member')
+    }
+    if ($null -ne (Test-AccentRole -Asset (Get-TestAsset -Palette 'darkgray' -PrimaryRole 'neutral-mid' -PrimaryHex '#D0D0D0' -AccentRoles @('sky-blue') -AccentHexes @('#4C9FC8')))) {
+        $selfTestFailures.Add('sky-blue was rejected as a darkgray member')
     }
     if ($null -eq (Test-AccentContrast -Asset (Get-TestAsset -AccentRoles @('sky-blue') -AccentHexes @('#4C9FC8')))) {
         $selfTestFailures.Add('sky-blue passed the light contrast floor')
@@ -862,7 +882,7 @@ try {
     if ((Get-ContrastRatio -Foreground '#E2665C' -Background '#F3F2F1') -ge $contrastFloor) {
         $selfTestFailures.Add('the retired #E2665C passed the 3.0 floor')
     }
-    foreach ($palette in @('light', 'dark')) {
+    foreach ($palette in $paletteNames) {
         foreach ($surface in $surfaceBands[$palette]) {
             if ((Get-ContrastRatio -Foreground '#D95C52' -Background $surface) -lt $contrastFloor) {
                 $selfTestFailures.Add("the Punch red failed against $surface")
@@ -876,7 +896,7 @@ try {
         $selfTestFailures.Add('sky-blue passed the light band')
     }
 
-    # --- Ink separation (Revision 6.4) -------------------------------------------
+    # --- Ink separation (Revisions 6.4 and 7.4) ----------------------------------
     if ($null -eq (Test-InkSeparation -PrimaryRole 'neutral-light' -AccentRole 'neutral-light' -PrimaryHex '#1F1F1F' -AccentHex '#3A3A3A')) {
         $selfTestFailures.Add('a 12.6 L* separation passed the 15 L* floor')
     }
@@ -885,6 +905,12 @@ try {
     }
     if ($null -ne (Test-InkSeparation -PrimaryRole 'neutral-light' -AccentRole 'kroll-blue' -PrimaryHex '#1F1F1F' -AccentHex '#14487F')) {
         $selfTestFailures.Add('the shipped 18.4 L* minimum was rejected')
+    }
+    if ($null -eq (Test-InkSeparation -PrimaryRole 'neutral-mid' -AccentRole 'forest-green-lift' -PrimaryHex '#C8C8C8' -AccentHex '#46B56A')) {
+        $selfTestFailures.Add('a 14.6 L* darkgray separation passed the 15 L* floor')
+    }
+    if ($null -ne (Test-InkSeparation -PrimaryRole 'neutral-mid' -AccentRole 'forest-green-lift' -PrimaryHex '#D0D0D0' -AccentHex '#46B56A')) {
+        $selfTestFailures.Add('the shipped 17.4 L* darkgray separation was rejected')
     }
 
     # --- The fourteen system reasons (Revision 6.5) ------------------------------
@@ -969,6 +995,9 @@ try {
     }
     if (@(Get-GlyphOrphanName -Name @('brand-new-light-32.png') -Referenced $orphanProbe).Count -ne 1) {
         $selfTestFailures.Add('a 32 px asset absent from the manifest was not reported as an orphan')
+    }
+    if (@(Get-GlyphOrphanName -Name @('brand-new-darkgray-32.png') -Referenced $orphanProbe).Count -ne 1) {
+        $selfTestFailures.Add('a darkgray asset absent from the manifest was not reported as an orphan')
     }
 
     if ($selfTestFailures.Count -gt 0) {
@@ -1094,7 +1123,7 @@ if (-not $manifest.PSObject.Properties['surfaceBands']) {
     $failures.Add('manifest surfaceBands is missing')
 }
 else {
-    foreach ($palette in @('light', 'dark')) {
+    foreach ($palette in $paletteNames) {
         $band = if ($manifest.surfaceBands.PSObject.Properties[$palette]) {
             @($manifest.surfaceBands.$palette)
         }
@@ -1197,7 +1226,7 @@ if ($null -ne $solidProblem) {
 }
 
 # The catalogue-derived set must be covered by the manifest: every control's declared
-# slug/size and every 16 px state constant, in both palettes. The 15 callback-driven
+# slug/size and every 16 px state constant, in every palette. The 15 callback-driven
 # 32 px slugs are manifest-only by design; their mapping is pinned in
 # RibbonGlyphAssetsTests, and the manifest is emitted from the same generator tables
 # that draw them.
@@ -1212,7 +1241,7 @@ foreach ($match in [regex]::Matches($catalogueText, 'internal const string \w+ =
     $null = $derived.Add(('{0}|16' -f $match.Groups[1].Value))
 }
 foreach ($pair in $derived) {
-    foreach ($palette in @('light', 'dark')) {
+    foreach ($palette in $paletteNames) {
         if (-not $seen.Contains(('{0}|{1}' -f $pair, $palette))) {
             $failures.Add("$pair has no manifest asset for the $palette palette")
         }
@@ -1234,4 +1263,4 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Host ('OK: {0} control(s) and {1} glyph asset(s) verified across both palettes, with no imageMso and no orphan.' -f $declaredIds.Count, $checked)
+Write-Host ('OK: {0} control(s) and {1} glyph asset(s) verified across all palettes, with no imageMso and no orphan.' -f $declaredIds.Count, $checked)

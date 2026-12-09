@@ -5,7 +5,7 @@ using GanttCreator.Core;
 namespace GanttCreator.AddIn.Tests;
 
 /// <summary>
-/// The asset half of the glyph contract: every catalogued control has a picture in both
+/// The asset half of the glyph contract: every catalogued control has a picture in all
 /// palettes at its declared size, and nothing on the path throws.
 /// </summary>
 // Shares the diagnostics-service collection: this class drives product callbacks that
@@ -23,6 +23,7 @@ public sealed class RibbonGlyphAssetsTests
     [
         RibbonGlyphPalette.Light,
         RibbonGlyphPalette.Dark,
+        RibbonGlyphPalette.DarkGray,
     ];
 
     [Fact]
@@ -35,6 +36,10 @@ public sealed class RibbonGlyphAssetsTests
         Assert.Equal(
             "refresh-chart-dark-16.png",
             RibbonGlyphAssets.Suffix("refresh-chart", RibbonGlyphPalette.Dark, 16));
+
+        Assert.Equal(
+            "refresh-chart-darkgray-32.png",
+            RibbonGlyphAssets.Suffix("refresh-chart", RibbonGlyphPalette.DarkGray, 32));
     }
 
     [Fact]
@@ -50,7 +55,7 @@ public sealed class RibbonGlyphAssetsTests
             () => RibbonGlyphAssets.Suffix(slug, RibbonGlyphPalette.Light, 16));
 
     [Fact]
-    public void Every_catalogued_control_has_both_palettes_at_its_declared_size()
+    public void Every_catalogued_control_has_all_palettes_at_its_declared_size()
     {
         List<string> missing = [];
 
@@ -132,7 +137,7 @@ public sealed class RibbonGlyphAssetsTests
     [InlineData(RibbonGlyphCatalog.CellLockOpen)]
     [InlineData(RibbonGlyphCatalog.ChartLockClosed)]
     [InlineData(RibbonGlyphCatalog.ChartLockOpen)]
-    public void Every_state_glyph_has_both_palettes_at_sixteen_pixels(string slug)
+    public void Every_state_glyph_has_all_palettes_at_sixteen_pixels(string slug)
     {
         foreach (RibbonGlyphPalette palette in _palettes)
         {
@@ -344,7 +349,7 @@ public sealed class RibbonGlyphAssetsTests
         // Review finding P2-1: the preset-to-asset rule used to live in four places with no
         // equality test, so a renamed slug could ship a blank Size face while every gate
         // stayed green. Walk the ACTUAL menu rows, map each id the way OnPresetRowPick
-        // does, resolve the slug through the production callback, and require both
+        // does, resolve the slug through the production callback, and require all
         // palettes on disk at 32 px. A renamed XML row, a renamed preset mapping or a
         // renamed slug all fail here.
         XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(_workbookRibbonId));

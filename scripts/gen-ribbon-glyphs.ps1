@@ -22,9 +22,10 @@
     R5.29 increment B (owner ruling 2026-12-09) draws every glyph neutral-first:
     a neutral primary mass plus at most one declared accent on named secondary
     geometry, with Forest Green replacing Kroll Green, Punch at #D95C52, and
-    exactly two solid glyphs (refresh-chart green, remove red). The manifest is
-    version 3 and carries the role, accent roles, contrast floor and surface band
-    the gate enforces.
+    exactly two solid glyphs (refresh-chart green, remove red). Revision 7 adds a
+    third palette for the Dark Gray Office theme, whose neutral is #D0D0D0 while
+    the Black theme keeps #F2F2F2. The manifest is version 4 and carries the role,
+    accent roles, contrast floor and surface band the gate enforces.
 
     Geometry is Lucide's, verbatim. Each entry below is the `d` attribute Lucide
     publishes for that icon on its 24 x 24 view box, with stroke width 2 and round
@@ -85,23 +86,25 @@ $viewBox = 24.0
 $strokeWidth = 2.0
 
 # R5.29 increment B (owner ruling 2026-12-09, Revision 5 of the plan as amended by
-# Revision 6). These seven roles are the only colours an icon may draw with. RGB is
-# authoritative and the hexes are derived from it (#14487F from 20,72,127; #4C9FC8
-# from 76,159,200; #215732 from 33,87,50; #46B56A from 70,181,106; #D95C52 from
-# 217,92,82). The neutral pair is the icon's general mass; the chromatic roles are
-# accents confined to declared secondary geometry, except the two solids. Tertiary
-# brand colours (Light Blue, Ocean Blue, Cool Gray, Pear Green) are deliberately
-# absent, and no role reuses the chart's critical/planned/as-built activity tokens.
+# Revision 6), extended by Revision 7's darkgray surface neutral. These eight roles
+# are the only colours an icon may draw with. RGB is authoritative and the hexes are
+# derived from it (#14487F from 20,72,127; #4C9FC8 from 76,159,200; #215732 from
+# 33,87,50; #46B56A from 70,181,106; #D95C52 from 217,92,82; #D0D0D0 from 208,208,208).
+# The neutral triple is the icon's general mass; the chromatic roles are accents
+# confined to declared secondary geometry, except the two solids. Tertiary brand
+# colours (Light Blue, Ocean Blue, Cool Gray, Pear Green) are deliberately absent,
+# and no role reuses the chart's critical/planned/as-built activity tokens.
 #
 # Measured with the WCAG 2.1 relative-luminance formula against the declared surface
 # band below, taking the worst endpoint of each palette: neutral-light 14.74 on
-# #F3F2F1, neutral-dark 11.29 on #333333, kroll-blue 8.30, sky-blue 4.27,
-# forest-green 7.59, forest-green-lift 4.86, punch 3.35 on #F3F2F1 and 3.37 on
-# #333333. The band endpoints are an Office-version assumption the live gate records
-# per theme; they are not a measured sample and no Office documentation is cited for
-# them.
+# #F3F2F1, neutral-dark 11.29 on #333333, neutral-mid 8.19 on #333333, kroll-blue
+# 8.30, sky-blue 4.27, forest-green 7.59, forest-green-lift 4.86, punch 3.35 on
+# #F3F2F1 and 3.37 on #333333. The band endpoints are an Office-version assumption
+# the live gate records per theme; they are not a measured sample and no Office
+# documentation is cited for them.
 $inkRoles = [ordered]@{
     'neutral-light'     = @(0x1F, 0x1F, 0x1F)
+    'neutral-mid'       = @(0xD0, 0xD0, 0xD0)
     'neutral-dark'      = @(0xF2, 0xF2, 0xF2)
     'kroll-blue'        = @(0x14, 0x48, 0x7F)
     'sky-blue'          = @(0x4C, 0x9F, 0xC8)
@@ -111,32 +114,40 @@ $inkRoles = [ordered]@{
 }
 
 # The six approved pairings, one per role. Every non-solid pair keeps a neutral
-# primary; only the accent changes with the role. Light and dark swap the member
-# rather than the hue, except Punch, whose darker red clears the 3.0 floor on both.
+# primary; only the accent changes with the role. Light, dark and the grey Office
+# surface swap the member rather than the hue, except Punch, whose darker red clears
+# the 3.0 floor on all three. The Grey accent is the dark member; the solids are the
+# same ink on Grey as on Dark, so those two files are byte-identical twins.
 $pairings = [ordered]@{
     'neutral'      = @{
         Light = @{ Primary = 'neutral-light'; Accent = 'neutral-light' }
         Dark  = @{ Primary = 'neutral-dark'; Accent = 'neutral-dark' }
+        Grey  = @{ Primary = 'neutral-mid'; Accent = 'neutral-mid' }
     }
     'neutral-blue' = @{
         Light = @{ Primary = 'neutral-light'; Accent = 'kroll-blue' }
         Dark  = @{ Primary = 'neutral-dark'; Accent = 'sky-blue' }
+        Grey  = @{ Primary = 'neutral-mid'; Accent = 'sky-blue' }
     }
     'neutral-green' = @{
         Light = @{ Primary = 'neutral-light'; Accent = 'forest-green' }
         Dark  = @{ Primary = 'neutral-dark'; Accent = 'forest-green-lift' }
+        Grey  = @{ Primary = 'neutral-mid'; Accent = 'forest-green-lift' }
     }
     'neutral-red'  = @{
         Light = @{ Primary = 'neutral-light'; Accent = 'punch' }
         Dark  = @{ Primary = 'neutral-dark'; Accent = 'punch' }
+        Grey  = @{ Primary = 'neutral-mid'; Accent = 'punch' }
     }
     'solid-green'  = @{
         Light = @{ Primary = 'forest-green'; Accent = 'forest-green' }
         Dark  = @{ Primary = 'forest-green-lift'; Accent = 'forest-green-lift' }
+        Grey  = @{ Primary = 'forest-green-lift'; Accent = 'forest-green-lift' }
     }
     'solid-red'    = @{
         Light = @{ Primary = 'punch'; Accent = 'punch' }
         Dark  = @{ Primary = 'punch'; Accent = 'punch' }
+        Grey  = @{ Primary = 'punch'; Accent = 'punch' }
     }
 }
 
@@ -854,8 +865,8 @@ foreach ($pair in $orderedPairs) {
     $pairing = $pairings[$rolePairs[$entry.Role]]
     $hasAccent = @($entry.Accent).Count -gt 0
     $inkKind = if ($hasAccent) { 'TwoTone' } else { 'Single' }
-    foreach ($palette in @('light', 'dark')) {
-        $theme = if ($palette -eq 'light') { 'Light' } else { 'Dark' }
+    foreach ($palette in @('light', 'dark', 'darkgray')) {
+        $theme = if ($palette -eq 'light') { 'Light' } elseif ($palette -eq 'dark') { 'Dark' } else { 'Grey' }
         $roles = $pairing[$theme]
         $primaryRole = $roles['Primary']
         $accentRole = $roles['Accent']
@@ -941,12 +952,13 @@ if ($Verify) {
 }
 
 $manifest = [ordered]@{
-    version          = 3
+    version          = 4
     channelTolerance = 12
     contrastFloor    = 3.0
     surfaceBands     = [ordered]@{
-        light = @('#FFFFFF', '#F3F2F1')
-        dark  = @('#333333', '#000000')
+        light    = @('#FFFFFF', '#F3F2F1')
+        dark     = @('#333333', '#000000')
+        darkgray = @('#333333', '#2B2B2B')
     }
     assets           = @($assetRecords)
 }

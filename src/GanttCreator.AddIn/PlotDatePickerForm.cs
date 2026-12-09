@@ -167,7 +167,7 @@ internal sealed class PlotDatePickerForm : Form
             return;
         }
 
-        bool dark = RibbonGlyphEnvironment.Current == RibbonGlyphPalette.Dark;
+        bool dark = RibbonGlyphEnvironment.Current is RibbonGlyphPalette.Dark or RibbonGlyphPalette.DarkGray;
         _calendar.TitleBackColor = dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.FromArgb(0xF3, 0xF3, 0xF3);
         _calendar.TitleForeColor = dark ? Color.FromArgb(0xF2, 0xF2, 0xF2) : Color.FromArgb(0x1F, 0x1F, 0x1F);
         _calendar.BackColor = dark ? Color.FromArgb(0x1F, 0x1F, 0x1F) : Color.White;

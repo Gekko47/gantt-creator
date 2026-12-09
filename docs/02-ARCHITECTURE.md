@@ -330,15 +330,18 @@ of an R5.27 increment-4 duplicate, not a command retirement; the retired `ddnCus
 none either. A glyph is served at the size its control renders: the theme, duplicate-chart and
 every other large primary use 32 px assets, and no large button carries a 16 px face. R5.28
 increment 7 shipped a first two-tone ink; R5.29 replaces it with the neutral-first model.
-Every glyph is a neutral primary mass (`#1F1F1F` light, `#F2F2F2` dark) with at most one
-declared accent on declared secondary geometry, chosen from the closed set `{kroll-blue
-#14487F, sky-blue #4C9FC8, forest-green #215732, forest-green-lift #46B56A, punch #D95C52}`
-and matching the palette: 41 two-tone pairs. The 14 system slugs stay single neutral at 16 px,
-and `refresh-chart`/`remove` are the only two solid-chromatic glyphs. The generator emits
-`scripts/ribbon-glyph-manifest.json` (version 3) from the same tables that draw the PNGs, with
-a 3.0 `contrastFloor` and a declared `surfaceBands` entry per palette; the band endpoints are
-an Office-version assumption the live gate must confirm, not a sampled measurement.
-ADR-0083 amends ADR-0063 D1 to permit the declared accent and records that premise.
+Every glyph is a neutral primary mass (`#1F1F1F` light, `#F2F2F2` dark, `#D0D0D0` darkgray)
+with at most one declared accent on declared secondary geometry, chosen from the closed set
+`{kroll-blue #14487F, sky-blue #4C9FC8, forest-green #215732, forest-green-lift #46B56A,
+punch #D95C52}` and matching the palette: 41 two-tone pairs. Revision 7 (2026-12-09) splits
+Dark Gray from Black: `UI Theme = 3` now serves the `darkgray` palette, whose neutral is
+`neutral-mid #D0D0D0`, while Black keeps `#F2F2F2`. The 14 system slugs stay single neutral at
+16 px, and `refresh-chart`/`remove` are the only two solid-chromatic glyphs. The generator
+emits `scripts/ribbon-glyph-manifest.json` (version 4) from the same tables that draw the
+PNGs, with a 3.0 `contrastFloor` and a declared `surfaceBands` entry per palette
+(`light`, `dark`, `darkgray`); the band endpoints are an Office-version assumption the live
+gate must confirm, not a sampled measurement. ADR-0083 amends ADR-0063 D1 to permit the
+declared accent and records that premise; its 2026-12-09 amendment records the third palette.
 
 `check-ribbon-glyphs.ps1` verifies the declared role, the 0/1 accent array, the closed accent
 set and palette membership, the neutral primary ramp, the 3.0 floor against each asset's own

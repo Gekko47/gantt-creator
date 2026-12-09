@@ -6,12 +6,27 @@ namespace GanttCreator.AddIn.Tests;
 /// </summary>
 public sealed class RibbonGlyphThemeTests
 {
-    [Theory]
-    [InlineData(RibbonGlyphTheme.OfficeDarkGray)]
-    [InlineData(RibbonGlyphTheme.OfficeBlack)]
-    public void A_dark_office_theme_resolves_to_the_dark_palette(int officeTheme) =>
+    [Fact]
+    public void The_dark_gray_office_theme_resolves_to_its_own_palette() =>
         // The system says light on purpose: the Office choice must win.
-        Assert.Equal(RibbonGlyphPalette.Dark, RibbonGlyphTheme.Resolve(false, true, officeTheme, true));
+        Assert.Equal(
+            RibbonGlyphPalette.DarkGray,
+            RibbonGlyphTheme.Resolve(false, true, RibbonGlyphTheme.OfficeDarkGray, true));
+
+    [Fact]
+    public void The_black_office_theme_resolves_to_the_dark_palette() =>
+        // The system says light on purpose: the Office choice must win.
+        Assert.Equal(
+            RibbonGlyphPalette.Dark,
+            RibbonGlyphTheme.Resolve(false, true, RibbonGlyphTheme.OfficeBlack, true));
+
+    [Fact]
+    public void Dark_gray_and_black_resolve_to_different_palettes() =>
+        // The defect pin: both values used to fall through to one palette, so the
+        // distinction Office reports one line earlier was discarded on the next.
+        Assert.NotEqual(
+            RibbonGlyphTheme.Resolve(false, true, RibbonGlyphTheme.OfficeDarkGray, true),
+            RibbonGlyphTheme.Resolve(false, true, RibbonGlyphTheme.OfficeBlack, true));
 
     [Theory]
     [InlineData(RibbonGlyphTheme.OfficeColorful)]
@@ -42,6 +57,18 @@ public sealed class RibbonGlyphThemeTests
     [InlineData(-1)]
     public void An_unrecognised_office_value_falls_through_to_the_windows_theme(int officeTheme) =>
         Assert.Equal(RibbonGlyphPalette.Dark, RibbonGlyphTheme.Resolve(false, true, officeTheme, false));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(RibbonGlyphTheme.OfficeUseSystemTheme)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(42)]
+    [InlineData(-1)]
+    public void An_unrecognised_or_system_office_value_never_resolves_to_dark_gray(int? officeTheme) =>
+        // Dark #D0D0D0 is unreadable on white, so only UI Theme 3 may reach the
+        // darkgray palette; the unreadable and fall-through paths must not.
+        Assert.NotEqual(RibbonGlyphPalette.DarkGray, RibbonGlyphTheme.Resolve(false, false, officeTheme, true));
 
     [Fact]
     public void An_unrecognised_office_value_with_a_light_windows_theme_resolves_to_light() =>
