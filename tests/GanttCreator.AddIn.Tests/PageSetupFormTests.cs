@@ -8,8 +8,9 @@ using GanttCreator.Core;
 namespace GanttCreator.AddIn.Tests;
 
 /// <summary>
-/// The R5.27 increment-3 Page setup dialog surface: prefill, field enablement, the
-/// read-only height readout, and the one-write OK / no-write Cancel contract.
+/// The Page setup dialog surface: prefill, field enablement, the read-only height
+/// readout, the one-write OK / no-write Cancel contract, and the R5.28 increment-6
+/// one-page grouped layout (D4).
 /// </summary>
 /// <remarks>
 /// The dialog is exercised on an STA thread so WinForms handles exist, exactly as
@@ -215,6 +216,110 @@ public sealed class PageSetupFormTests
         });
     }
 
+    /// <summary>
+    /// R5.28 increment 6 (D4): one page with two grouped sections, and the caller's
+    /// section still decides which field receives the initial focus. There is no tab
+    /// strip, because there are only two settings to change.
+    /// </summary>
+    [Fact]
+    public void The_dialog_opens_with_the_group_for_its_section_focused()
+    {
+        RunOnStaThread(() =>
+        {
+            PageSetupRequest request = new(SizePresets.A4Portrait.Key, 21.0, "Normal", 1.78);
+
+            using PageSetupForm sizeForm = new(request, section: PageSetupSection.Size);
+            sizeForm.CreateControl();
+            Assert.Equal("sizeCombo", sizeForm.InitialFocusControl.Name);
+
+            using PageSetupForm marginForm = new(request, section: PageSetupSection.Margin);
+            marginForm.CreateControl();
+            Assert.Equal("marginCombo", marginForm.InitialFocusControl.Name);
+
+            Assert.Empty(FindAll<TabControl>(sizeForm));
+            _ = Assert.Single(FindAll<GroupBox>(sizeForm), group => group.Name == "pageSizeGroup");
+            _ = Assert.Single(FindAll<GroupBox>(sizeForm), group => group.Name == "marginsGroup");
+        });
+    }
+
+    /// <summary>
+    /// R5.28 increment 6: OK reads the page-size and the margin fields from their two
+    /// groups into one validated request, so the grouped layout is not cosmetic.
+    /// </summary>
+    [Fact]
+    public void Ok_reads_fields_from_both_groups()
+    {
+        RunOnStaThread(() =>
+        {
+            PageSetupRequest? received = null;
+            using PageSetupForm form = new(
+                new PageSetupRequest(SizePresets.A4Portrait.Key, 21.0, "Normal", 1.78),
+                request =>
+                {
+                    received = request;
+                    return true;
+                });
+            form.CreateControl();
+
+            Find<ComboBox>(form, "sizeCombo").SelectedIndex = 1; // A4 landscape
+            Find<ComboBox>(form, "marginCombo").SelectedIndex = (int)GanttPlotMargin.Wide;
+
+            InvokeOk(form);
+
+            Assert.NotNull(received);
+            Assert.Equal(SizePresets.A4Landscape.Key, received.SizeKey);
+            Assert.Equal(nameof(GanttPlotMargin.Wide), received.MarginKey);
+            Assert.Equal(DialogResult.OK, form.DialogResult);
+        });
+    }
+
+    /// <summary>
+    /// R5.28 increment 6: font-based scaling (not DPI), a minimum size, and the two
+    /// buttons wired as default and cancel so Enter accepts and Esc cancels.
+    /// </summary>
+    [Fact]
+    public void The_dialog_uses_font_scaling_and_has_a_minimum_size()
+    {
+        RunOnStaThread(() =>
+        {
+            using PageSetupForm form = new(
+                new PageSetupRequest(SizePresets.A4Portrait.Key, 21.0, "Normal", 1.78));
+            form.CreateControl();
+
+            Assert.Equal(AutoScaleMode.Font, form.AutoScaleMode);
+            Assert.NotEqual(Size.Empty, form.MinimumSize);
+            Assert.Same(Find<Button>(form, "okButton"), form.AcceptButton);
+            Assert.Same(Find<Button>(form, "cancelButton"), form.CancelButton);
+        });
+    }
+
+    /// <summary>
+    /// R5.28 increment 6 (N2): a refusal states the word <c>Error:</c> in the visible
+    /// label, so the message never relies on colour alone. The five
+    /// <c>PageSetupRequest</c> sentences stay unchanged; the prefix is display-time only.
+    /// </summary>
+    [Fact]
+    public void The_warning_states_the_word_error_before_the_reason()
+    {
+        RunOnStaThread(() =>
+        {
+            using PageSetupForm form = new(
+                new PageSetupRequest(SizePresets.A4Portrait.Key, 21.0, "Normal", 1.78));
+            form.CreateControl();
+
+            // A cleared margin selection cannot validate, which is the bad input the
+            // positive test drives through the real OK handler.
+            Find<ComboBox>(form, "marginCombo").SelectedIndex = -1;
+
+            InvokeOk(form);
+
+            Label warning = Find<Label>(form, "warningLabel");
+            Assert.StartsWith("Error: ", warning.Text, StringComparison.Ordinal);
+            Assert.Equal(DialogResult.None, form.DialogResult);
+            Assert.Null(form.GetValidatedRequest());
+        });
+    }
+
     [SuppressMessage("Design", "CA1031: Do not catch general exception types",
         Justification = "Any STA-thread exception must be marshaled back to the test thread and is rethrown via the task.")]
     private static void RunOnStaThread(Action action)
@@ -231,7 +336,10 @@ public sealed class PageSetupFormTests
             {
                 tcs.SetException(ex);
             }
-        }) { IsBackground = true };
+        })
+        {
+            IsBackground = true,
+        };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join(TimeSpan.FromSeconds(10));
