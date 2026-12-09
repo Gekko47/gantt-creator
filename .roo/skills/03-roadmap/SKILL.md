@@ -1,6 +1,6 @@
 ---
 name: 03-roadmap
-description: Work-item and phase map for the Gantt Creator repository (R0.x through R10.x, including letter-suffixed rows), with per-item automated and Office gates, the cross-phase compatibility matrix, and the scope-change protocol. Part of the gantt-creator index. Trigger on which-work-item, which-phase, which-gate, next-safe-action, or scope-change questions.
+description: Work-item and phase map for the Gantt Creator repository (R0.x through R11.x, including letter-suffixed rows), with per-item automated and Office gates, the pre-Phase-9 Tier-A guide gate (R9.0), the release-candidate checkpoint (R10.8), the final release (R11.4) after Phase 11, the cross-phase compatibility matrix, and the scope-change protocol. Part of the gantt-creator index. Trigger on which-work-item, which-phase, which-gate, next-safe-action, or scope-change questions.
 ---
 
 # Roadmap and work items
@@ -25,6 +25,8 @@ any disagreement.
   (`docs/08-TEST-CHECKLIST.md` section I).
 - A phase exits only on its stated automated demonstration. A screenshot supports evidence; it
   never substitutes for it.
+- Phase 9/10 (revision 18): **R9.0** upgrades all 16 Phase 9/10 guides before Phase 9 starts,
+  **R10.8** tags only the release candidate, and **R11.4** owns the final release after Phase 11.
 - A work-item file must exist before implementation. If it does not, stop and ask.
 - Letter-suffixed rows (e.g. `R5.6a`–`R5.6e`) normalise to their numeric row for `check-status`,
   so a missing row will not be caught for you — verify the ID exists in the roadmap.

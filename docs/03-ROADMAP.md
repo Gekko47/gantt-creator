@@ -1,9 +1,11 @@
 
-# Implementation roadmap — revision 6
+# Implementation roadmap — revision 18
 
 <!-- SKILL-SUMMARY:START -->
-Phase-by-phase work-item list (R0.x .. R10.8), the cross-phase
-compatibility matrix, and the scope-change protocol.
+Phase-by-phase work-item list (R0.x .. R11.4), the pre-Phase-9 Tier-A
+guide gate (R9.0), the release-candidate checkpoint (R10.8), the final
+release (R11.4) after Phase 11, the cross-phase compatibility matrix,
+and the scope-change protocol.
 
 Do not get wrong:
 - One roadmap row is normally one commit; split a row if the diff
@@ -36,6 +38,8 @@ Do not get wrong:
 > **R4.9 becomes integration and must invent no architecture.** It is the row that locks the Refresh sequence, so every contract it depends on lands first: R4.7A → R4.7B → R4.7D are strictly sequential; R4.7C, R4.7F, R4.7G and R4.7H are independent of one another; R4.7E needs R4.7B and R4.7C. R4.8A needs all eight (R4.7A–R4.7H). Cross-phase rows are rescoped rather than added — R5.3 loses the parent/child mechanics to R4.7A and keeps the permitted-Type selector and delete/promote UI, R5.2 hands the size-preset model to R4.7H, R5.5 rescopes to the horizontal-only label set, and R6.2's export panel becomes the collapsed top-level rows while all child graphics still render.
 
 > Created 2 September 2026 under a new filename. Revision 9 (26 September 2026) inserts one row, `R3.16`, which gives the entity guide's per-entity **field** table its own commit. R3.14 could only *assemble* its three equivalence field lists, because the guide's "Entity-to-renderer equivalence" section states which representation each entity takes in each renderer, not which fields it carries — so the contract a renderer author must satisfy was assembled inside a test file rather than stated in the guide. Three gaps make the amendment necessary before Phase 4: the critical interval is a `SceneRect` one `CriticalLinePt` tall in the scene but a *line* in all three host renderers and the table never says so; two rows (data panel/header, validation indicator) draw no live host object at all and a reader cannot tell that from the current text; and seven of ten rows have no field-level proof. The row changes **no token value, z-layer, or label position** — it names only fields the landed model already carries, and any cell that would need a new field reads "not carried by the model; excluded". The optional legend (§25) becomes an eleventh row marked empty rather than an omission. The row is blocked on product-owner approval of the field lists before the guide is edited. No row is removed, renumbered, or re-scoped; this revision contains 111 commit-sized work items. Revision 8 (26 September 2026) inserts one row, `R2.7d`, which carries the approved event-date display format as a workbook setting. ADR-0016 names the value (`dd/mm/yyyy`) because entity guide §3 and §23 referred to "the approved display format" without specifying one, which armed R3.11's own stop condition: the twelve settings approved by ADR-0007 D3 contain no date-format key, and `PeriodLabelFormat` selects the period-header band label only. The row advances the workbook schema version 2 → 3 because ADR-0007 D3 makes the exact settings key set a schema contract. No row is removed, renumbered, or re-scoped; `R2.7d` lands ahead of R3.11 rather than inside it because it changes the schema contract R3.11 reads. This revision contains 110 commit-sized work items. Revision 7 (26 September 2026) records ADR-0015: the label `Auto` cascade order and the blocked-label outcome. Span `Auto` becomes `Right → Left → Inside`; the delay event's `Inside` is a style-level default evaluated once rather than a special case; and a label no candidate can accommodate takes the widest free gap, truncated with a single-character `…` and one warning. No roadmap row is added, removed, renumbered, or re-scoped by this revision — the work-item count is unchanged and every ID keeps its meaning — because ADR-0015 changes the contract R3.6–R3.8 implement, not the set of rows. Revision 6 (25 September 2026) inserts one row, `R2.7c`, which gives the Core style registry's resolved formatting its own commit. The StageInspect audit landed `GanttStyleResolver` as prerequisite work, but that resolver could only read `GanttCatalogues.StylePresets`, so a user-authored style was invisible to resolution — a gap against R2.7b's save/reopen gate and R5.6a's Custom Activity Refresh gate. R3.14 requires resolved style tokens in its equivalence field list, but it is blocked behind unimplemented R3.6–R3.12, so the registry payload lands first as its own tracked row rather than being folded into a test row. Revision 5 (23 September 2026) applied the approved R2 findings implementation plan: eight rows were inserted (`R2.1a`, `R2.2a`, `R2.4a`, `R2.4b`, `R2.5a`, `R2.6a`, `R2.7b`, `R5.6a`), ADR-0009 defines named-style capability columns, and ADR-0010 records the first-live-slice sequencing exception that moves R2.10 and R3.13 after R4.9 without removing or weakening either row. This revision contains 109 commit-sized work items. No existing ID was renumbered, reused, or removed, so work-item files, STATUS, and ADR references keep resolving. Revision 4 (21 September 2026) remains the historical basis for all unchanged rows and gates.
+
+> **Revision 18 (9 December 2026) — Phase 9/10 plan correction.** This revision corrects the Phase 9/10 plan set after a code-review audit. It adds **R9.0**, the pre-Phase-9 Tier-A guide gate, which owns upgrading all 16 Phase 9/10 guides and resolving every deferred mechanism (R9.1 host-yield/cancellation contract, R9.6 document home, R10.1 matrix home, R10.2 determinism harness, R10.3 signing tool, R10.4 install mechanism, R10.7 SBOM tool). It removes the Phase-10 guide-upgrade clause from R9.8, makes the R10.1 supported matrix a Phase 9 prerequisite with an owner record, reorders Phase 10 so R10.7 precedes R10.5, renames Phase 10's outcome to the release-candidate checkpoint, and adds **R11.4**, the final release row after Phase 11. It also aligns R9.4 with the existing `OwnedShapeWithoutValidTag` → `Refuse` classification, corrects R9.6's schema facts to the 18-column `GanttTableSchema.Default`, and records the signing, clean-machine, SBOM, and release-install risks. **No row is removed or renumbered**; R9.8's obsolete Phase-10 upgrade clause is removed and R10.8 is reframed as the release-candidate checkpoint, and R9.0 and R11.4 are new IDs. The row count is not re-derived here; the phase tables remain the authority.
 
 ## How to use this roadmap
 
@@ -600,45 +604,47 @@ Goal: make normal failures safe and the transition from the macro tool understan
 
 | ID | Reviewable commit outcome | Automated gate | Visual Studio / Office gate |
 | --- | --- | --- | --- |
+| R9.0 | Upgrade all 16 Phase 9/10 work items to Tier A and resolve every deferred mechanism: R9.1 host-yield/cancellation contract, R9.6 document home, R10.1 matrix home and Phase 9 prerequisite owner, R10.2 determinism harness, R10.3 signing tool, R10.4 install mechanism, R10.7 SBOM tool | Every R9.1–R9.8/R10.1–R10.8 guide names exact files, types, seams, tests, and evidence commands; no "upgrade at Phase 8/9 exit" text remains; the R10.1 matrix artifact and its owner (or an OPEN DECISION) are recorded | None (documentation and design verification; no host behaviour changes) |
 | R9.1 | Add cancellation/deadline model for long non-COM rendering operations | Cancellation/deadline tests leave no partial output | Required: cancel through Excel UI and confirm host remains responsive |
 | R9.2 | Add structured local diagnostics and log rotation/redaction | Privacy, redaction, rotation, and operation-ID tests | Required: provoke a live error and inspect the user message and local log |
 | R9.3 | Add corrupted-settings recovery without losing worksheet data | Missing/corrupt/version-mismatch recovery contract tests | Required: open a corrupted synthetic workbook and confirm data remains intact |
-| R9.4 | Add duplicate/missing shape ownership repair | Repair is idempotent and preserves unowned sentinels | Required: damage owned shapes manually, run repair, and inspect the worksheet |
+| R9.4 | Add duplicate/orphan shape ownership repair and report-only detection for missing or mismatched ownership tags | Repair is idempotent, touches only provably owned shapes, and preserves unowned sentinels; missing or mismatched tags are reported with zero mutations | Required: damage owned shapes manually, run repair, and inspect the worksheet |
 | R9.5 | Add keyboard, high-contrast, and screen-reader labels to Ribbon/errors | Resource and accessibility metadata tests | Required: keyboard, high-contrast, and screen-reader review in Excel |
 | R9.6 | Document manual recreation/mapping from legacy workbook columns | Documentation checks and synthetic mapping example validation | Required: follow the mapping once using a copied synthetic legacy workbook |
 | R9.7 | Add crash-recovery test matrix for each export stage | Complete fault-injection suite passes with cleanup assertions | Required: repeat host-specific failure points and inspect workbook/Office state |
 | R9.8 | Complete offline operation audit | Static dependency/network-call audit and package inspection | Required: disconnected-machine Excel, clipboard, PowerPoint, and PNG acceptance run |
 
-> **Phase 9 notes (revision 4):**
+> **Phase 9 notes (revision 18):**
+> - **R9.0 is the pre-Phase-9 gate.** It upgrades every Phase 9/10 guide to Tier A against landed Phase 8 code and resolves the deferred mechanisms before R9.1 starts. The R10.1 supported Office matrix is a **Phase 9 prerequisite**, not a Phase 10 discovery; R9.0 records its home and owner. If the owner cannot be named, R9.0 records an OPEN DECISION and Phase 9 does not start.
+> - **R9.8 no longer owns the Phase-10 guide upgrade.** R9.0 does. R9.8 keeps the offline audit, the standing network-API guard, and the disconnected-machine acceptance run.
+> - **R9.4 consumes the existing `OwnedShapeWithoutValidTag` → `Refuse` classification** (`src/GanttCreator.Core/ConfigIntegrity/ConfigIntegrity.cs:254`). Missing or mismatched tags are detected and reported, never repaired; repair is limited to provably owned duplicates and orphaned tags.
+>
+> **Prior Phase 9 notes (revision 4):**
 > - **R9.2** is landed early in part: `RollingLog`, `Redactor`, and `IRollingLog` shipped in R0.8 with privacy tests. The row adds structured diagnostics for real command flows and verifies redaction against them; it does not re-create the abstractions.
 > - **R9.3** consumes the R2.10 integrity/safe-repair workflow. It verifies end-to-end recovery from synthetic damage and must not re-specify the repair policy.
 
 Exit demonstration: forced failures at worksheet, clipboard, PowerPoint, and file stages leave the workbook usable, Office state restored, temporary artifacts removed, and diagnostics actionable.
 
-## Phase 10 — packaging and release candidate
+## Phase 10 — packaging and release-candidate checkpoint
 
-Goal: produce a signed, installable, reversible release supported by evidence.
+Goal: produce a signed, installable, reversible release candidate supported by evidence; the final release is R11.4 after Phase 11.
 
-> **Sequencing (review finding 8).** **R10.1 runs first**, before R9.7 and R10.5: both
-> consume the supported/evidence matrix, so defining it after them inverts the dependency.
-> **R10.7 precedes R10.5**, because R10.5's gate list names the SBOM and security evidence
-> R10.7 produces. **Phase 11 follows this phase and changes production/schema**, so a
-> candidate tagged here is rebaselined if Phase 11 lands afterwards.
+> **Sequencing (revision 18).** **R10.1 runs first**, before R9.7 and R10.5: both consume the supported/evidence matrix, so defining it after them inverts the dependency. The matrix home and the Phase 9 prerequisite owner are fixed by R9.0. **R10.7 precedes R10.5**, because R10.5's gate list names the SBOM and security evidence R10.7 produces. **Phase 11 follows this phase and changes production/schema**, so R10.8 tags only a **release candidate**; the final tag and final evidence manifest are **R11.4**, after Phase 11 lands and its gates re-run.
 
 | ID | Reviewable commit outcome | Automated gate | Visual Studio / Office gate |
 | --- | --- | --- | --- |
-| R10.1 | Define supported Office/Windows matrix and reference test machines | Matrix/schema validation and explicit unsupported-case list | Required: record actual Windows/Office versions, channels, bitness, and machine roles |
-| R10.2 | Add deterministic Release packaging and checksums | Compare two clean Release builds and explain every binary variance | Required: load the packaged XLL rather than a developer output |
+| R10.1 | Define supported Office/Windows matrix and reference test machines — matrix home and Phase 9 prerequisite owner fixed by R9.0; a machine with no recorded run stays unsupported | Matrix/schema validation and explicit unsupported-case list | Required: record actual Windows/Office versions, channels, bitness, and machine roles |
+| R10.2 | Add deterministic Release packaging, SHA-256 checksum manifest, and release version identity | Two clean Release builds compared per artifact; every binary variance explained; checksum manifest produced; packaged version matches the release semver | Required: load the packaged XLL rather than a developer output |
 | R10.3 | Add code-signing hook with secret-free local/CI configuration | Build works without secrets; controlled signing verification checks chain/timestamp | Required: Excel loads the signed candidate under production-like Trust Center policy |
 | R10.4 | Add install, update, rollback, and uninstall instructions | Installer/package smoke automation where practical | Required: clean-VM install, update, rollback, and uninstall rehearsal |
-| R10.5 | Run complete automated, Office integration, visual, performance, and offline suite | All CI, coverage, mutation, golden, security, and package gates pass | Required: complete supported Office matrix with signed evidence manifest |
-| R10.6 | Run exploratory user workflow from blank workbook to PowerPoint/PNG | Record issues and link every fix/defer decision | Required: human end-to-end authoring, editable transfer, and PNG review |
-| R10.7 | Freeze dependency versions, third-party notices, and SBOM | Locked restore, vulnerability scan, licence checks, and SBOM validation | Required: confirm packaged native/runtime files match the approved inventory |
-| R10.8 | Tag release candidate only after human go/no-go review | Verify commit, version, checksums, evidence links, and clean tree | Required: human accepts all gates and known limitations before tagging |
+| R10.7 | Freeze dependency versions, third-party notices, and SBOM; enforce the vulnerability scan and SHA-pinned CI actions | Locked restore, `scan-vulnerable-packages.ps1 -FailOnVulnerability` with a positive, SBOM validation, notices review, package-inventory cross-check, and SHA-pinned action check | Required: confirm packaged native/runtime files match the approved inventory |
+| R10.5 | Run complete automated, Office integration, visual, performance, and offline suite | All CI, coverage, mutation, golden, security, and package gates pass; the signed evidence manifest references every R10.1 matrix row and the R10.2 checksums | Required: complete supported Office matrix with signed evidence manifest |
+| R10.6 | Run exploratory user workflow from blank workbook to PowerPoint/PNG | Record issues and link every fix/defer decision; the Phase 10 exit demonstration is executed from the recorded procedure | Required: human end-to-end authoring, editable transfer, and PNG review |
+| R10.8 | Tag the **release candidate** only after human go/no-go review; the final release tag and final evidence manifest are R11.4 after Phase 11 | Verify commit, version, checksums, evidence links, and clean tree; record that Phase 11 rebaselines the candidate | Required: human accepts all gates and known limitations before tagging the candidate |
 
-> **Phase 10 note (revision 4):** **R10.3**'s code-signing certificate is an external procurement with lead time; start it no later than Phase 8 so R10.3 is not blocked on paperwork. **R10.1** finalises the supported Office/Windows matrix from the host-build records that phase-exit Office evidence has carried since Phase 4.
+> **Phase 10 note (revision 18):** The revision-4 note said to start **R10.3**'s code-signing certificate procurement no later than Phase 8; **Phase 8's code has landed, but its live exit demonstration and the R8.6 unwritable-path case remain owed (`docs/STATUS.md`, 2026-11-24), and D-G5 is still open**, with no signing hook in `scripts/` or `.github/`. The owner and date are **TBD (human decision required)**. **R10.1** finalises the supported Office/Windows matrix from the host-build records; ADR-0001 names one self-hosted runner and ADR-0005 records that a clean Windows 11 machine is still owed, so "every reference machine" is not yet defined.
 
-Exit demonstration: a non-developer installs on a clean supported machine, builds a Gantt, transfers editable shapes to PowerPoint, exports a verified 300-DPI PNG, and uninstalls without residual configuration.
+Exit demonstration: a non-developer installs the packaged release candidate on a clean supported machine, builds a Gantt, transfers editable shapes to PowerPoint, exports a verified 300-DPI PNG, and uninstalls without residual configuration. This is the **candidate checkpoint**; R11.4 repeats the final release evidence on the post-Phase-11 tree.
 
 ## Phase 11 — core code-health remediation
 
@@ -649,6 +655,9 @@ Exit demonstration: a non-developer installs on a clean supported machine, build
 | R11.3 | More than one visible Gantt chart sheet served by one shared `_GanttCreatorConfig` (ADR-0078): a sheet-scoped `GanttCreator.ChartId`, a `tblGanttData_N` scheme, one `IGanttChartLocator` every adapter resolves through, per-chart settings overrides (schema 32), chart-keyed session state, and a ribbon Duplicate sheet command that copies and normalises the active chart | Core, Office contract, AddIn and Architecture suites green; schema-32 additive path covered; the architecture guard fails on any direct table walk or label comparison outside the locator and contracts | Required: duplicate a live chart, edit the two charts independently, delete the copy and confirm the orphan finding, and copy a chart with Excel's own Move or Copy and confirm Fix repairs the duplicate identity |
 | R11.3a–e | Probe first: a `Category=OfficeIntegration` chart-sheet copy probe records the four undocumented host facts, then the slices land identity and locator (b), per-chart settings (c), chart-keyed session state (d), and the command with native-copy repair and per-chart recovery (e) | The probe matrix is committed before R11.3e's design freeze; each slice carries its own positive tests and no golden baseline changes | Required: `verify-office.ps1` for the probe, then the live duplicate cycle in the row above |
 | R2.12 | Mutation-harden the R2.11 paste parser (`src/GanttCreator.Core/Paste/`) slice by slice — date formats, HTML table offsets, text scanner, table shape, then the activity parser — until the changed-Code mutation gate clears 80 % with no threshold change and no mutant exclusion | `pwsh ./scripts/verify.ps1` on a clean tree: every step PASS, changed-Code mutation at or above 80 %, no `Stryker disable` and no `ExcludeFromCodeCoverage` added | Not required: Core only, no COM path or rendered-pixel change |
+| R11.4 | Final release after Phase 11: re-run the release gates on the Phase 11 tree, refresh the signed evidence manifest, verify checksums/SBOM/notices and the R10.1 matrix, and tag the final release only after human go/no-go | Full `verify.ps1`/`verify-office.ps1` on the post-Phase-11 tree; manifest/checksum/SBOM verification; the R10.4 install/update/rollback/uninstall rehearsal on the final artifact | Required: human accepts the final gates and known limitations before the final tag |
+
+> **Phase 11 note (revision 18):** Phase 11 changes production/schema (R11.1–R11.3, R2.12), so a candidate tagged at R10.8 is **not** the final release. R11.4 owns the final tag and final evidence manifest after Phase 11 lands; R10.8 is the candidate checkpoint that de-risks the release before the code-health work.
 
 ## Cross-phase compatibility matrix
 
@@ -674,7 +683,7 @@ Phase-exit subsets: the phase-exit evidence records which matrix rows ran, and a
 - Phase 4 exit: adds Excel zoom, Windows display scale, Gantt size 1,000, failure (protected-sheet write paths).
 - Phase 6/7 exit: adds slide size and failure (clipboard unavailable, PowerPoint absent/busy).
 - Phase 8 exit: adds failure (unwritable PNG path) at the approved widths.
-- Phase 9 and R10.5: the complete matrix on every reference machine with the signed evidence manifest.
+- Phase 9 and R10.5: the complete matrix on every reference machine with the signed evidence manifest. The Phase 9 run uses the matrix established as the R9.0 prerequisite; R10.5 re-runs it on the candidate; R11.4 re-runs it on the final tree.
 
 ## Scope-change protocol
 

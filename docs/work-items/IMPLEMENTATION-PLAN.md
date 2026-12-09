@@ -67,14 +67,18 @@
 > adapter surface is the first thing that could push it over.
 
 > Reauthored 23 September 2026 from the landed R2.7a state to incorporate the approved [`GanttCreator_R2_Implementation_Plan.md`](../GanttCreator_R2_Implementation_Plan.md), and revised 26 September 2026 at the Phase-3 exit: R3.14 landed, and R4.1–R4.10 were upgraded from Tier B to Tier A against the landed Phase-3 code. **Revised 19 November 2026 at the Phase-6 exit:** R7.1–R7.7 were upgraded to Tier A against the landed R6 pipeline. **Revised 22 November 2026 at the Phase-7 exit:** the nine Phase-8 guides (R8.1–R8.8 and R8.2a) were upgraded to Tier A against the landed Raster/`ExportSize` tree, so the index is now **59 Tier A and 46 Tier B** of the **105** roadmap-guide records (the previous 50/55 count was the 2026-11-19 snapshot). The earlier 94/41/53 count was a dated snapshot and omitted later roadmap additions. Historical recount notes below explain the earlier discrepancies; they do not describe the current index. [`../STATUS.md`](../STATUS.md) records implementation and acceptance state; `AGENTS.md` retains requirement precedence.
+>
+> **Phase 9/10 plan correction (9 December 2026).** All 16 Phase 9/10 guides remain Tier B as authored; **R9.0** (`R9.0-tier-a-guide-gate.md`) owns their Tier-A upgrade before Phase 9 starts. Phase 10 is the **release-candidate checkpoint**; **R11.4** (`R11.4-final-release.md`) owns the final release after Phase 11. The headline 105-record count is the 2026-11-22 snapshot and is not re-derived here.
 
 ## Tier model (approved 2026-09-21)
 
-- **Tier A — prescriptive.** 41 guides: the Phase 2 remainder plus nine R2
-  hardening rows, Phase 3, and the ten Phase-4 rows upgraded at the
+- **Tier A — prescriptive.** 59 guides in the last verified snapshot
+  (2026-11-22: 59 Tier A and 46 Tier B of the 105 roadmap-guide records; the
+  count is not re-derived here), starting with the Phase 2 remainder plus
+  nine R2 hardening rows, Phase 3, and the ten Phase-4 rows upgraded at the
   Phase-3 exit. They name exact files, types, seams, tests, and
   evidence commands; each is re-verified at implementation time.
-- **Tier B — binding contract.** 53 guides for Phases 5–10. They fix the
+- **Tier B — binding contract.** 46 guides in the same snapshot. They fix the
   behaviour, acceptance criteria, governing document sections, design
   decisions, stop-points, and evidence commands, while implementation steps
   reference predecessor artifacts by work-item ID plus a mandatory Step 0
@@ -84,6 +88,11 @@
   guides are upgraded to Tier A detail against the landed code (exact
   files, tests, commands; prerequisites re-verified) **before any of them
   is implemented**. The upgrade is recorded in each guide's status line.
+  **Exception, Phase 9/10 (revision 18):** the 16 Phase 9/10 guides are
+  upgraded in one gate by **R9.0** before Phase 9 starts, not at the
+  Phase-8 exit, because the exit-upgrade rule created two dependency
+  cycles (R9.8 required Tier-A Phase-10 guides; R9.7 required the R10.1
+  matrix).
   The 2026-09-26 Phase-3 exit upgrade deliberately left four questions
   **unprobed rather than guessed** — the Office shape kind for scene
   lines (R4.3), the freeform point semantics (R4.5), the pattern/alpha
@@ -308,31 +317,34 @@ not include R4.10 or its benchmark.
 | R8.7 | `R8.7-width-controls-preview.md` | Revised (Tier A; 2026-11-22; upgraded at the Phase-7 exit) |
 | R8.8 | `R8.8-export-png-command.md` | Revised (Tier A; 2026-11-22; upgraded at the Phase-7 exit) |
 
-### Phase 9 — recovery, resilience, and maintenance (Tier B; upgrade at Phase 8 exit)
+### Phase 9 — recovery, resilience, and maintenance (Tier B; Tier-A upgrade owned by R9.0)
 
 | ID | Guide | Status |
 | --- | --- | --- |
-| R9.1 | `R9.1-cancellation-deadline.md` | Authored (Tier B) |
-| R9.2 | `R9.2-structured-diagnostics.md` | Authored (Tier B) |
-| R9.3 | `R9.3-corrupted-settings-recovery.md` | Authored (Tier B) |
-| R9.4 | `R9.4-shape-ownership-repair.md` | Authored (Tier B) |
-| R9.5 | `R9.5-accessibility-labels.md` | Authored (Tier B) |
-| R9.6 | `R9.6-legacy-mapping-docs.md` | Authored (Tier B; docs-first) |
-| R9.7 | `R9.7-crash-recovery-matrix.md` | Authored (Tier B) |
-| R9.8 | `R9.8-offline-audit.md` | Authored (Tier B) |
+| R9.0 | `R9.0-tier-a-guide-gate.md` | Authored (Tier A — gate); not started; owns the Tier-A upgrade of every Phase 9/10 guide and the deferred mechanisms |
+| R9.1 | `R9.1-cancellation-deadline.md` | Authored (Tier B; upgraded by R9.0) |
+| R9.2 | `R9.2-structured-diagnostics.md` | Authored (Tier B; upgraded by R9.0) |
+| R9.3 | `R9.3-corrupted-settings-recovery.md` | Authored (Tier B; upgraded by R9.0) |
+| R9.4 | `R9.4-shape-ownership-repair.md` | Authored (Tier B; upgraded by R9.0) |
+| R9.5 | `R9.5-accessibility-labels.md` | Authored (Tier B; upgraded by R9.0) |
+| R9.6 | `R9.6-legacy-mapping-docs.md` | Authored (Tier B; docs-first; upgraded by R9.0) |
+| R9.7 | `R9.7-crash-recovery-matrix.md` | Authored (Tier B; upgraded by R9.0; consumes the R10.1 matrix prerequisite) |
+| R9.8 | `R9.8-offline-audit.md` | Authored (Tier B; upgraded by R9.0; no longer owns the Phase-10 upgrade) |
 
-### Phase 10 — packaging and release candidate (Tier B; upgrade at Phase 9 exit) — FINAL PHASE
+### Phase 10 — packaging and release-candidate checkpoint (Tier B; Tier-A upgrade owned by R9.0; final release is R11.4 after Phase 11)
 
 | ID | Guide | Status |
 | --- | --- | --- |
-| R10.1 | `R10.1-supported-office-matrix.md` | Authored (Tier B) |
-| R10.2 | `R10.2-release-packaging.md` | Authored (Tier B) |
-| R10.3 | `R10.3-code-signing.md` | Authored (Tier B) |
-| R10.4 | `R10.4-install-instructions.md` | Authored (Tier B) |
-| R10.5 | `R10.5-full-suite-run.md` | Authored (Tier B) |
-| R10.6 | `R10.6-exploratory-workflow.md` | Authored (Tier B) |
-| R10.7 | `R10.7-sbom-freeze.md` | Authored (Tier B) |
-| R10.8 | `R10.8-release-candidate.md` | Authored (Tier B; release-candidate row — Phase 11 follows, so this is not the final roadmap row) |
+| R10.1 | `R10.1-supported-office-matrix.md` | Authored (Tier B; upgraded by R9.0; matrix home and Phase 9 prerequisite owner fixed by R9.0) |
+| R10.2 | `R10.2-release-packaging.md` | Authored (Tier B; upgraded by R9.0) |
+| R10.3 | `R10.3-code-signing.md` | Authored (Tier B; upgraded by R9.0; **D-G5 open release blocker**) |
+| R10.4 | `R10.4-install-instructions.md` | Authored (Tier B; upgraded by R9.0) |
+| R10.7 | `R10.7-sbom-freeze.md` | Authored (Tier B; upgraded by R9.0; **must precede R10.5**) |
+| R10.6 | `R10.6-exploratory-workflow.md` | Authored (Tier B; upgraded by R9.0) |
+| R10.5 | `R10.5-full-suite-run.md` | Authored (Tier B; upgraded by R9.0; depends on R10.7) |
+| R10.8 | `R10.8-release-candidate.md` | Authored (Tier B; release-candidate checkpoint — Phase 11 follows and R11.4 owns the final release) |
+
+> **Phase 11 follows.** R11.1, R11.2, R11.3/R11.3a–e and R2.12 change production/schema; R10.8 is the release-candidate checkpoint, and `R11.4-final-release.md` owns the final tag and final evidence manifest after Phase 11. The index above is a Phase 2–10 snapshot and is not restated as the final roadmap row.
 
 ## Decision register (product decisions a guide may not make alone)
 
@@ -342,7 +354,7 @@ not include R4.10 or its benchmark.
 | D-G2 | Destructive-command undo semantics | R2.7a | ADR-0008 | Accepted and landed |
 | D-G3 | Mutation-testing tool and version | R3.13 | R3.13 guide | **Approved 2026-10-05** by the human's instruction to install and proceed — `dotnet-stryker` 5.0.0 pinned in `tool-versions.psd1`, gate wired into `ci.yml` (the `verify.ps1` step of the same name is a disabled stub pending the first full-Core baseline run). Pester guard in `scripts/mutation-gate.Tests.ps1` (26 tests, 12 positive); **a green mutation-gate run has not yet been observed** — the guard's first observed pass is recorded in `docs/STATUS.md` when it happens. No longer open. |
 | D-G4 | Pinned-font provisioning | R8.2a | ADR-0070; R8.2a guide | **Resolved 2026-11-23** — Option B: use the Office-installed Aptos faces in place through the explicit SkiaSharp typeface loader with a fail-closed per-face identity check; no bundling (no redistribution right established); [ADR-0070](../adr/0070-font-pinning.md) |
-| D-G5 | Code-signing certificate procurement | by Phase 8 | R10.3 guide | Open — external lead time; start no later than Phase 8 |
+| D-G5 | Code-signing certificate procurement | by Phase 8 | R10.3 guide | **Open release blocker (2026-12-09)** — owner: TBD (human decision required). Phase 8's code has landed, but its live exit demonstration and the R8.6 unwritable-path case remain owed (`docs/STATUS.md`, 2026-11-24); no signing hook exists in `scripts/` or `.github/`. R10.3 cannot complete and no signed candidate can exist until the certificate is procured. |
 | D-G6 | PowerPoint interop dependency (typed PIA; package check) | R7.1 | R7.1 guide; ADR + `Directory.Packages.props` only if `ExcelDna.Interop` 16.0.0 does not expose the PIA | **Resolved 2026-11-21** — statically typed PIA; no `dynamic`/`Microsoft.CSharp`; Step 0 verifies the package |
 | D-G7 | Named-style label/colour capability schema | R2.7b | ADR-0009 | Accepted 2026-09-23 |
 | D-G8 | Defer R2.10 and R3.13 until after the R4.9 first-live slice | R2.9/R3.12 | ADR-0010 | Accepted 2026-09-23 |
@@ -353,6 +365,15 @@ not include R4.10 or its benchmark.
 | D-G13 | Text alignment gets its own enum | R3.11 | [ADR-0018](../adr/0018-text-alignment-is-not-a-label-position.md) | Accepted 2026-09-26 - add a closed `GanttTextAlignment` (`Left`, `Centre`, `Right`) and retype `SceneText.Alignment` and `SceneStyle.Alignment` from `GanttLabelPosition`. Section 4's centred-header rule is currently inexpressible because a label-position enum is being reused as a text-alignment enum. **Landed before `R3.12`**, which is the row that commits the golden scene snapshot. Landing it first avoided a golden-fixture regeneration, not a frozen format: `SceneSnapshot` carries an explicit `Version` and refuses anything else, so a later change is a version bump plus a regenerated fixture (ADR-0018 D2, which corrects the earlier "point of no return" claim). ADR-0013's real constraint is that *consumers* migrate together, and there are none yet. Rejected: adding `Centre` to `GanttLabelPosition` (entrenches the type confusion); shipping `Left`/`Right` only (a visible section 4 violation) |
 | D-G14 | The per-entity equivalence field table is a **restatement** of the landed model, not an extension of it | R3.16 | R3.16 guide; entity guide revision 6 | **Accepted 2026-09-27 by the product owner**; proposed 2026-09-26 — product-owner approval required before the guide is edited.** Verified against the committed golden on 2026-09-26, which corrected three rows of the first draft: the panel row has no fixture, because panel primitives are emitted only when a `PanelTheme` is supplied and the reference build supplies none; the "Labels" row was two rows, since description/date labels sit at `ZLayer` 70 with lane and stack keys while a delineator label sits at `ZLayer` 75 with both null; and the header labels are separate identities at `ZLayer` 80, the year label using a `chart:year-label:` prefix and the period label appending `:label` to its rectangle's id. The delineator row now also states that a same-date pair shares one line but keeps one label per row. The table names only fields the model already carries; any cell needing a new field reads "not carried by the model; excluded", and no token value, z-layer, or label position changes. It is keyed to **primitive kind, owner, and lifetime** rather than to the guide's prose entity names, because one prose row bundles primitives with different owners and lifetimes, and owner plus lifetime are what change renderer behaviour. Chosen over extending the model to fill the table, which would make the contract fit the model instead of recording it, and over leaving the field lists in the test file, which leaves the renderer contract in an agent's reading rather than in the guide. The optional legend §25 becomes a row marked empty rather than an omission. **Identifier scope:** the role suffix and `{placeholder}` structure are contractual because the identifier is the shape name and the reconciliation key, but the formatting of an interpolated value is not — `chart:grid:{x}` formats a double `"R"` and `chart:period:{yyyy-MM-dd}` a date today, and changing either changes the identifier for every affected shape, so reformatting is an owned-set replacement rather than a cosmetic edit. `SceneGroup` membership and child order stay out (R6.4). The table states the panel row's contract but explicitly not its test coverage, because none exists. Instrument is a decision-register entry, not a new ADR, because no architectural rule changes — D-G14 makes an existing model rule explicit and consultable |
 | D-G15 | A renderer **translates the chart bounds to a zero origin and carries the delta**, and the **outer padding stays inside the bounds on all four sides** | R3.15 (question it left open) | Entity guide §1 revision 7; R4.3 Step 0; R6.1 D1 | **Decided 2026-09-27 by the product owner; PROVISIONAL pending the R4.3 Step-0 probe.** `ChartBounds` is derived by expanding the content union by `ChartOuterPaddingPt` (`FrameBandsBuilder`), so a chart whose content starts at the origin has a **negative** bounds origin. That is legal in the scene — `RectD` permits negative coordinates deliberately — but Excel cannot express a negative shape offset, so placement must be computed rather than copied. Chosen over anchoring to the caller's `PlotBounds`, which would make the panel's measured relationship to the plot the chart's frame and reintroduce a second source of truth of exactly the kind R3.15 removed; and over refusing a negative origin, which would reject the catalogue's own default `ChartOuterPaddingPt = 6` for the ordinary panel-at-origin layout. The translation is uniform across every primitive kind — a rect's `Bounds`, a line's `From`/`To`, a polygon's `Points`, a text's `TextBounds` — and must change no relationship inside the scene, including whether a label sits outside the chart. **The padding is inside the bounds, not a renderer-side margin**, because §1 also says empty whitespace outside the bounds is not exported: a crop computed from an un-translated `ChartBounds` would silently drop exactly `ChartOuterPaddingPt` of margin, which is why R6.1 D1 now requires the delta. **Both rules were already true of the code before this decision** — the padding was always applied inside the bounds, and `FrameBandsBuilderTests` already asserted the resulting `-6` origin — so this records an existing behaviour and adds the placement rule rather than changing geometry. Provisional means exactly one thing: how the *host* handles a negative offset is unprobed, and R4.3 carries a named Step-0 obligation to establish whether it is rejected, clamped, or re-anchored. The rule is what the host must end up doing, not evidence that it does |
+
+## Open release risks (2026-12-09)
+
+| Risk | Owner | Blocks | Replacement gate |
+| --- | --- | --- | --- |
+| Code-signing certificate not procured (D-G5) | TBD (human decision required) | R10.3, R10.8, R11.4 | Signed and verified candidate; Excel loads it under production-like Trust Center policy |
+| Clean Windows 11 reference machine not established (ADR-0001 names one self-hosted runner; ADR-0005 says one is owed) | TBD (human decision required) | R10.1, R10.5, R11.4 | An R10.1 matrix row with a recorded clean-machine host run |
+| SBOM tooling not selected or pinned | R9.0 (Maintainer) | R10.7, R10.5 | Pinned generator; validated SBOM; third-party notices; package-inventory cross-check |
+| Release install/update/rollback/uninstall procedure not written or rehearsed | R10.4 | Phase 10 exit, R11.4 | Dated four-phase clean-VM rehearsal record |
 
 ## Known drift resolved by revision 5
 

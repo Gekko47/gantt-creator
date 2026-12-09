@@ -3,8 +3,10 @@ name: 03-ROADMAP
 description: Work-item list R0.x-R10.8 with per-item automated and Office gates, the cross-phase compatibility matrix, and the scope-change protocol. Trigger on which-work-item, which-phase, which-gate, or next-safe-action questions.
 ---
 
-Phase-by-phase work-item list (R0.x .. R10.8), the cross-phase
-compatibility matrix, and the scope-change protocol.
+Phase-by-phase work-item list (R0.x .. R11.4), the pre-Phase-9 Tier-A
+guide gate (R9.0), the release-candidate checkpoint (R10.8), the final
+release (R11.4) after Phase 11, the cross-phase compatibility matrix,
+and the scope-change protocol.
 
 Do not get wrong:
 - One roadmap row is normally one commit; split a row if the diff

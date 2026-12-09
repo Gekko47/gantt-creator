@@ -2,6 +2,17 @@
 
 > Short list of accepted, time-bounded limitations. Each entry has an ID, an owner, an expiry, and a replacement release gate. Quarantined tests do not count as passing; quarantined features do not count as shipped.
 
+## Open release limitations (2026-12-09)
+
+| ID | Limitation | Owner | Since | Expires | Replacement gate |
+| --- | --- | --- | --- | --- | --- |
+| L22 | Code-signing certificate not procured (D-G5); no signing hook exists in `scripts/` or `.github/` | TBD (human decision required) | 2026-12-09 | R10.3 | Signed and verified candidate; Excel loads it under production-like Trust Center policy |
+| L23 | Clean Windows 11 reference machine not established; ADR-0001 names one self-hosted runner and ADR-0005 says a clean Windows 11 machine is still owed | TBD (human decision required) | 2026-12-09 | R10.1 | An R10.1 matrix row with a recorded clean-machine host run |
+| L24 | SBOM tooling not selected or pinned | _unassigned_ | 2026-12-09 | R10.7 | R9.0 pins the generator; validated SBOM; third-party notices; package-inventory cross-check |
+| L25 | Release install/update/rollback/uninstall procedure not written or rehearsed | _unassigned_ | 2026-12-09 | Phase 10 exit | R10.4 writes and rehearses the procedure; a dated four-phase clean-VM rehearsal record |
+
+## Accepted limitations register
+
 | ID | Limitation | Owner | Since | Expires | Replacement gate |
 | --- | --- | --- | --- | --- | --- |
 | L1 | _(removed by ADR-0005: the actual host is Windows 11 25H2 / build 26200)_ | — | — | — | — |
