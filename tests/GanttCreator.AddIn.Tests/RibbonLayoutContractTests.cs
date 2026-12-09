@@ -254,7 +254,9 @@ public sealed class RibbonLayoutContractTests
         "btnSizeSetup|GetEnabled",
         "Narrow|GetMarginEnabled", "Normal|GetMarginEnabled",
         "Wide|GetMarginEnabled", "Custom|GetMarginEnabled",
-        "btnMarginSetup|GetEnabled",
+        // R5.28 increment 4 (owner ruling D1): the whole margin split is disabled, so the
+        // primary and its container both bind the margin predicate.
+        "btnMarginSetup|GetMarginEnabled",
         "btnDurationMode|GetEnabled",
         "btnDurationCalendar|GetEnabled",
         "btnDurationWorking|GetEnabled",
@@ -285,7 +287,7 @@ public sealed class RibbonLayoutContractTests
         "spbColumnVisibility|GetEnabled",
         "spbThemeSettings|GetEnabled",
         "spbSize|GetEnabled",
-        "spbMargin|GetEnabled",
+        "spbMargin|GetMarginEnabled",
         "spbDurationMode|GetEnabled",
         "spbRefresh|GetEnabled",
         "spbFix|GetEnabled",

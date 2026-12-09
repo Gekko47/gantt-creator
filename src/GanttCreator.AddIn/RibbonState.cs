@@ -400,14 +400,16 @@ internal sealed record RibbonState(
             or RibbonControlIds.DurationModeWorking
             or RibbonControlIds.WorkdaySettings =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        // R5.27 increment 3: Size and Margin are split buttons. The containers and their
-        // primaries are chart commands on the shared arm, so the arrow cannot stay live
-        // beside a disabled primary. The preset rows are plain menu buttons with no
-        // getEnabled, so only these four ids appear. The width/height readouts are
-        // outputs, never inputs, so they are labelControls (lblPlotWidth/lblPlotHeight)
-        // and never appear in this table.
+        // R5.27 increment 3: Size and Margin are split buttons. The Size container and
+        // primary are chart commands on the shared arm, so its arrow cannot stay live
+        // beside a disabled primary. R5.28 increment 4 (owner ruling D1, 2026-12-08): the
+        // Margin container and primary bind GetMarginEnabled instead, and that getter
+        // composes this same arm with the Custom-size fact, so naming MarginSetup here
+        // would leave a dead answer no XML control consumes. The preset rows are plain
+        // menu buttons with no getEnabled of their own beyond the margin rows' explicit
+        // GetMarginEnabled. The width/height readouts are outputs, never inputs, so they
+        // are labelControls (lblPlotWidth/lblPlotHeight) and never appear in this table.
         RibbonControlIds.MarginSplit
-            or RibbonControlIds.MarginSetup
             or RibbonControlIds.SizeSplit
             or RibbonControlIds.SizeSetup =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,

@@ -285,6 +285,16 @@ foreach ($match in [regex]::Matches($ribbonText, 'id="([^"]+)"[^>]*getImage="([^
     }
 }
 
+# Review finding P2-1: the size callback is allowed on exactly the one control whose five
+# assets this gate checks. On a second control it would render blank with the gate green,
+# because no catalogue entry and no per-control asset check stands behind it.
+$sizeImageIds = [regex]::Matches($ribbonText, 'id="([^"]+)"[^>]*getImage="GetSizeImage"') |
+    ForEach-Object { $_.Groups[1].Value } |
+    Sort-Object -Unique
+if (($sizeImageIds -join ',') -ne 'btnSizeSetup') {
+    $failures.Add('GetSizeImage is declared by an unexpected control: ' + ($sizeImageIds -join ', '))
+}
+
 if ($declaredIds.Count -eq 0) {
     Write-Error 'No control in the ribbon declares getImage="GetGlyph".'
     exit 1

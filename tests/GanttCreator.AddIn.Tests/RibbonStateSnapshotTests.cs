@@ -393,10 +393,12 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.False(service.GetEnabled(RibbonControlIds.PlotTimeScale));
         // R5.27 increment 3: the Size and Margin split containers and their primaries carry
         // the shared chart arm; the preset menu rows carry no getEnabled of their own.
+        // R5.28 increment 4 (D1): the Margin primary's GetEnabled arm is deleted because it
+        // binds GetMarginEnabled now; the split container arm stays.
         Assert.False(service.GetEnabled(RibbonControlIds.SizeSplit));
         Assert.False(service.GetEnabled(RibbonControlIds.SizeSetup));
         Assert.False(service.GetEnabled(RibbonControlIds.MarginSplit));
-        Assert.False(service.GetEnabled(RibbonControlIds.MarginSetup));
+        Assert.False(GanttRibbon.GetMarginEnabled(null, service));
 
         Assert.True(service.GetEnabled(RibbonControlIds.InitialiseSheet));
         Assert.True(service.GetEnabled(RibbonControlIds.RepairConfig));

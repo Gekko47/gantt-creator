@@ -233,7 +233,9 @@ public sealed class RibbonStateGateTests : IDisposable
         service.SetSizeWidthCm(30.0);
 
         Assert.False(service.GetEnabled(RibbonControlIds.MarginSplit));
-        Assert.False(service.GetEnabled(RibbonControlIds.MarginSetup));
+        // R5.28 increment 4 (D1): the primary no longer has a GetEnabled entry of its own;
+        // the whole split and the primary both bind GetMarginEnabled, which composes this
+        // shared arm. The deleted MarginSetup state arm is therefore not asserted.
         Assert.False(GanttRibbon.GetMarginEnabled(null, service));
 
         // The retired GetSizeWidthCmEnabled composed the same shared gate with the

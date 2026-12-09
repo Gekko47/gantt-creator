@@ -339,6 +339,45 @@ public sealed class RibbonGlyphAssetsTests
     }
 
     [Fact]
+    public void Every_size_menu_preset_resolves_to_its_32px_pair()
+    {
+        // Review finding P2-1: the preset-to-asset rule used to live in four places with no
+        // equality test, so a renamed slug could ship a blank Size face while every gate
+        // stayed green. Walk the ACTUAL menu rows, map each id the way OnPresetRowPick
+        // does, resolve the slug through the production callback, and require both
+        // palettes on disk at 32 px. A renamed XML row, a renamed preset mapping or a
+        // renamed slug all fail here.
+        XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(_workbookRibbonId));
+        XElement menu = doc.Descendants(_customUiNamespace + "menu")
+            .Single(element => (string?)element.Attribute("id") == RibbonControlIds.SizeMenu);
+
+        List<string> rowIds =
+        [
+            .. menu.Elements(_customUiNamespace + "button")
+                .Select(element => (string?)element.Attribute("id"))
+                .Where(id => id is not null)
+                .Select(id => id!),
+        ];
+
+        Assert.Equal([.. RibbonControlIds.SizePresetRowIds, RibbonControlIds.SizeCustomItem], rowIds);
+        Assert.NotEmpty(rowIds);
+
+        foreach (string rowId in rowIds)
+        {
+            SizePreset? preset = string.Equals(rowId, RibbonControlIds.SizeCustomItem, StringComparison.Ordinal)
+                ? SizePresets.Custom(CustomSizeCm.FromClampedWidth(21.0))
+                : SizePresets.ByKey(rowId);
+            Assert.NotNull(preset);
+
+            string slug = GanttRibbon.SizeGlyphSlug(preset);
+            foreach (RibbonGlyphPalette palette in _palettes)
+            {
+                Assert.NotNull(RibbonGlyphAssets.ReadPng(slug, palette, 32));
+            }
+        }
+    }
+
+    [Fact]
     public void Every_large_split_primary_serves_a_32px_glyph()
     {
         // The defect class behind increments 1 and 2: a large split primary that resolves a

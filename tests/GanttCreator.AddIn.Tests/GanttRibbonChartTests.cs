@@ -226,7 +226,9 @@ public sealed class GanttRibbonChartTests
             group.Descendants(ns + "splitButton"),
             element => element.Attribute("id")?.Value == RibbonControlIds.MarginSplit);
         Assert.Equal("large", marginSplit.Attribute("size")?.Value);
-        Assert.Equal("GetEnabled", marginSplit.Attribute("getEnabled")?.Value);
+        // R5.28 increment 4 (owner ruling D1, 2026-12-08): the whole split carries the
+        // margin gate, so the arrow cannot open a menu of four dead rows in custom size.
+        Assert.Equal("GetMarginEnabled", marginSplit.Attribute("getEnabled")?.Value);
         XElement marginPrimary = Assert.Single(marginSplit.Elements(ns + "button"));
         Assert.Equal(RibbonControlIds.MarginSetup, marginPrimary.Attribute("id")?.Value);
         Assert.Equal("GetMarginCaptionLabel", marginPrimary.Attribute("getLabel")?.Value);
@@ -560,15 +562,13 @@ public sealed class GanttRibbonChartTests
     }
 
     /// <summary>
-    /// R8.9: a custom size makes the margin preset projection unavailable but not the
-    /// margin split or its primary, which are the always-live escape path from the
-    /// Custom-size state.
-    /// R5.27 increment 3 re-expresses the fact: GetMarginEnabled still composes the shared
-    /// chart gate with the Custom-size fact, and the split/primary carry the shared gate;
-    /// the preset rows themselves are plain buttons with no getEnabled.
+    /// R5.28 increment 4 (owner ruling D1, 2026-12-08): a custom size disables the WHOLE
+    /// margin split - primary and arrow - because a menu the user cannot act on is dead
+    /// weight. The Size split stays live in both states and is the escape from custom size.
+    /// Replaces the increment-3 fact that pinned the primary as the always-live escape.
     /// </summary>
     [Fact]
-    public void Custom_mode_disables_the_margin_presets_and_keeps_the_primary_live()
+    public void Custom_mode_disables_the_whole_margin_split_and_keeps_the_size_split_live()
     {
         RibbonStateService service = ArmedWithTableRead(
             new TestExcelApplicationAdapter { ActiveWorkbook = true },
@@ -578,12 +578,26 @@ public sealed class GanttRibbonChartTests
         {
             service.SetPreset(SizePresets.A4Portrait);
             Assert.True(GanttRibbon.GetMarginEnabled(null, service));
+            Assert.True(service.GetEnabled(RibbonControlIds.SizeSplit));
+            Assert.True(service.GetEnabled(RibbonControlIds.SizeSetup));
 
             service.SetCustomSizeMode();
 
             Assert.False(GanttRibbon.GetMarginEnabled(null, service));
-            Assert.True(service.GetEnabled(RibbonControlIds.MarginSplit));
-            Assert.True(service.GetEnabled(RibbonControlIds.MarginSetup));
+            Assert.True(service.GetEnabled(RibbonControlIds.SizeSplit));
+            Assert.True(service.GetEnabled(RibbonControlIds.SizeSetup));
+
+            // The XML binds the whole split, not only its primary. A rename back to the
+            // shared GetEnabled would reopen the dead menu with every predicate test green.
+            XDocument doc = XDocument.Parse(Ribbon.GetCustomUI("Microsoft.Excel.Workbook")!);
+            XNamespace ns = doc.Root!.Name.Namespace;
+            XElement marginSplit = Assert.Single(
+                doc.Descendants(ns + "splitButton"),
+                element => (string?)element.Attribute("id") == RibbonControlIds.MarginSplit);
+            Assert.Equal("GetMarginEnabled", (string?)marginSplit.Attribute("getEnabled"));
+            XElement marginPrimary = Assert.Single(marginSplit.Elements(ns + "button"));
+            Assert.Equal(RibbonControlIds.MarginSetup, (string?)marginPrimary.Attribute("id"));
+            Assert.Equal("GetMarginEnabled", (string?)marginPrimary.Attribute("getEnabled"));
         }
         finally
         {

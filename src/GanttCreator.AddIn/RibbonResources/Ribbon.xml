@@ -293,9 +293,11 @@
                    margin and the arrow lists the presets directly. `Custom margin...`
                    opens the Page setup form on its margin fields. The margin preset and
                    the custom margin are both ignored while the size is Custom, so the
-                   primary stays available there and the rows do not. -->
-              <splitButton id="spbMargin" size="large" getEnabled="GetEnabled">
-                <button id="btnMarginSetup" getLabel="GetMarginCaptionLabel" keytip="MU" getImage="GetGlyph" getEnabled="GetEnabled" screentip="Page margin" supertip="Names the chart page margin. Click to open the Page setup form; open the list to pick a preset, or Custom margin to open the form on its margin fields. A custom size ignores the page margin." onAction="OnPageSetupClick"/>
+                   WHOLE split - primary and arrow - is disabled there (owner ruling D1,
+                   2026-12-08): a menu the user cannot act on is dead weight. The Size
+                   split stays live and is the escape from custom size. -->
+              <splitButton id="spbMargin" size="large" getEnabled="GetMarginEnabled">
+                <button id="btnMarginSetup" getLabel="GetMarginCaptionLabel" keytip="MU" getImage="GetGlyph" getEnabled="GetMarginEnabled" screentip="Page margin" supertip="Names the chart page margin. Click to open the Page setup form; open the list to pick a preset, or Custom margin to open the form on its margin fields. A custom size ignores the page margin." onAction="OnPageSetupClick"/>
                 <menu id="mnuMargin">
                   <button id="Narrow" label="Narrow (0.635 cm)" keytip="MA" screentip="Narrow margin" supertip="Leaves a narrow band around the chart on the page. Greyed while the size is Custom, because a custom size ignores the page margin." getEnabled="GetMarginEnabled" onAction="OnPresetRowPick"/>
                   <button id="Normal" label="Normal (1.78 cm)" keytip="MO" screentip="Normal margin" supertip="Leaves the default band around the chart on the page. Greyed while the size is Custom, because a custom size ignores the page margin." getEnabled="GetMarginEnabled" onAction="OnPresetRowPick"/>
