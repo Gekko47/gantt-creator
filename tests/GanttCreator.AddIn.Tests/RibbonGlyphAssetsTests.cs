@@ -68,6 +68,29 @@ public sealed class RibbonGlyphAssetsTests
         Assert.Empty(missing);
     }
 
+    [Fact]
+    public void The_theme_split_primary_serves_a_32px_glyph()
+    {
+        // R5.27 icon refinement increment 1 (owner ruling D7, 2026-12-08): the theme split
+        // is large, so its primary must ask the catalogue for a 32 px asset. A 16 px entry
+        // in a large slot is upscaled by Excel and reads soft - the defect the owner
+        // reported. The geometry is deliberately unchanged; only the size moves.
+        XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(_workbookRibbonId));
+        XElement split = doc.Descendants(_customUiNamespace + "splitButton")
+            .Single(element => (string?)element.Attribute("id") == RibbonControlIds.ThemeSettingsSplit);
+        Assert.Equal("large", (string?)split.Attribute("size"));
+
+        Assert.True(
+            RibbonGlyphCatalog.TryGet(RibbonControlIds.ThemeSettings, out RibbonGlyphCatalog.Entry entry));
+        Assert.Equal("theme-settings", entry.Glyph);
+        Assert.Equal(32, entry.Size);
+
+        foreach (RibbonGlyphPalette palette in _palettes)
+        {
+            Assert.NotNull(RibbonGlyphAssets.ReadPng("theme-settings", palette, 32));
+        }
+    }
+
     [Theory]
     [InlineData(RibbonGlyphCatalog.ColumnVisible)]
     [InlineData(RibbonGlyphCatalog.ColumnHidden)]

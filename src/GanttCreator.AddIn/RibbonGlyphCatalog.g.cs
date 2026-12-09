@@ -96,7 +96,7 @@ internal static class RibbonGlyphCatalog
         ["btnExpandAllGroups"] = new Entry("expand-all", 16),
         ["btnCollapseAllGroups"] = new Entry("collapse-all", 16),
         ["btnColumnVisibilityAll"] = new Entry("show-columns", 32),
-        ["btnThemeSettings"] = new Entry("theme-settings", 16),
+        ["btnThemeSettings"] = new Entry("theme-settings", 32),
         ["btnCustomStylesEdit"] = new Entry("theme-settings", 16),
         ["btnChartTitle"] = new Entry("chart-title", 16),
         ["btnSizeSetup"] = new Entry("scaling", 32),

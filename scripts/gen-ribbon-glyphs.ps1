@@ -369,7 +369,10 @@ $controlGlyphs = [ordered]@{
     btnExpandAllGroups      = @{ Glyph = 'expand-all'; Size = 16 }
     btnCollapseAllGroups    = @{ Glyph = 'collapse-all'; Size = 16 }
     btnColumnVisibilityAll  = @{ Glyph = 'show-columns'; Size = 32 }
-    btnThemeSettings        = @{ Glyph = 'theme-settings'; Size = 16 }
+    # R5.27 icon refinement increment 1 (owner ruling D7, 2026-12-08): the theme split is
+    # large, so its primary asks for 32 px. A 16 px asset in a large slot is upscaled by
+    # Excel and reads soft; the geometry is unchanged and the size is the fix.
+    btnThemeSettings        = @{ Glyph = 'theme-settings'; Size = 32 }
     # R5.27 increment 3: the theme split's menu row opens the same Theme settings dialog
     # as its primary, so it reuses the primary's picture rather than inventing a second
     # symbol for one command. It is a menu row, so it asks for 16 px.
