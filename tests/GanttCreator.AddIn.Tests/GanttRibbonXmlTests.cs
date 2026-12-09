@@ -159,28 +159,23 @@ public sealed partial class GanttRibbonXmlTests
         XElement menu = Assert.Single(split.Elements(ns + "menu"));
         Assert.Equal(RibbonControlIds.ThemeSettingsMenu, (string?)menu.Attribute("id"));
 
-        // R5.27 increment 3 (owner ruling 2026-12-08): the menu IS the style list — a
-        // contiguous bank of sty1..sty20 rows, then the separator, then the dialog row.
+        // R5.27 increment 3 (owner ruling 2026-12-08), revised by R5.28 increment 5
+        // (rulings D2/D3): the menu IS the style list and nothing else. The duplicate
+        // "Custom styles..." row and its separator are gone because the primary already
+        // carries that command; every row projects label, visibility and enablement.
         Assert.Equal(
-            [.. RibbonControlIds.CustomStyleRowIds(), "sepThemeStyles", RibbonControlIds.CustomStylesEdit],
+            RibbonControlIds.CustomStyleRowIds(),
             menu.Elements().Select(element => (string?)element.Attribute("id")));
 
         Assert.All(
-            menu.Elements(ns + "button")
-                .Where(element => (string?)element.Attribute("id") != RibbonControlIds.CustomStylesEdit),
+            menu.Elements(ns + "button"),
             styleRow =>
             {
                 Assert.Equal("GetCustomStyleRowLabel", (string?)styleRow.Attribute("getLabel"));
                 Assert.Equal("GetCustomStyleRowVisible", (string?)styleRow.Attribute("getVisible"));
+                Assert.Equal("GetCustomStyleRowEnabled", (string?)styleRow.Attribute("getEnabled"));
                 Assert.Equal("OnCustomStyleRowPick", (string?)styleRow.Attribute("onAction"));
-                Assert.Null(styleRow.Attribute("getEnabled"));
             });
-
-        XElement editRow = menu.Elements(ns + "button")
-            .Single(element => (string?)element.Attribute("id") == RibbonControlIds.CustomStylesEdit);
-        Assert.Equal("OnThemeSettingsClick", (string?)editRow.Attribute("onAction"));
-        Assert.Equal("GetGlyph", (string?)editRow.Attribute("getImage"));
-        Assert.Equal("GetEnabled", (string?)editRow.Attribute("getEnabled"));
 
         // The retired selector must not come back: no second custom-style control and no
         // boxCustomStyle wrapper anywhere in the Format group.
@@ -503,10 +498,10 @@ public sealed partial class GanttRibbonXmlTests
                 // comes before Theme settings.
                 RibbonControlIds.ChartTitle,
                 RibbonControlIds.ThemeSettings,
-                // R5.27 increment 3: Theme settings is now the primary of a split, and
-                // btnCustomStylesEdit is its menu row, so the row follows the primary in
-                // document order. The query groups by element type, not by container.
-                RibbonControlIds.CustomStylesEdit,
+                // R5.28 increment 5 (rulings D2/D3): the theme menu is the twenty-row
+                // style bank. The rows follow the primary in document order and every one
+                // carries GetCustomStyleRowEnabled; the duplicate dialog row is gone.
+                .. RibbonControlIds.CustomStyleRowIds(),
                 // R5.1a: each calendar button carries its edit box's exact gate,
                 // so an enabled picker can never sit beside a disabled box.
                 RibbonControlIds.PlotStartCalendar,

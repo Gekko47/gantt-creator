@@ -386,9 +386,9 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.False(service.GetEnabled(RibbonControlIds.ToggleChartLock));
         Assert.False(service.GetEnabled(RibbonControlIds.ToggleCellLock));
         Assert.False(service.GetEnabled(RibbonControlIds.ThemeSettings));
-        // R5.27 increment 3: the theme split and its menu row are chart commands too.
+        // R5.27 increment 3: the theme split is a chart command too. R5.28 increment 5
+        // (D3) removed the duplicate dialog row, so only the container is asserted.
         Assert.False(service.GetEnabled(RibbonControlIds.ThemeSettingsSplit));
-        Assert.False(service.GetEnabled(RibbonControlIds.CustomStylesEdit));
         Assert.False(service.GetEnabled(RibbonControlIds.ChartTitle));
         Assert.False(service.GetEnabled(RibbonControlIds.PlotTimeScale));
         // R5.27 increment 3: the Size and Margin split containers and their primaries carry

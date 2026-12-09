@@ -107,7 +107,10 @@ public sealed class RibbonStateRepublishTests : IDisposable
 
         service.Refresh();
         Assert.False(service.IsCustomStyleMenuAvailable());
-        Assert.False(GanttRibbon.GetCustomStyleRowVisible(styleRow.Object, service));
+        // R5.28 increment 5 (ruling D2): row 1 is the None clear item and stays visible
+        // on the chart arm even while the menu cannot offer a choice.
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(styleRow.Object, service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(styleRow.Object, service));
 
         // The user changes the row's Type cell. The render may be suspended; the projection
         // is not, and it must resolve the NEW type's catalogue definition.

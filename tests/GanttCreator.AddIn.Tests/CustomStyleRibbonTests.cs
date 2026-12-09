@@ -113,12 +113,11 @@ public sealed class CustomStyleRibbonTests : IDisposable
     private static SelectionFacts SingleRow() => new(true, true, 1, false, 1);
 
     // R5.27 increment 3 (owner ruling 2026-12-08): the custom-style control is a bank of
-    // menu rows (sty1..sty20), not the retired ddnCustomStyle drop-down. Each old
-    // dropdown-enablement fact is re-expressed against the menu's availability predicate
-    // and row 1's projected visibility; the subject and the assertion strength are the
-    // same, the control that carries them is the row.
+    // menu rows (sty1..sty20), not the retired ddnCustomStyle drop-down. R5.28 increment 5
+    // (rulings D2/D3) keeps row 1 visible on the chart arm and makes enablement carry the
+    // empty state, so these facts assert visibility and enablement separately.
     [Fact]
-    public void The_style_menu_is_unavailable_when_the_selection_is_not_one_body_row()
+    public void The_style_menu_is_unavailable_when_the_selection_is_not_one_body_row_keeps_the_list_visible_and_disabled()
     {
         var selection = new TestSelectionIdentifier
         {
@@ -130,7 +129,8 @@ public sealed class CustomStyleRibbonTests : IDisposable
             "MyStyle");
 
         Assert.False(service.IsCustomStyleMenuAvailable());
-        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
     }
 
     [Fact]
@@ -144,6 +144,7 @@ public sealed class CustomStyleRibbonTests : IDisposable
 
         Assert.True(service.IsCustomStyleMenuAvailable());
         Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
     }
 
     [Fact]
@@ -159,14 +160,15 @@ public sealed class CustomStyleRibbonTests : IDisposable
 
         Assert.True(service.IsCustomStyleMenuAvailable());
         Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
     }
 
     [Fact]
     public void The_style_menu_is_unavailable_when_no_custom_style_exists()
     {
-        // Positive test for the empty-options gate: only built-ins are
-        // registered, so the options are empty and every row is hidden
-        // rather than presenting an empty list.
+        // Positive test for the empty-options gate: only built-ins are registered. Row 1
+        // still shows the None clear item (D2), but disabled, and row 2 is hidden because
+        // the rule reads CustomStyleOptions rather than the None-inclusive count.
         var selection = new TestSelectionIdentifier { Facts = SingleRow() };
         var service = ArmWithRow(
             selection,
@@ -174,7 +176,10 @@ public sealed class CustomStyleRibbonTests : IDisposable
 
         Assert.Equal(1, service.GetCustomStyleCount()); // the leading <c>None</c> clear item
         Assert.False(service.IsCustomStyleMenuAvailable());
-        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.Equal("None", GanttRibbon.GetCustomStyleRowLabel(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), service));
     }
 
     [Fact]
@@ -186,13 +191,94 @@ public sealed class CustomStyleRibbonTests : IDisposable
             Row(EntityTypeCatalog.Format(GanttEntityType.AsPlannedActivity), null),
             "MyStyle");
 
-        // The rows are hidden because the selection is not on a
-        // style-key row (Custom Activity / Custom Milestone), even though
-        // custom styles exist in the catalogue. The item list always
-        // reflects the current catalogue: None + MyStyle = 2 items.
+        // The rows are visible because the registry has one entry, but disabled because
+        // the selection is not on a style-key row (Custom Activity / Custom Milestone).
+        // The item list always reflects the current catalogue: None + MyStyle = 2 items.
         Assert.False(service.IsCustomStyleMenuAvailable());
-        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(2), service));
         Assert.Equal(2, service.GetCustomStyleCount()); // None + MyStyle
+    }
+
+    /// <summary>
+    /// R5.28 increment 5 (ruling D2): zero user-created styles still show row 1, always
+    /// reading <c>None</c> because the existing projection owns that word, and it is
+    /// disabled. Row 2 is hidden: the visibility rule reads <c>CustomStyleOptions</c>, not
+    /// the count that includes <c>None</c>.
+    /// </summary>
+    [Fact]
+    public void Zero_user_styles_shows_one_disabled_none_row()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null));
+
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.Equal("None", GanttRibbon.GetCustomStyleRowLabel(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), service));
+    }
+
+    /// <summary>
+    /// R5.28 increment 5: one user style lists the <c>None</c> row and the style row, and
+    /// both stay disabled while no single style-key row is selected.
+    /// </summary>
+    [Fact]
+    public void One_user_style_lists_none_and_the_style_and_disables_them_without_an_eligible_row()
+    {
+        var selection = new TestSelectionIdentifier
+        {
+            Facts = new SelectionFacts(true, false, null, true, 0),
+        };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "Alpha");
+
+        Assert.Equal("None", GanttRibbon.GetCustomStyleRowLabel(StyleRow(1), service));
+        Assert.Equal("Alpha", GanttRibbon.GetCustomStyleRowLabel(StyleRow(2), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(3), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(2), service));
+    }
+
+    /// <summary>
+    /// R5.28 increment 5: an eligible custom row enables the visible rows and leaves the
+    /// hidden row past the registry disabled.
+    /// </summary>
+    [Fact]
+    public void An_eligible_custom_row_enables_the_visible_style_rows()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "Alpha");
+
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(2), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(3), service));
+    }
+
+    /// <summary>
+    /// R5.28 increment 5 positive test: the enablement callback includes the index bound,
+    /// so a stale row past the registry is refused even while the menu is available.
+    /// </summary>
+    [Fact]
+    public void The_row_enablement_callback_refuses_a_row_beyond_the_registry()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "Alpha");
+
+        Assert.True(service.IsCustomStyleMenuAvailable());
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(5), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(RibbonControlIds.CustomStyleRowCount + 1), service));
     }
 
     [Fact]
@@ -370,9 +456,11 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleItemLabel(control, 0, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleSelectedIndex(control, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.OnCustomStyleChange(control, "MyStyle", null!));
-        // R5.27 increment 3: the three row callbacks carry the same guard.
+        // R5.27 increment 3: the three row callbacks carry the same guard. R5.28
+        // increment 5 adds the enablement getter to the same contract.
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowLabel(control, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowVisible(control, null!));
+        Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowEnabled(control, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.OnCustomStyleRowPick(control, null!));
     }
 
@@ -387,7 +475,9 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.Equal("None", GanttRibbon.GetCustomStyleItemLabel(control, 0, service));
         Assert.Equal("None", GanttRibbon.GetCustomStyleItemID(control, 0, service));
         Assert.Equal("None", GanttRibbon.GetCustomStyleRowLabel(StyleRow(1), service));
+        // No workbook means the chart arm is not live, so even row 1 is hidden.
         Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
     }
 
     /// <summary>
@@ -414,12 +504,13 @@ public sealed class CustomStyleRibbonTests : IDisposable
     }
 
     /// <summary>
-    /// R5.27 increment 3: the rows are hidden without a style selection and offered only
-    /// while the index is inside the current style list. This is the row's replacement for
-    /// the old dropdown's <c>getEnabled</c> fact, and it pins the hidden-not-greyed rule.
+    /// R5.28 increment 5 (ruling D2): visibility follows the registry and the chart arm,
+    /// not the selection. Row 1 is the always-visible <c>None</c> row; rows 2-20 appear
+    /// while the user-created list has an entry at their index; a row past the count is
+    /// hidden. Enablement is the part that follows the selection.
     /// </summary>
     [Fact]
-    public void The_style_rows_are_hidden_without_a_style_selection_and_offered_for_a_real_row()
+    public void The_style_rows_are_visible_inside_the_registry_and_hidden_past_it()
     {
         var noSelection = new TestSelectionIdentifier
         {
@@ -429,8 +520,10 @@ public sealed class CustomStyleRibbonTests : IDisposable
             noSelection,
             Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
             "MyStyle");
-        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), unavailable));
-        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), unavailable));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), unavailable));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), unavailable));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(3), unavailable));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), unavailable));
 
         RibbonStateService.Reset();
 
@@ -442,6 +535,7 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), available));
         Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), available));
         Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(3), available));
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), available));
     }
 
     /// <summary>

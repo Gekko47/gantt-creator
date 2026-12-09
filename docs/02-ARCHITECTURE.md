@@ -303,26 +303,32 @@ Labels/Style, Chart/Size and the one-control Columns group were merged in R5.27.
 not command-neutral across its three increments: increment 2's date splits `spbPlotStart` and
 `spbPlotFinish` (with their menus) were reverted in increment 3, and increment 3 retired the
 `edtSizeWidthCm` and `edtMarginCm` edit boxes with their `OnSizeWidthCmChange` and
-`OnMarginCmChange` `onChange` callbacks, adding `btnSizeSetup`, `btnMarginSetup` and
-`btnCustomStylesEdit` in their place; no command was renamed. The custom width and custom margin
-are now edited in the Page setup form, which keeps `ApplyPageSetup` as the single writer. The
-shipped increment-3 corrective ruling (owner, 2026-12-08) makes both page-setup splits one level
-deep: `spbSize`/`mnuSize` and `spbMargin`/`mnuMargin` hold plain preset `button` rows, not a
-`gallery`, and the primaries project the current value through `GetSizeCaptionLabel` and
-`GetMarginCaptionLabel`. The Size primary's picture follows the stored preset through
-`GetSizeImage` (one 32 px orientation glyph per fixed preset, `scaling` for Custom), while the
-Margin primary keeps the static `GetGlyph` picture; `getImage` belongs on the primary `button`,
-because `splitButton` has no image slot. The theme split's menu is the custom-style list: a
-contiguous bank of twenty `styN` rows (`GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`,
-`OnCustomStyleRowPick`) plus `btnCustomStylesEdit`; the retired `ddnCustomStyle` and
+`OnMarginCmChange` `onChange` callbacks, adding `btnSizeSetup` and `btnMarginSetup` in their
+place; no command was renamed. The custom width and custom margin are now edited in the Page
+setup form, which keeps `ApplyPageSetup` as the single writer. The shipped increment-3 corrective
+ruling (owner, 2026-12-08) makes both page-setup splits one level deep: `spbSize`/`mnuSize` and
+`spbMargin`/`mnuMargin` hold plain preset `button` rows, not a `gallery`, and the primaries project
+the current value through `GetSizeCaptionLabel` and `GetMarginCaptionLabel`. The Size primary's
+picture follows the stored preset through `GetSizeImage` (one 32 px orientation glyph per fixed
+preset, `scaling` for Custom), while the Margin primary keeps the static `GetGlyph` picture;
+`getImage` belongs on the primary `button`, because `splitButton` has no image slot. R5.28
+(2026-12-09) disables the whole margin split when the size is Custom (D1): `spbMargin` and
+`btnMarginSetup` both bind `GetMarginEnabled`, and the Size split stays live as the escape. The
+theme split's menu is the custom-style list: a contiguous bank of twenty `styN` rows
+(`GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`/`GetCustomStyleRowEnabled`,
+`OnCustomStyleRowPick`). Row 1 always reads `None` on the chart arm and carries the zero-style
+empty state; rows 2-20 follow `CustomStyleOptions`, not the `None`-inclusive count. The duplicate
+`btnCustomStylesEdit` row and its `sepThemeStyles` separator were removed by D3 as a correction
+of an R5.27 increment-4 duplicate, not a command retirement; the retired `ddnCustomStyle` and
 `lblCustomStyle` controls have no replacement, and the retired `lblSize`/`lblMargin` captions have
 none either. A glyph is served at the size its control renders: the theme, duplicate-chart and
 every other large primary use 32 px assets, and no large button carries a 16 px face. Every group
 still carries `getVisible`, a surviving control's `getEnabled` is unchanged wherever it already
 had one, and every split container carries the same gate as its primary. The date rows are the
 four siblings again — label, edit box, icon-only picker and Auto — so no date control is a split
-container and there is no Auto-arm container exception. The shipped contract counts are 100
-command ids, 46 `onAction`, 2 `onChange`, 113 gate-map entries, 13 splits and 20 style rows.
+container and there is no Auto-arm container exception. The shipped contract counts after R5.28
+increments 1-6 are 99 command ids, 46 `onAction`, 2 `onChange`, 112 gate-map entries, 13 splits
+and 20 style rows.
 
 Every callback is a thin error boundary that invokes an application command. No callback contains parsing, geometry, shape-building, or PowerPoint logic. Dynamic Ribbon state getters must be fast and side-effect-free.
 

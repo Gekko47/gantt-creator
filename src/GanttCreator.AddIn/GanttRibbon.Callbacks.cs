@@ -1447,12 +1447,15 @@ public partial class GanttRibbon : ExcelRibbon
     }
 
     /// <summary>
-    /// Hides a custom-style row that has no style to name, and every row while no single
-    /// style-key row is selected (R5.27 increment 3). Hidden rather than greyed, so the
-    /// list never offers a dead choice. Never throws.
+    /// Hides a custom-style row that has no style to name (R5.27 increment 3, revised by
+    /// R5.28 increment 5 under ruling D2). Row 1 (index 0) is always visible whenever the
+    /// chart arm is live, because it carries the <c>None</c> clear action and the
+    /// zero-style empty state; rows 2-20 are visible only while the user-created list has
+    /// an entry at that index. The rule reads <c>CustomStyleOptions</c>, never the
+    /// <c>None</c>-inclusive count. Never throws.
     /// </summary>
     /// <param name="control">The menu row Excel is asking about.</param>
-    /// <returns>False past the registry count or while the style selection is unavailable.</returns>
+    /// <returns>False past the registry count or while the chart arm is not live.</returns>
     public bool GetCustomStyleRowVisible(IRibbonControl control)
         => GetCustomStyleRowVisible(control, RibbonStateService.Instance);
 
@@ -1464,6 +1467,40 @@ public partial class GanttRibbon : ExcelRibbon
     /// <param name="stateService">The state service answering from its snapshot.</param>
     /// <returns>Whether the row should be offered.</returns>
     internal static bool GetCustomStyleRowVisible(IRibbonControl? control, RibbonStateService stateService)
+    {
+        ArgumentNullException.ThrowIfNull(stateService);
+        int index = CustomStyleRowIndex(control);
+        return index switch
+        {
+            < 0 => false,
+            0 => RibbonGetter.Read(stateService, s => s.IsCustomStyleListVisible(), false),
+            _ => RibbonGetter.Read(
+                stateService,
+                s => s.HasUserCustomStyles() && index < s.GetCustomStyleCount(),
+                false),
+        };
+    }
+
+    /// <summary>
+    /// Enables a visible custom-style row only when the row can actually assign a style:
+    /// one style-key row is selected, at least one user-created style exists, and the row
+    /// index is inside the registry. This is the single availability predicate plus the
+    /// index bound, so a stale or hidden row can never offer a dead choice (R5.28
+    /// increment 5, ruling D2). Never throws.
+    /// </summary>
+    /// <param name="control">The menu row Excel is asking about.</param>
+    /// <returns>Whether the row should be enabled.</returns>
+    public bool GetCustomStyleRowEnabled(IRibbonControl control)
+        => GetCustomStyleRowEnabled(control, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="GetCustomStyleRowEnabled(IRibbonControl)"/> against an injected
+    /// state service. Internal so contract tests can verify the rule. Never throws.
+    /// </summary>
+    /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <returns>Whether the row should be enabled.</returns>
+    internal static bool GetCustomStyleRowEnabled(IRibbonControl? control, RibbonStateService stateService)
     {
         ArgumentNullException.ThrowIfNull(stateService);
         int index = CustomStyleRowIndex(control);

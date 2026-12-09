@@ -442,25 +442,19 @@ internal static class RibbonControlIds
 
     /// <summary>
     /// The Theme settings SPLIT (R5.27 increment 3): <see cref="ThemeSettings"/> is its
-    /// primary and <see cref="CustomStylesEdit"/> is its single menu row.
+    /// primary and the <c>sty1</c>..<c>sty20</c> bank is its menu (R5.28 increment 5).
     /// </summary>
     /// <remarks>
     /// The split exists because the owner asked for the theme settings to be a split
-    /// button. A primary without a menu is schema-invalid, and the only honest menu row is
-    /// the dialog that manages the styles the custom-style drop-down assigns. The row
-    /// reuses <c>OnThemeSettingsClick</c>, so the arrow repeats the primary's command; the
-    /// duplication is the accepted cost recorded in the increment-3 plan (D3-1).
+    /// button; its menu is the live custom-style list. The duplicate "Custom styles..."
+    /// row and its separator were removed by owner ruling D3 (2026-12-08): the row
+    /// repeated the primary's <c>OnThemeSettingsClick</c>, so it should never have been
+    /// added, and it is a correction rather than a command retirement.
     /// </remarks>
     internal const string ThemeSettingsSplit = "spbThemeSettings";
 
     /// <summary>The Theme settings split's menu (R5.27 increment 3).</summary>
     internal const string ThemeSettingsMenu = "mnuThemeSettings";
-
-    /// <summary>
-    /// The "Custom styles..." menu row (R5.27 increment 3). It opens the same Theme
-    /// settings dialog as its primary and exists because the split must carry a menu.
-    /// </summary>
-    internal const string CustomStylesEdit = "btnCustomStylesEdit";
 
     /// <summary>The Chart title button (<c>getEnabled</c> driven by workbook + initialised).</summary>
     internal const string ChartTitle = "btnChartTitle";

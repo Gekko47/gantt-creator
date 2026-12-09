@@ -373,9 +373,12 @@ reshapes Format and Chart (see below).
   the description/date label rows, and `boxFormatTheme` holds the Theme settings split
   (`spbThemeSettings`/`mnuThemeSettings`). That menu IS the custom-style list: a contiguous bank of
   `sty1`..`sty20` rows (`getLabel="GetCustomStyleRowLabel"`, `getVisible="GetCustomStyleRowVisible"`,
-  `onAction="OnCustomStyleRowPick"`), then `sepThemeStyles`, then `btnCustomStylesEdit`;
-  `ddnCustomStyle`, `lblCustomStyle` and `boxCustomStyle` are gone, and increment 2's
-  `boxFormatRows` wrapper is dissolved. Each date row is the pre-increment-2 shape — `labelControl`,
+  `getEnabled="GetCustomStyleRowEnabled"`, `onAction="OnCustomStyleRowPick"`), and nothing else
+  after R5.28 increment 5 (rulings D2/D3): row 1 always reads `None` on the chart arm, rows 2-20
+  follow `CustomStyleOptions`, and the duplicate `btnCustomStylesEdit` row and `sepThemeStyles`
+  separator are gone; `ddnCustomStyle`, `lblCustomStyle` and `boxCustomStyle` are gone, and
+  increment 2's `boxFormatRows` wrapper is dissolved. Each date row is the pre-increment-2 shape —
+  `labelControl`,
   `editBox`, icon-only calendar `button` and the Auto `checkBox` as four siblings inside
   `boxPlotStart`/`boxPlotFinish`; increment 3 reverted increment 2's
   `spbPlotStart`/`spbPlotFinish` splits and their menus. Size and Margin are split buttons
@@ -389,41 +392,47 @@ reshapes Format and Chart (see below).
   the retired `edtSizeWidthCm`/`edtMarginCm`, `lblSizeWidth`, `lblSizeWidthUnit`, `lblMarginUnit`,
   `lblSize` and `lblMargin` have no replacement control.
 - **AddIn**: `RibbonControlIds` gains `CopySendSplit`/`CopySendMenu`, `ThemeSettingsSplit`/
-  `ThemeSettingsMenu`/`CustomStylesEdit`, `CustomStyleRowPrefix`/`CustomStyleRowCount`/
+  `ThemeSettingsMenu`, `CustomStyleRowPrefix`/`CustomStyleRowCount`/
   `CustomStyleRowIds()`, `SizeSplit`/`SizeMenu`/`SizeSetup`, `SizePresetRowIds`,
   `MarginSplit`/`MarginMenu`/`MarginSetup`, `MarginPresetRowIds`, `MarginCustomItem` and
   `PlotWidthLabel`. It loses `CustomStyle`, `SizeGallery` and `MarginGallery`, the three retired
   group constants, the four date-split constants (`PlotStartDateSplit`, `PlotStartDateMenu`,
-  `PlotFinishDateSplit`, `PlotFinishDateMenu`) and the two edit-box constants (`SizeWidthCm`,
-  `MarginCm`), so a stale reference is a compile error. `RibbonState.IsVisible` names the five
-  remaining `Mode != FirstRun` groups; `RibbonState.IsEnabled` adds `spbCopySend` to the existing
-  `Ready + active Gantt sheet` arm so its arrow cannot stay live beside a disabled primary, keeps
-  the two Auto boxes on the shared chart arm (the pre-increment-2 arm restored by the revert), and
-  adds `spbThemeSettings`/`btnCustomStylesEdit`, `spbSize`/`btnSizeSetup`,
-  `spbMargin`/`btnMarginSetup` to the same shared arm. `IsCustomStyleMenuAvailable` is the single
-  availability predicate; the row getters ask it directly. `PageSetupRequest`/`PageSetupSection`
-  are the form's data shape; `PageSetupForm` is the modal dialog;
-  `RibbonStateService.ShowPageSetupDialog`/`ApplyPageSetup` are the one dialog seam and the one
-  writer.
+  `PlotFinishDateSplit`, `PlotFinishDateMenu`), the two edit-box constants (`SizeWidthCm`,
+  `MarginCm`) and, in R5.28 increment 5, `CustomStylesEdit`, so a stale reference is a compile
+  error. `RibbonState.IsVisible` names the five remaining `Mode != FirstRun` groups;
+  `RibbonState.IsEnabled` adds `spbCopySend` to the existing `Ready + active Gantt sheet` arm so
+  its arrow cannot stay live beside a disabled primary, keeps the two Auto boxes on the shared
+  chart arm (the pre-increment-2 arm restored by the revert), and adds `spbThemeSettings`,
+  `spbSize`/`btnSizeSetup`, `spbMargin` to the same shared arm. R5.28 increment 4 (D1) moves the
+  margin primary and container to `GetMarginEnabled`, so `btnMarginSetup` leaves the shared arm.
+  R5.28 increment 5 deletes `btnCustomStylesEdit` from the theme arm. `IsCustomStyleMenuAvailable`
+  is the single availability predicate; the row getters ask it, and `HasUserCustomStyles`/
+  `IsCustomStyleListVisible` are the two snapshot reads that distinguish "the registry is empty"
+  from "the menu is unavailable". `PageSetupRequest`/`PageSetupSection` are the form's data shape;
+  `PageSetupForm` is the one grouped modal dialog; `RibbonStateService.ShowPageSetupDialog`/
+  `ApplyPageSetup` are the one dialog seam and the one writer.
 - **Callbacks**: `OnPresetRowPick` (1-argument, shared by every size and margin row) delegates to
   the existing `OnSizeChange`/`OnMarginChange`, which route `SizeCustom`/`Custom` to the form.
   `OnPageSetupClick` (1-argument, shared by the two page-setup primaries) opens the form on the
   section named by `control.Id`. `GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`/
-  `OnCustomStyleRowPick` project and apply the style bank. `GetSizeCaptionLabel`,
+  `GetCustomStyleRowEnabled`/`OnCustomStyleRowPick` project, gate and apply the style bank.
+  `GetSizeCaptionLabel`,
   `GetMarginCaptionLabel` and `GetPlotWidthLabel` are the value projections; `GetSizeImage`
   serves the Size primary's 32 px picture from the stored preset through `SizeGlyphSlug`
   (`page-portrait`, `page-landscape`, `slide-16x9`, `slide-4x3`, and `scaling` for Custom), with
   an internal resolver overload for tests. `GetSizeWidthCm`/`GetSizeWidthCmEnabled`/`GetMarginCm`/
   `GetMarginCmEnabled` and the two `onChange` handlers retired with their edit boxes.
 - **Tests**: `RibbonLayoutContractTests` (`tests/GanttCreator.AddIn.Tests`) has thirteen facts. It
-  pins the 100 command-bearing ids (there is no `gallery` element type), the 46 `onAction` and
-  2 `onChange` name sets, the 113-entry id-to-`getEnabled` map for commands and all thirteen split
+  pins the 99 command-bearing ids (there is no `gallery` element type), the 46 `onAction` and
+  2 `onChange` name sets, the 112-entry id-to-`getEnabled` map for commands and all thirteen split
   containers, the eight group ids, split shape, menu legality, box nesting, the two Format columns,
   the date rows as four siblings with no split in `boxChartDates`, and the contiguous twenty-row
-  style bank; three of the pins carry a mutation positive control (deleted id, both-sided rename,
-  dropped gate). `PageSetupCommandTests` covers the request validation, the single-write apply
-  path, the refusal restore and the section routing; `PageSetupFormTests` covers prefill, field
-  enablement, the read-only height and the one-write OK / no-write Cancel contract.
+  style bank with `GetCustomStyleRowEnabled` on every row; three of the pins carry a mutation
+  positive control (deleted id, both-sided rename, dropped gate). `PageSetupCommandTests` covers the
+  request validation, the single-write apply path, the refusal restore and the section routing;
+  `PageSetupFormTests` covers prefill, field enablement, the read-only height, the grouped page,
+  the both-groups OK, font scaling, the `Error:` prefix and the one-write OK / no-write Cancel
+  contract.
   `GanttRibbonXmlTests`, `GanttRibbonChartTests`, `RibbonDropdownContractTests`,
   `RibbonCallbackSignatureTests`, `RibbonGlyphAssetsTests`, `RibbonStateSnapshotTests`,
   `AddRowRibbonTests` and `RibbonStateGateTests` carry the updated structural, callback, glyph and

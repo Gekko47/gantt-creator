@@ -395,11 +395,9 @@ $controlGlyphs = [ordered]@{
     # R5.27 icon refinement increment 1 (owner ruling D7, 2026-12-08): the theme split is
     # large, so its primary asks for 32 px. A 16 px asset in a large slot is upscaled by
     # Excel and reads soft; the geometry is unchanged and the size is the fix.
+    # R5.28 increment 5 (owner ruling D3): the duplicate btnCustomStylesEdit menu row is
+    # gone, so the 16 px theme pair is no longer generated or committed.
     btnThemeSettings        = @{ Glyph = 'theme-settings'; Size = 32 }
-    # R5.27 increment 3: the theme split's menu row opens the same Theme settings dialog
-    # as its primary, so it reuses the primary's picture rather than inventing a second
-    # symbol for one command. It is a menu row, so it asks for 16 px.
-    btnCustomStylesEdit     = @{ Glyph = 'theme-settings'; Size = 16 }
     btnChartTitle           = @{ Glyph = 'chart-title'; Size = 16 }
     # R5.27 increment 3: the Size and Margin split primaries are large controls, so they
     # ask for 32 px; their galleries and item rows carry no picture at all.

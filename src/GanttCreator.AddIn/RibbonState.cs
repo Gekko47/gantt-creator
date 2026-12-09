@@ -413,13 +413,13 @@ internal sealed record RibbonState(
             or RibbonControlIds.SizeSplit
             or RibbonControlIds.SizeSetup =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
-        // R5.27 increment 3: the Theme settings split and its "Custom styles..." row are
-        // chart commands. The container is named so its arrow cannot stay live beside a
-        // disabled primary; the row is named so the truth table never disagrees with the
-        // document. The gallery items carry no getEnabled, so only these two are added.
+        // R5.27 increment 3: the Theme settings split and its primary are chart commands.
+        // The container is named so its arrow cannot stay live beside a disabled primary.
+        // R5.28 increment 5 (owner ruling D3, 2026-12-08): the duplicate "Custom styles..."
+        // row is gone, and the twenty style rows carry their own GetCustomStyleRowEnabled
+        // projection instead of the shared truth table.
         RibbonControlIds.ThemeSettings
-            or RibbonControlIds.ThemeSettingsSplit
-            or RibbonControlIds.CustomStylesEdit =>
+            or RibbonControlIds.ThemeSettingsSplit =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,
         RibbonControlIds.ChartTitle =>
             HasActiveWorkbook && SheetInitialised && ActiveSheetIsGanttSheet,

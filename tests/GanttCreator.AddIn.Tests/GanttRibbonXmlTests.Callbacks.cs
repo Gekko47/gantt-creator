@@ -174,9 +174,9 @@ public sealed partial class GanttRibbonXmlTests
             RibbonControlIds.MoveDown,
             RibbonControlIds.RefreshSheet,
             RibbonControlIds.ThemeSettings,
-            // R5.27 increment 3: the theme split and its menu row are gated too.
+            // R5.27 increment 3: the theme split is gated too. R5.28 increment 5 (D3)
+            // removed the duplicate dialog row, so it is no longer named here.
             RibbonControlIds.ThemeSettingsSplit,
-            RibbonControlIds.CustomStylesEdit,
             RibbonControlIds.ChartTitle,
             RibbonControlIds.PlotStartDate,
             RibbonControlIds.PlotFinishDate,

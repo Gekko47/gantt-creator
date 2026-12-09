@@ -2011,6 +2011,23 @@ internal partial class RibbonStateService
     internal bool IsCustomStyleMenuAvailable() => _state.IsCustomStyleMenuAvailable;
 
     /// <summary>
+    /// Gets whether the chart carries any user-created style (R5.28 increment 5, ruling
+    /// D2). This reads <see cref="RibbonState.CustomStyleOptions"/> itself, never
+    /// <see cref="GetCustomStyleCount"/>, which always includes the leading <c>None</c>
+    /// row; the off-by-one is removed rather than adjusted. A pure read of the cached
+    /// snapshot. Never throws.
+    /// </summary>
+    internal bool HasUserCustomStyles() => _state.CustomStyleOptions is { Count: > 0 };
+
+    /// <summary>
+    /// Gets whether the style list is on a live chart (R5.28 increment 5, ruling D2):
+    /// the chart arm a style row needs before row 1 may show the <c>None</c> clear item.
+    /// A pure read of the cached snapshot. Never throws.
+    /// </summary>
+    internal bool IsCustomStyleListVisible() =>
+        _state.HasActiveWorkbook && _state.SheetInitialised && _state.ActiveSheetIsGanttSheet;
+
+    /// <summary>
     /// Returns the selected item index: 0 for <c>None</c> when the cell is
     /// blank, names a built-in preset, or no single style-key row is
     /// selected; otherwise the row's stored custom key's place in the

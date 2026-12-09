@@ -74,7 +74,6 @@ public sealed class RibbonLayoutContractTests
 
         "btnChartTitle",
         "btnThemeSettings",
-        "btnCustomStylesEdit",
         "sty1", "sty2", "sty3", "sty4", "sty5",
         "sty6", "sty7", "sty8", "sty9", "sty10",
         "sty11", "sty12", "sty13", "sty14", "sty15",
@@ -235,11 +234,17 @@ public sealed class RibbonLayoutContractTests
 
         "btnChartTitle|GetEnabled",
         "btnThemeSettings|GetEnabled",
-        "btnCustomStylesEdit|GetEnabled",
-        "sty1|-", "sty2|-", "sty3|-", "sty4|-", "sty5|-",
-        "sty6|-", "sty7|-", "sty8|-", "sty9|-", "sty10|-",
-        "sty11|-", "sty12|-", "sty13|-", "sty14|-", "sty15|-",
-        "sty16|-", "sty17|-", "sty18|-", "sty19|-", "sty20|-",
+        // R5.28 increment 5 (D2): every style row carries its own enablement projection.
+        "sty1|GetCustomStyleRowEnabled", "sty2|GetCustomStyleRowEnabled",
+        "sty3|GetCustomStyleRowEnabled", "sty4|GetCustomStyleRowEnabled",
+        "sty5|GetCustomStyleRowEnabled", "sty6|GetCustomStyleRowEnabled",
+        "sty7|GetCustomStyleRowEnabled", "sty8|GetCustomStyleRowEnabled",
+        "sty9|GetCustomStyleRowEnabled", "sty10|GetCustomStyleRowEnabled",
+        "sty11|GetCustomStyleRowEnabled", "sty12|GetCustomStyleRowEnabled",
+        "sty13|GetCustomStyleRowEnabled", "sty14|GetCustomStyleRowEnabled",
+        "sty15|GetCustomStyleRowEnabled", "sty16|GetCustomStyleRowEnabled",
+        "sty17|GetCustomStyleRowEnabled", "sty18|GetCustomStyleRowEnabled",
+        "sty19|GetCustomStyleRowEnabled", "sty20|GetCustomStyleRowEnabled",
         "ddnDescriptionLabel|GetEnabled",
         "ddnDateLabel|GetEnabled",
 
@@ -331,8 +336,10 @@ public sealed class RibbonLayoutContractTests
             CommandIds(xml).Order(StringComparer.Ordinal));
         // R5.27 increment 3 (owner ruling 2026-12-08): the 20 style rows, the five size
         // rows and the four margin rows are commands; the three retired drop-downs are not.
-        // 74 - 3 + 20 + 5 + 4 = 100.
-        Assert.Equal(100, CommandIds(xml).Count);
+        // R5.28 increment 5 (owner ruling D3): btnCustomStylesEdit is removed as a
+        // correction of a duplicate row, so the pre-error total is 99, not a reduction.
+        // 74 - 3 + 20 + 5 + 4 - 1 = 99.
+        Assert.Equal(99, CommandIds(xml).Count);
     }
 
     [Fact]
@@ -424,9 +431,10 @@ public sealed class RibbonLayoutContractTests
         Assert.Equal(
             ExpectedGateMap.Order(StringComparer.Ordinal),
             GateMap(xml).Order(StringComparer.Ordinal));
-        // The baseline is stated as a count as well as a set: 100 commands + 13 splits.
-        // The preset and style rows carry no getEnabled, so their map value is '-'.
-        Assert.Equal(113, GateMap(xml).Count);
+        // The baseline is stated as a count as well as a set: 99 commands + 13 splits.
+        // R5.28 increment 5 (D3) removed btnCustomStylesEdit, so the pre-error 112 is
+        // restored; the style rows now declare GetCustomStyleRowEnabled.
+        Assert.Equal(112, GateMap(xml).Count);
     }
 
     [Fact]
@@ -528,11 +536,11 @@ public sealed class RibbonLayoutContractTests
     }
 
     /// <summary>
-    /// R5.27 increment 3 (owner ruling 2026-12-08): the theme split's menu is one
-    /// contiguous bank of exactly <see cref="RibbonControlIds.CustomStyleRowCount"/> style
-    /// rows. Each row projects its label and visibility and carries no getEnabled: a
-    /// missed or duplicated row, a gap, or a gate that would grey a row instead of hiding
-    /// it fails here.
+    /// R5.27 increment 3 (owner ruling 2026-12-08), revised by R5.28 increment 5 (rulings
+    /// D2/D3): the theme split's menu is one contiguous bank of exactly
+    /// <see cref="RibbonControlIds.CustomStyleRowCount"/> style rows and nothing else. Each
+    /// row projects its label, visibility and enablement; a missed or duplicated row, a
+    /// separator, the removed dialog row, or a missing gate fails here.
     /// </summary>
     [Fact]
     public void The_theme_menu_pins_the_twenty_row_style_bank()
@@ -556,16 +564,15 @@ public sealed class RibbonLayoutContractTests
         Assert.Equal(RibbonControlIds.CustomStyleRowCount, rowIds.Length);
         Assert.Equal(RibbonControlIds.CustomStyleRowIds(), rowIds);
         Assert.Equal(
-            [.. RibbonControlIds.CustomStyleRowIds(), "sepThemeStyles", RibbonControlIds.CustomStylesEdit],
+            RibbonControlIds.CustomStyleRowIds(),
             menu.Elements().Select(element => (string?)element.Attribute("id")));
 
-        foreach (XElement row in menu.Elements(ns + "button")
-            .Where(element => (string?)element.Attribute("id") != RibbonControlIds.CustomStylesEdit))
+        foreach (XElement row in menu.Elements(ns + "button"))
         {
             Assert.Equal("GetCustomStyleRowLabel", (string?)row.Attribute("getLabel"));
             Assert.Equal("GetCustomStyleRowVisible", (string?)row.Attribute("getVisible"));
+            Assert.Equal("GetCustomStyleRowEnabled", (string?)row.Attribute("getEnabled"));
             Assert.Equal("OnCustomStyleRowPick", (string?)row.Attribute("onAction"));
-            Assert.Null(row.Attribute("getEnabled"));
         }
     }
 
