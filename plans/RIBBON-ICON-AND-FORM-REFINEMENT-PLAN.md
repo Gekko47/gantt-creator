@@ -1625,13 +1625,20 @@ The contract is R4.3.1-R4.3.5, unchanged and confirmed by R5.7. The theme menu's
 
 | Control id | Where | Attributes to copy |
 |---|---|---|
-| `btnDurationCalendar` | [`Ribbon.xml:327`](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:327) | `toggleButton` child of `menu`; `getPressed`; one-argument `onAction`; no `getImage`; static `label` |
+| `btnDurationCalendar` | [`Ribbon.xml:327`](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:327) | `toggleButton` child of `menu`; `getPressed`; two-argument `onAction(IRibbonControl, bool)`; no `getImage`; static `label` |
 | `btnDurationWorking` | [`Ribbon.xml:328`](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:328) | same |
 | `btnToggleAutoRefresh` | [`Ribbon.xml:348`](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:348) | `getPressed` plus `getLabel` instead of `label`; no `getImage`; no `size` |
 | `btnExportPngTargetClipboard` | [`Ribbon.xml:406`](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:406) | `toggleButton` child of `menu`; `getPressed`; no `getImage`; static `label` |
 | `btnExportPngTargetFile` | [`Ribbon.xml:407`](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:407) | same |
 
 `btnToggleCellLock` ([`Ribbon.xml:356`](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:356)) and `btnToggleChartLock` ([:357](../src/GanttCreator.AddIn/RibbonResources/Ribbon.xml:357)) are `toggleButton` elements but are direct children of a `box` and carry `getImage`; they are not the menu-row pattern. The `styN` rows carry no picture, exactly like the five menu rows above, because a menu row states its own state through the check.
+
+> **Revision 6 correction (2026-12-09, increment A-B review).** Finding 1 of
+> [`RIBBON-ICON-AND-FORM-REFINEMENT-INCREMENT-A-B-REVIEW.md`](RIBBON-ICON-AND-FORM-REFINEMENT-INCREMENT-A-B-REVIEW.md:1)
+> found that the table above described the five house menu `toggleButton` rows as
+> carrying a one-argument `onAction`. All five bind the two-argument
+> `(IRibbonControl control, bool pressed)` form; the shipped implementation was
+> already correct, step 4 below already required it, and only this table was wrong.
 
 Steps, in order:
 
