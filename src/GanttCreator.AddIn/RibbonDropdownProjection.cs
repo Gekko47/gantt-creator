@@ -117,13 +117,25 @@ internal static class RibbonDropdownProjection
         };
 
     /// <summary>
-    /// Returns how many items the custom-style dropdown offers: a leading
-    /// <c>None</c> clear item plus the user-created style keys.
+    /// Returns how many user-created (non-built-in) style keys the configuration
+    /// registry holds, excluding the leading <c>None</c> clear item (final review
+    /// finding 1).
+    /// </summary>
+    /// <param name="state">The snapshot being projected.</param>
+    /// <returns>Zero when the chart carries no user-created style.</returns>
+    internal static int GetUserCustomStyleCount(RibbonState state) =>
+        state.CustomStyleOptions?.Count ?? 0;
+
+    /// <summary>
+    /// Returns how many items the custom-style dropdown offers: the leading
+    /// <c>None</c> clear item plus the user-created style keys. This is the one
+    /// place that adds the clear item; the row gates read
+    /// <see cref="GetUserCustomStyleCount(RibbonState)"/> directly.
     /// </summary>
     /// <param name="state">The snapshot being projected.</param>
     /// <returns>Always at least 1, so Excel never queries an out-of-range index.</returns>
     internal static int GetCustomStyleCount(RibbonState state) =>
-        (state.CustomStyleOptions is { Count: > 0 } options ? options.Count : 0) + 1;
+        GetUserCustomStyleCount(state) + 1;
 
     /// <summary>
     /// Returns the item ID at <paramref name="index"/>: <c>None</c> for the

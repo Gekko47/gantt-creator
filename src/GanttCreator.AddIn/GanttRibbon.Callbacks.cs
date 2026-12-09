@@ -1476,7 +1476,7 @@ public partial class GanttRibbon : ExcelRibbon
             0 => RibbonGetter.Read(stateService, s => s.IsCustomStyleListVisible(), false),
             _ => RibbonGetter.Read(
                 stateService,
-                s => s.HasUserCustomStyles() && index < s.GetCustomStyleCount(),
+                s => s.HasUserCustomStyles() && index <= s.GetUserCustomStyleCount(),
                 false),
         };
     }
@@ -1507,7 +1507,7 @@ public partial class GanttRibbon : ExcelRibbon
         return index >= 0
             && RibbonGetter.Read(
                 stateService,
-                s => s.IsCustomStyleMenuAvailable() && index < s.GetCustomStyleCount(),
+                s => s.IsCustomStyleMenuAvailable() && index <= s.GetUserCustomStyleCount(),
                 false);
     }
 

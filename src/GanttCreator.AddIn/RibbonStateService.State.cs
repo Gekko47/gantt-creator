@@ -1985,6 +1985,16 @@ internal partial class RibbonStateService
     internal int GetCustomStyleCount() => RibbonDropdownProjection.GetCustomStyleCount(_state);
 
     /// <summary>
+    /// Returns how many user-created (non-built-in) style keys the registry holds,
+    /// excluding the leading <c>None</c> clear item (final review finding 1). The
+    /// style-row gates bind to this count; <see cref="GetCustomStyleCount"/> adds
+    /// exactly one to it, and <c>CustomStyleRibbonTests</c> pins that relationship
+    /// so a projection change cannot silently move the last row. A pure read of the
+    /// cached snapshot. Never throws.
+    /// </summary>
+    internal int GetUserCustomStyleCount() => RibbonDropdownProjection.GetUserCustomStyleCount(_state);
+
+    /// <summary>
     /// Returns the item ID at <paramref name="index"/>: <c>None</c> for the
     /// leading clear item (blank key clears the row's StyleKey cell),
     /// otherwise the style key itself. A pure read of the cached snapshot.
@@ -2012,12 +2022,12 @@ internal partial class RibbonStateService
 
     /// <summary>
     /// Gets whether the chart carries any user-created style (R5.28 increment 5, ruling
-    /// D2). This reads <see cref="RibbonState.CustomStyleOptions"/> itself, never
-    /// <see cref="GetCustomStyleCount"/>, which always includes the leading <c>None</c>
-    /// row; the off-by-one is removed rather than adjusted. A pure read of the cached
-    /// snapshot. Never throws.
+    /// D2). This reads the user-created list through
+    /// <see cref="GetUserCustomStyleCount"/>, never <see cref="GetCustomStyleCount"/>,
+    /// which always includes the leading <c>None</c> row; the off-by-one is removed
+    /// rather than adjusted. A pure read of the cached snapshot. Never throws.
     /// </summary>
-    internal bool HasUserCustomStyles() => _state.CustomStyleOptions is { Count: > 0 };
+    internal bool HasUserCustomStyles() => GetUserCustomStyleCount() > 0;
 
     /// <summary>
     /// Gets whether the style list is on a live chart (R5.28 increment 5, ruling D2):

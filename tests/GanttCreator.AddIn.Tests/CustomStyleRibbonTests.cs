@@ -246,6 +246,34 @@ public sealed class CustomStyleRibbonTests : IDisposable
     }
 
     /// <summary>
+    /// Final review finding 1: both row predicates bound against the user-created
+    /// style collection, so one user style shows exactly rows 1 and 2, and the
+    /// <c>None</c>-inclusive projection is exactly one more. A projection that
+    /// gained an item would expose row 3 for one user style, so the relationship
+    /// is pinned here instead of resting on the coincidence of the two counts.
+    /// </summary>
+    [Fact]
+    public void The_row_bound_reads_the_user_style_count_and_the_none_inclusive_projection_is_exactly_one_more()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "Alpha");
+
+        Assert.Equal(1, service.GetUserCustomStyleCount());
+        Assert.Equal(service.GetUserCustomStyleCount() + 1, service.GetCustomStyleCount());
+
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowVisible(StyleRow(2), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowVisible(StyleRow(3), service));
+
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(1), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(2), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowEnabled(StyleRow(3), service));
+    }
+
+    /// <summary>
     /// R5.28 increment 5: an eligible custom row enables the visible rows and leaves the
     /// hidden row past the registry disabled.
     /// </summary>
