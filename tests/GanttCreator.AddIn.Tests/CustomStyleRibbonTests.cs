@@ -713,6 +713,37 @@ public sealed class CustomStyleRibbonTests : IDisposable
     }
 
     /// <summary>
+    /// R5.29 increment A boundary (increment A-B review, finding 3): with exactly twenty user
+    /// styles the bank is full — every one of the twenty rows names a real entry, the
+    /// twentieth row is enabled, and it presses for the style it carries, the nineteenth
+    /// (index 19). The past-the-bank fact above covers the twenty-first style.
+    /// </summary>
+    [Fact]
+    public void At_exactly_twenty_styles_every_row_resolves_and_the_twentieth_row_presses()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        string[] keys = [.. Enumerable.Range(1, RibbonControlIds.CustomStyleRowCount)
+            .Select(index => "S" + index.ToString(CultureInfo.InvariantCulture))];
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), "S19"),
+            keys);
+
+        for (var row = 1; row <= RibbonControlIds.CustomStyleRowCount; row++)
+        {
+            string expected = row == 1
+                ? RibbonDropdownProjection.NoneLabel
+                : "S" + (row - 1).ToString(CultureInfo.InvariantCulture);
+            Assert.Equal(expected, GanttRibbon.GetCustomStyleRowLabel(StyleRow(row), service));
+        }
+
+        Assert.True(GanttRibbon.GetCustomStyleRowEnabled(
+            StyleRow(RibbonControlIds.CustomStyleRowCount), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowPressed(
+            StyleRow(RibbonControlIds.CustomStyleRowCount), service));
+    }
+
+    /// <summary>
     /// R5.29 increment A: a toggleButton reports the state it has just moved to, so clicking
     /// the already-pressed row reports false. The handler ignores the argument and still
     /// assigns the row's style rather than clearing the cell.
