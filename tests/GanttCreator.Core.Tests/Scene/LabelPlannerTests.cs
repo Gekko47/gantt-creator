@@ -1005,6 +1005,130 @@ public sealed class LabelPlannerTests
             $"stacked label boxes overlap {verticalOverlap:0.##}pt vertically and are separated horizontally");
     }
 
+    /// <summary>
+    /// Kills LabelPlanner.cs:369 (a suppressed plan reports its text as truncated).
+    /// </summary>
+    [Fact]
+    public void A_suppressed_plan_never_claims_its_text_was_truncated()
+    {
+        // Neither a blank description nor an explicit None emits text, so neither
+        // may report WasTruncated: that flag describes the emitted string.
+        LabelPlanCreationOutcome none = PlanOutcome(
+            Request(Shape(100, 20, 50), "abcde", GanttLabelPosition.None));
+        LabelPlanCreationOutcome blank = PlanOutcome(
+            Request(Shape(100, 20, 50), "   "));
+
+        foreach (LabelPlanCreationOutcome outcome in new[] { none, blank })
+        {
+            Assert.Null(outcome.Refusal);
+            Assert.Null(outcome.Result!.Primitive);
+            Assert.False(outcome.Result.WasTruncated);
+            Assert.Empty(outcome.Result.Warnings);
+        }
+    }
+
+    /// <summary>
+    /// Kills LabelPlanner.cs:630 (a gap exactly one ellipsis wide is treated as too
+    /// narrow) and :379 (a truncated placement emits the untruncated source).
+    /// </summary>
+    [Fact]
+    public void A_gap_exactly_one_ellipsis_wide_accepts_the_truncated_marker()
+    {
+        // The bar ends at 303 and the 3pt label gap leaves 4pt of plot, exactly the
+        // measured width of the ellipsis. A gap that can hold the marker is usable:
+        // the label is truncated to the marker rather than suppressed.
+        LabelPlanResult result = Plan(Shape(283, 20, 20), "abcde", GanttLabelPosition.Right);
+
+        Assert.Equal(GanttLabelPosition.Right, result.Position);
+        Assert.True(result.WasTruncated);
+        Assert.Equal(new RectD(306, 16, 4, 16), result.Bounds.GetValueOrDefault());
+        Assert.Equal(LabelText.Ellipsis.ToString(), result.Primitive!.Text);
+    }
+
+    /// <summary>
+    /// Kills LabelPlanner.cs:655 (an equal gap replaces the earlier cascade position).
+    /// </summary>
+    [Fact]
+    public void An_equal_gap_keeps_the_earlier_cascade_position()
+    {
+        // A 20pt bar at the plot's midpoint leaves 142pt to its right and 142pt to
+        // its left: too little for 40 characters, enough for the marker. The
+        // widest-gap fallback sees a tie and must keep the first cascade position.
+        LabelPlanResult result = Plan(Shape(145, 20, 20), new string('x', 40));
+
+        Assert.Equal(GanttLabelPosition.Right, result.Position);
+        Assert.Equal(new RectD(168, 16, 142, 16), result.Bounds.GetValueOrDefault());
+    }
+
+    /// <summary>
+    /// Kills LabelPlanner.cs:959 (a box taller than the chart is clamped instead of
+    /// left alone).
+    /// </summary>
+    [Fact]
+    public void A_box_taller_than_the_chart_is_suppressed_rather_than_clamped()
+    {
+        // A 130pt row makes a 128pt box inside a 112pt chart. Moving it cannot
+        // contain it, so the box stays where centring put it and every candidate
+        // fails containment; clamping would invert the clamp range and throw.
+        LabelPlanCreationOutcome outcome = PlanOutcome(
+            Request(Shape(100, 20, 50), "abcde"),
+            _labelMetrics with { RowHeightPt = 130 });
+
+        Assert.Null(outcome.Refusal);
+        Assert.Null(outcome.Result!.Primitive);
+        Assert.False(outcome.Result.WasTruncated);
+        Assert.Equal(
+            LabelPlanner.SuppressedNoSpaceCode,
+            Assert.Single(outcome.Result.Warnings).Code);
+    }
+
+    /// <summary>
+    /// Kills LabelPlanner.cs:1004 (the same-rectangle test accepts a single shared
+    /// member) - three mutants.
+    /// </summary>
+    [Fact]
+    public void An_inside_label_is_blocked_by_an_occupant_sharing_every_member_but_x()
+    {
+        // The occupant matches the bar's Y, width, and height but starts 30pt to the
+        // right, so it is not the label's parent rectangle: the Inside label overlaps
+        // it and must be suppressed rather than exempted as its own parent.
+        LabelPlanResult result = Plan(
+            Shape(100, 20, 50),
+            "abcde",
+            GanttLabelPosition.Inside,
+            occupants: [new LabelOccupant(new RectD(130, 20, 50, 8))]);
+
+        Assert.Null(result.Primitive);
+        Assert.Equal(
+            LabelPlanner.SuppressedNoSpaceCode,
+            Assert.Single(result.Warnings).Code);
+    }
+
+    /// <summary>
+    /// Kills LabelPlanner.cs:445 (a delay takes the span cascade and can land Inside).
+    /// </summary>
+    [Fact]
+    public void A_delay_label_never_re_enters_inside_from_the_auto_cascade()
+    {
+        // The row's style default is Right; an occupant blocks the narrow right gap
+        // and the bar touches the plot's left edge, so the delay's own cascade
+        // (Right, Left) finds nothing. Inside fits, but ADR-0015 D3 evaluates a
+        // delay's Inside once as the style default and never re-enters it.
+        LabelPlanResult result = Plan(
+            Request(
+                Shape(0, 20, 50),
+                "abc",
+                GanttLabelPosition.Auto,
+                GanttEntityType.DelayEvent,
+                styleDefaultPosition: GanttLabelPosition.Right),
+            occupants: [new LabelOccupant(new RectD(55, 16, 10, 16))]);
+
+        Assert.Null(result.Primitive);
+        Assert.Equal(
+            LabelPlanner.SuppressedNoSpaceCode,
+            Assert.Single(result.Warnings).Code);
+    }
+
     private static LabelPlanCreationOutcome PlanOutcome(
         LabelRequest request,
         IReadOnlyList<LabelOccupant>? occupants = null

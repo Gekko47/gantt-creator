@@ -648,6 +648,193 @@ public sealed class DateLabelBuilderTests
         Assert.Equal(LabelRefusal.BlankRole, outcome.Refusal);
     }
 
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:335 (a second fallback is skipped once any warning
+    /// exists) and :351 (the fallback box is not registered as an occupant).
+    /// </summary>
+    [Fact]
+    public void A_start_fallback_blocks_the_finish_label_and_each_fallback_is_reported()
+    {
+        // The 200pt visible bar is clipped from a 420pt span, so its Left box escapes
+        // the chart and the fallback moves the start label to the right. That box
+        // leaves the finish label no gap, so the finish label falls back too: the
+        // start reports the side change and the finish reports the fallback.
+        DateLabelOutcome outcome = Build(
+            visible: new RectD(90.0, 100.0, 200.0, 12.0),
+            full: new RectD(0.0, 100.0, 420.0, 12.0));
+
+        Assert.Null(outcome.Refusal);
+        DateLabelResult result = outcome.Result!;
+        Assert.Equal(2, result.Primitives.Count);
+        Assert.Contains(result.Warnings, warning => warning.Code == DateLabelBuilder.PositionChangedCode);
+        Assert.Contains(result.Warnings, warning => warning.Code == DateLabelBuilder.FallbackUsedCode);
+        Assert.Equal(new RectD(294.0, 102.0, 100.0, 8.0), result.Primitives[0].TextBounds);
+        Assert.Equal(new RectD(294.0, 102.0, 100.0, 8.0), result.Primitives[1].TextBounds);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:362 (the truncated width is dropped), :363 (the
+    /// truncated branch is not consulted), and :364 (the role name is fixed or
+    /// blanked) - five mutants.
+    /// </summary>
+    [Fact]
+    public void A_suppressed_finish_label_names_its_role_and_the_measured_gap()
+    {
+        // The 186pt visible bar leaves exactly 10pt to the plot's right edge: enough
+        // for the marker but not for the true date. A truncated date is declined, so
+        // the finish label is suppressed naming the finish role and the 10pt gap.
+        DateLabelOutcome outcome = Build(visible: new RectD(200.0, 100.0, 186.0, 12.0));
+
+        Assert.Null(outcome.Refusal);
+        DateLabelResult result = outcome.Result!;
+        Assert.Single(result.Primitives);
+        SceneWarning warning = Assert.Single(result.Warnings);
+        Assert.Equal(DateLabelBuilder.SuppressedNoSpaceCode, warning.Code);
+        Assert.Equal(
+            "The finish date label could not be placed; 10pt of space was available.",
+            warning.Message);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:363 (an untruncated suppression ignores its
+    /// measured gap).
+    /// </summary>
+    [Fact]
+    public void A_suppressed_label_without_truncation_reports_its_measured_gap()
+    {
+        // An occupant 2pt to the right of the bar leaves a gap narrower than the
+        // marker, so no truncated placement exists and the measurement is the only
+        // width to report. The warning must state 2pt, not claim nothing was drawn.
+        DateLabelOutcome outcome = DateLabelBuilder.TryBuild(
+            Request() with { Occupants = [new LabelOccupant(new RectD(246.0, 102.0, 50.0, 8.0))] });
+
+        Assert.Null(outcome.Refusal);
+        SceneWarning warning = Assert.Single(outcome.Result!.Warnings);
+        Assert.Equal(DateLabelBuilder.SuppressedNoSpaceCode, warning.Code);
+        Assert.Equal(
+            "The finish date label could not be placed; 2pt of space was available.",
+            warning.Message);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:369 (the no-measurement message is blanked).
+    /// </summary>
+    [Fact]
+    public void A_suppressed_role_without_a_measurement_says_no_label_was_drawn()
+    {
+        DateLabelOutcome outcome = DateLabelBuilder.TryBuild(
+            Request() with { StartPosition = GanttLabelPosition.None });
+
+        Assert.Null(outcome.Refusal);
+        SceneWarning warning = Assert.Single(outcome.Result!.Warnings);
+        Assert.Equal(DateLabelBuilder.SuppressedNoSpaceCode, warning.Code);
+        Assert.Equal(
+            "The start date label could not be placed, so no label was drawn.",
+            warning.Message);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:443 and :464 (the clipped Auto switches miss Auto).
+    /// </summary>
+    [Fact]
+    public void A_clipped_auto_label_falls_back_to_the_left_box()
+    {
+        // Every planner candidate is blocked, so the clipped start label takes the
+        // never-suppress fallback. Auto resolves to the Left box: neither switch may
+        // treat Auto as an unnamed value.
+        DateLabelOutcome outcome = DateLabelBuilder.TryBuild(
+            Request(
+                visible: new RectD(200.0, 100.0, 40.0, 12.0),
+                full: new RectD(0.0, 100.0, 420.0, 12.0)) with
+            {
+                StartPosition = GanttLabelPosition.Auto,
+                Occupants = [new LabelOccupant(new RectD(0.0, 0.0, 400.0, 200.0))],
+            });
+
+        Assert.Null(outcome.Refusal);
+        SceneText start = Assert.Single(
+            outcome.Result!.Primitives,
+            primitive => primitive.PrimitiveId.EndsWith(":date-start", StringComparison.Ordinal));
+        Assert.Equal(new RectD(96.0, 102.0, 100.0, 8.0), start.TextBounds);
+        Assert.Contains(
+            outcome.Result.Warnings,
+            warning => warning.Code == DateLabelBuilder.FallbackUsedCode);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:514 (a Left fallback box on the chart's left edge
+    /// is rejected).
+    /// </summary>
+    [Fact]
+    public void A_left_fallback_box_exactly_on_the_chart_edge_is_emitted()
+    {
+        // The visible bar starts at 94, so the Left box begins at -10, the chart's
+        // own left edge. Containment allows a box that touches the edge; moving the
+        // epsilon to the wrong side would reject it and flip the label right.
+        DateLabelOutcome outcome = Build(
+            visible: new RectD(94.0, 100.0, 40.0, 12.0),
+            full: new RectD(0.0, 100.0, 420.0, 12.0));
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(
+            DateLabelBuilder.FallbackUsedCode,
+            Assert.Single(outcome.Result!.Warnings).Code);
+        Assert.Equal(new RectD(-10.0, 102.0, 100.0, 8.0), outcome.Result.Primitives[0].TextBounds);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:516 (a Right fallback box on the chart's right edge
+    /// is rejected).
+    /// </summary>
+    [Fact]
+    public void A_right_fallback_box_exactly_on_the_chart_edge_is_emitted()
+    {
+        // The finish label's Right box ends at 410, the chart's own right edge.
+        // Moving the epsilon to the wrong side would reject it and place the label
+        // on the bar's left, where the start label already sits.
+        DateLabelOutcome outcome = Build(
+            visible: new RectD(266.0, 100.0, 40.0, 12.0),
+            full: new RectD(0.0, 100.0, 420.0, 12.0));
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(
+            DateLabelBuilder.FallbackUsedCode,
+            Assert.Single(outcome.Result!.Warnings).Code);
+        Assert.Equal(new RectD(310.0, 102.0, 100.0, 8.0), outcome.Result.Primitives[1].TextBounds);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:525 and :526 (each clamp's upper bound becomes the
+    /// lower one, or uses addition instead of subtraction) - four mutants.
+    /// </summary>
+    [Fact]
+    public void A_fallback_box_that_fits_nowhere_is_clamped_inside_both_chart_edges()
+    {
+        // The visible bar lies past the chart's right and bottom edges, so neither
+        // external side contains its 100x8 box. The clamp shifts it inside on both
+        // axes: 320 becomes the right edge less the width (310), and 215 becomes the
+        // bottom edge less the height (202).
+        DateLabelOutcome outcome = Build(
+            visible: new RectD(424.0, 213.0, 40.0, 12.0),
+            full: new RectD(0.0, 100.0, 420.0, 12.0));
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(
+            DateLabelBuilder.FallbackUsedCode,
+            Assert.Single(outcome.Result!.Warnings).Code);
+        Assert.Equal(new RectD(310.0, 202.0, 100.0, 8.0), outcome.Result.Primitives[0].TextBounds);
+    }
+
+    /// <summary>
+    /// Kills DateLabelBuilder.cs:534 (a zero-height bound is treated as positive).
+    /// </summary>
+    [Fact]
+    public void A_zero_height_visible_bound_is_refused() =>
+        Assert.Equal(
+            DateLabelRefusal.InvalidBounds,
+            DateLabelBuilder.TryBuild(
+                Request() with { VisibleBounds = new RectD(100.0, 100.0, 40.0, 0.0) }).Refusal);
+
     private static DateLabelOutcome Build(
         DateOnly? start = null,
         DateOnly? finish = null,
