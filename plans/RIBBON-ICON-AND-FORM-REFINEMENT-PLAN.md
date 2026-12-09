@@ -1892,3 +1892,203 @@ Docs and governance delta, in increment B: create ADR-0083 and its two index row
 7. No new dependency, no Unicode glyph, no command removal, no analyzer suppression, no `Thread.Sleep`, no `Task.Run` around COM, no threshold loosening, and no change to the deterministic write order.
 
 **Still open, not closed by this revision:** none of the review's blocking findings. Finding 14's splitter sentence is supplied in R6.7; findings 6-13 and 15-16 are closed where R6 rewrites the statement or schema they live in. No other review item is claimed.
+
+## Revision 7 — grey theme neutral
+
+**Status:** proposed. Awaiting the owner's answer to D-R7.1 and D-R7.2 before implementation. Revisions 1-6 are kept intact; the specific statements this revision replaces are listed in R7.9, and everything not listed there stands.
+
+**Owner feedback (verbatim, 2026-12-09):**
+
+> "The implementation looks good. On the grey theme, white is not the best contrast for it, review an alternative. the black and white theme look good and can stay as it"
+
+**Scope:** one neutral ink, for one Office theme. No accent, geometry, stroke width, size, slug or control moves.
+
+### R7.0 The runtime fact: the themes are distinguishable, and the resolver already knows which is which
+
+**How a light or dark asset is chosen today.** There is no `Application` inspection, no COM call and no `IRibbonUI` invalidation on theme change. The palette is read from the registry and resolved on **every** image request:
+
+| Step | Code | What it does |
+|---|---|---|
+| 1 | [`GanttRibbon.Callbacks.cs:154`](../src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:154) | The one shared `getImage` callback; forwards the control id. |
+| 2 | [`RibbonGlyphAssets.cs:57`](../src/GanttCreator.AddIn/RibbonGlyphAssets.cs:57) | Builds `slug-palette-size.png` from the catalogue entry and `RibbonGlyphEnvironment.Current`. |
+| 3 | [`RibbonGlyphEnvironment.cs:49`](../src/GanttCreator.AddIn/RibbonGlyphEnvironment.cs:49) | Resolves the palette per call — no cache. |
+| 4 | [`RibbonGlyphEnvironment.cs:60`](../src/GanttCreator.AddIn/RibbonGlyphEnvironment.cs:60) | Reads `HKCU\Software\Microsoft\Office\{16.0,15.0,14.0}\Common\UI Theme`; [`RibbonGlyphEnvironment.cs:78`](../src/GanttCreator.AddIn/RibbonGlyphEnvironment.cs:78) reads `AppsUseLightTheme`. |
+| 5 | [`RibbonGlyphTheme.cs:83`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:83) | Switches on the observed integer and returns `Light` or `Dark`. |
+
+**The defect is not that the runtime cannot tell grey from black.** It can. `OfficeDarkGray = 3` and `OfficeBlack = 4` are separate `case` labels in the same switch ([`RibbonGlyphTheme.cs:89`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:89)), and the integer reaches that switch on every image request. The defect is the line after: both labels fall through to one `return RibbonGlyphPalette.Dark`, because the enum has exactly two members ([`RibbonGlyphTheme.cs:6`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:6)) and the asset set has exactly two palettes. **The distinction is observed and then discarded one line later.** Nothing new needs to be read from the host.
+
+**What this revision does not claim.** Whether Excel re-asks `getImage` for every control after an in-session theme switch, without a ribbon reload, is host behaviour. The palette is resolved per call so no cache can go stale, but the re-query itself is an open item for the live gate (R7.7), not a fact asserted here.
+
+### R7.1 Which theme is "grey"
+
+| Owner's word | Office theme | `UI Theme` | Palette today | Neutral today | Surface band |
+|---|---|---|---|---|---|
+| "grey" | **Dark Gray** | `3` | `Dark` | `#F2F2F2` | `#333333`-`#2B2B2B` (assumed) |
+| "black" | **Black** | `4` | `Dark` | `#F2F2F2` | `#000000` |
+| "white" | **White** | `5` | `Light` | `#1F1F1F` | `#FFFFFF`-`#F3F2F1` |
+| (unmentioned) | Colorful | `7` | `Light` | `#1F1F1F` | light band |
+| (unmentioned) | Use system setting | `6` | Windows flag | either | n/a |
+
+The only Office theme named "grey" is **Dark Gray**, so `#F2F2F2` is painted on both Dark Gray and Black today. The owner is complaining about one of the two consumers of that ink, and only one of them can move.
+
+**Ambiguity that must be closed, not assumed away.** ADR-0083 D2 and Revision 6 name a fifth theme, "Light Gray" ([`0083-ribbon-glyph-accent-and-contrast-policy.md:44`](../docs/adr/0083-ribbon-glyph-accent-and-contrast-policy.md:44)), which has **no** `UI Theme` constant in the resolver. On a build that still offers it, the value falls through to the Windows flag ([`RibbonGlyphTheme.cs:97`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:97)). If the owner's "grey" is that legacy light-grey theme, the answer inverts: `#1F1F1F` is correct there, and near-white glyphs would mean the resolver fell through to `Dark` on a Windows-dark machine. That is a different defect with a different fix, so it is D-R7.1, the first question to close.
+
+### R7.2 What the grey surface is
+
+**No measured value exists in this repository.** `#333333` is the declared dark band endpoint from Revision 6.1, labelled there and in ADR-0083 D2 as an **Office-version assumption** to be sampled by the live gate. It is not a measurement and this revision does not present it as one.
+
+The new palette needs a band of its own, and the manifest schema requires at least two endpoints ([`check-ribbon-glyphs.ps1:1102`](../scripts/check-ribbon-glyphs.ps1:1102)). Proposed band:
+
+```
+darkgray = @('#333333', '#2B2B2B')
+```
+
+`#333333` is the assumed ribbon surface (the lightest, therefore the worst case for a light ink). `#2B2B2B` is the darker command surface, and it is the value the add-in already uses for dark chrome ([`PlotDatePickerForm.cs:170`](../src/GanttCreator.AddIn/PlotDatePickerForm.cs:170)); a darker surface can only *raise* a light ink's contrast, so the second endpoint cannot weaken the check.
+
+**Live-gate obligation:** sample Dark Gray's ribbon, group and menu surfaces on the owner's build, record the hexes, and move the endpoint if the sample differs — the ADR-0083 D2 protocol, unchanged.
+
+### R7.3 Why white is the wrong answer, in numbers
+
+| Ink | vs `#333333` grey | vs `#2B2B2B` | vs `#000000` black | vs `#FFFFFF` white | vs `#F3F2F1` |
+|---|---|---|---|---|---|
+| `#F2F2F2` (current dark) | **11.29** | 12.64 | **18.76** | 1.12 | 1.00 |
+| `#D0D0D0` (proposed) | **8.19** | 9.18 | **13.61** | 1.67 | 1.44 |
+| `#1F1F1F` (light) | 1.30 | 1.16 | 1.27 | 16.48 | 14.74 |
+
+Three conclusions, and one of them contradicts a lazy reading of the complaint:
+
+1. **11.29 is not a legibility failure.** It is 3.8x the 3.0 floor and 89% of the maximum achievable on that surface (pure white measures 12.63). The gate does not fire, and no threshold is breached.
+2. **The owner's claim is therefore about how the glyph reads, not whether it can be read** — and the numbers support it. `#F2F2F2` has relative luminance 0.888 against a surface at 0.033, a 26.8x ratio: the brightest ink physically available on that chrome. At 16 px with 2 px strokes, that is where halation lives.
+3. **The real defect is that one ink was tuned for the darkest surface and inherited by a lighter one.** `#F2F2F2` is correct on Black (18.76, surface luminance 0). It was never chosen for a surface at 0.033; it is Black's neutral reused because the enum had no third value.
+
+**Honesty note:** points 1-3 are an inference from the ratios plus the owner's observation. They are not a measurement of his screen, and this revision does not claim the current state is broken — only that it is over-bright for the grey surface, which is what he said.
+
+### R7.4 The replacement neutral
+
+**Proposal: `neutral-mid` `#D0D0D0`**, served only by a new `darkgray` palette.
+
+| Property | `#F2F2F2` | `#D0D0D0` |
+|---|---|---|
+| Relative luminance | 0.8879 | 0.6307 |
+| CIE L* | 95.5 | 83.5 |
+| Contrast on grey `#333333` | 11.29 | **8.19** |
+| Contrast on `#2B2B2B` | 12.64 | 9.18 |
+| Contrast on black `#000000` | 18.76 | **13.61** |
+| Contrast on white `#FFFFFF` | 1.12 | **1.67** |
+| L* gap to `forest-green-lift` `#46B56A` | 29.5 | 17.4 |
+
+**The value is constrained, not chosen.** The 15 L* ink-separation rule ([`check-ribbon-glyphs.ps1:422`](../scripts/check-ribbon-glyphs.ps1:422)) applies to any asset whose primary or accent is neutral, and `validate` pairs the neutral mass with `forest-green-lift` (L* 66.05) in the dark pair. The neutral must therefore sit at or above **L* 81.05**:
+
+| Candidate | Contrast on grey | L* | Gap to `#46B56A` | Verdict |
+|---|---|---|---|---|
+| `#C8C8C8` | 7.55 | 80.6 | 14.6 | **fails** the 15 L* floor by 0.4 |
+| `#CACACA` | 7.73 | 81.4 | 15.3 | first integer that passes; no margin |
+| `#CCCCCC` | 7.87 | 82.0 | 16.0 | passes with 1.0 margin |
+| **`#D0D0D0`** | **8.19** | **83.5** | **17.4** | **proposed: 2.4 L* of margin, 2.7x the contrast floor** |
+| `#E0E0E0` | 9.57 | 89.2 | 23.1 | gentler step; keeps more of the glare |
+
+`#C8C8C8` is the obvious "30% dimmer" choice and it is the one that fails; that is the evidence the band is narrow. `#D0D0D0` is the lowest round value with real margin on both constraints.
+
+**The 1.67 on white is irrelevant by construction, and must stay that way.** The `darkgray` palette is reachable only through `UI Theme = 3`; the unreadable-key path falls through to the Windows flag, never to `darkgray` ([`RibbonGlyphTheme.cs:97`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:97)). A near-invisible-on-white neutral is safe only while that routing stays closed, so R7.7 adds a test that `null` and `6` never resolve to `DarkGray`.
+
+### R7.5 The cost
+
+**114 -> 171 PNGs (+57). Manifest 114 -> 171 entries. No deletions, no modifications.**
+
+- 47 slugs / 57 slug/size pairs x 3 palettes = 171.
+- 55 of the 57 new files differ from their `dark` twin. The 2 that do not are the solid slugs (`refresh-chart`, `remove`, both 32 px only): a solid carries no neutral, so its `darkgray` file is byte-identical to its `dark` file.
+- No project-file change: [`GanttCreator.AddIn.csproj:79`](../src/GanttCreator.AddIn/GanttCreator.AddIn.csproj:79) embeds `Resources\*.png` by glob.
+
+**Why nothing smaller works.**
+
+| Smaller option | Why it fails |
+|---|---|
+| Reuse `dark` with a new neutral | Changes Black, which the owner ruled must stay. |
+| Serve `light` on Dark Gray | `#1F1F1F` measures **1.30** on `#333333`; below the floor. |
+| Partial third set (neutral-bearing pairs only) | Saves exactly **2 files** and adds a missing-asset fallback, contradicting the "null in, null out, no silent fallback" contract ([`RibbonGlyphAssets.cs:22`](../src/GanttCreator.AddIn/RibbonGlyphAssets.cs:22)). Two files are not worth a new failure mode. |
+| Runtime tint of the same PNG | `getImage` returns a committed `IPictureDisp`; the host applies no tint. |
+
+A third set is unavoidable because the only thing that differs is the ink, and ink is baked into the file.
+
+### R7.6 What must not move
+
+| Item | Pin |
+|---|---|
+| White palette, all 57 files | byte-identical; `#1F1F1F` unchanged |
+| Black palette, all 57 files | byte-identical, **including `#F2F2F2`** |
+| Accent hexes and the one-accent rule | `kroll-blue`, `sky-blue`, `forest-green`, `forest-green-lift`, `punch` unchanged |
+| The two solids | `refresh-chart` green, `remove` red; no third solid |
+| The 14 system slugs and their reasons | exact-set allowlist, both directions |
+| The 3.0 floor | unchanged; no waiver |
+| Closed sets | role vocabulary, accent set, palette set (gains exactly one member), system and solid allowlists |
+| Geometry | Lucide 24x24 view box, stroke 2, round caps and joins |
+| 47 slugs / 57 pairs / every size and accent index | unchanged |
+| [`RibbonGlyphCatalog.g.cs`](../src/GanttCreator.AddIn/RibbonGlyphCatalog.g.cs:1) | byte-identical; no control, size or slug moves |
+| Deterministic write and manifest order | unchanged |
+
+### R7.7 Gate, manifest and test delta
+
+| File:line | Change | New expected value |
+|---|---|---|
+| [`gen-ribbon-glyphs.ps1:103`](../scripts/gen-ribbon-glyphs.ps1:103) | `$inkRoles` gains a neutral | `'neutral-mid' = @(0xD0, 0xD0, 0xD0)` |
+| [`gen-ribbon-glyphs.ps1:116`](../scripts/gen-ribbon-glyphs.ps1:116) | every one of the six `$pairings` gains a `Grey` member | neutral mass `neutral-mid`; accents as the dark member; solids unchanged |
+| [`gen-ribbon-glyphs.ps1:857`](../scripts/gen-ribbon-glyphs.ps1:857) | palette loop | `@('light', 'dark', 'darkgray')`, three-way theme name |
+| [`gen-ribbon-glyphs.ps1:944`](../scripts/gen-ribbon-glyphs.ps1:944) | manifest `version` | `3` -> `4` |
+| [`gen-ribbon-glyphs.ps1:947`](../scripts/gen-ribbon-glyphs.ps1:947) | `surfaceBands` | gains `darkgray = @('#333333', '#2B2B2B')` |
+| [`check-ribbon-glyphs.ps1:73`](../scripts/check-ribbon-glyphs.ps1:73) | `$manifestVersion` | `4` |
+| [`check-ribbon-glyphs.ps1:80`](../scripts/check-ribbon-glyphs.ps1:80) | `$surfaceBands` | third band, same two hexes |
+| [`check-ribbon-glyphs.ps1:89`](../scripts/check-ribbon-glyphs.ps1:89) | `$approvedRoles` | `'neutral-mid' = '#D0D0D0'` (eight roles) |
+| [`check-ribbon-glyphs.ps1:114`](../scripts/check-ribbon-glyphs.ps1:114) | `$neutralRamp` | `darkgray = 'neutral-mid'` |
+| [`check-ribbon-glyphs.ps1:119`](../scripts/check-ribbon-glyphs.ps1:119) | `$accentMemberPalettes` | `'both'` cannot express three palettes; becomes a set per role: `sky-blue` and `forest-green-lift` gain `darkgray`, `punch` all three |
+| [`check-ribbon-glyphs.ps1:311`](../scripts/check-ribbon-glyphs.ps1:311) | membership test | compares against the set, not the `'both'` sentinel |
+| [`check-ribbon-glyphs.ps1:409`](../scripts/check-ribbon-glyphs.ps1:409) | **neutral predicate is hard-coded to two literals** | must be driven by the ramp; otherwise every `darkgray` asset silently skips the 15 L* rule — a hole, not a gap |
+| [`check-ribbon-glyphs.ps1:497`](../scripts/check-ribbon-glyphs.ps1:497) | palette closed set | `light`, `dark`, `darkgray` |
+| [`check-ribbon-glyphs.ps1:1097`](../scripts/check-ribbon-glyphs.ps1:1097) | band validation loop | three palettes |
+| [`check-ribbon-glyphs.ps1:1215`](../scripts/check-ribbon-glyphs.ps1:1215) | derived-set coverage | every control pair has an asset in all three palettes |
+| [`check-ribbon-glyphs.ps1:1237`](../scripts/check-ribbon-glyphs.ps1:1237) | output line | `OK: 44 control(s) and 171 glyph asset(s) verified across all palettes, ...` |
+| [`check-ribbon-glyphs.ps1:879`](../scripts/check-ribbon-glyphs.ps1:879) | self-tests | add: `darkgray` declaring `neutral-dark` fails; `neutral-mid` on `light` fails; a 14.6 L* gap fails and a 17.4 gap passes; a fourth palette fails |
+| [`RibbonGlyphTheme.cs:6`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:6) | enum | gains `DarkGray` |
+| [`RibbonGlyphTheme.cs:89`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:89) | switch | `OfficeDarkGray` -> `DarkGray`; `OfficeBlack` stays `Dark` |
+| [`RibbonGlyphAssets.cs:43`](../src/GanttCreator.AddIn/RibbonGlyphAssets.cs:43) | suffix mapping | three-way; `darkgray` -> `darkgray` |
+| [`RibbonGlyphThemeTests.cs:10`](../tests/GanttCreator.AddIn.Tests/RibbonGlyphThemeTests.cs:10) | theory | split: `OfficeDarkGray` -> `DarkGray`; `OfficeBlack` -> `Dark` |
+| [`RibbonGlyphThemeTests.cs:43`](../tests/GanttCreator.AddIn.Tests/RibbonGlyphThemeTests.cs:43) | new test | `6`, `null` and an unknown value never resolve to `DarkGray` |
+| [`RibbonGlyphAssetsTests.cs:22`](../tests/GanttCreator.AddIn.Tests/RibbonGlyphAssetsTests.cs:22) | `_palettes` | gains `DarkGray`; every existence test then covers 171 |
+| [`PlotDatePickerForm.cs:170`](../src/GanttCreator.AddIn/PlotDatePickerForm.cs:170) | binary dark check | `Current is Dark or DarkGray` |
+| ADR-0083 D1, D2 | amendment | three palettes; third band; `#F2F2F2` remains the Black neutral |
+| [`docs/02-ARCHITECTURE.md`](../docs/02-ARCHITECTURE.md:320), `docs/DECISIONS.md`, `docs/STATUS.md` | record | family rule, amendment row, commit ids |
+| `gen-ribbon-glyphs.ps1 -Verify` | expected line | `verify: 171/171 byte-identical` |
+
+No test may be deleted or loosened. The count moves from 114 to 171 in exactly the places above and nowhere else.
+
+### R7.8 Owner decisions
+
+| Id | Decision | Why it is a fork |
+|---|---|---|
+| **D-R7.1** | Is "grey" the Dark Gray theme (`UI Theme = 3`), or the legacy Light Gray theme named in ADR-0083 D2? | If it is Light Gray, the resolver has no value for it and the near-white the owner sees is a fall-through defect, not an ink choice. The whole revision then changes shape. |
+| **D-R7.2** | Approve a third neutral, amending R5.1's "the count is two" and ADR-0083 D1's "two palettes". | R5.1 rejected a third grey because it would have "no semantic job". This one has a surface job, not a state job, so the rule is amended for a stated reason rather than quietly broken. |
+| **D-R7.3** | The exact hex: `#D0D0D0` (8.19, proposed), `#CCCCCC` (7.87, tighter), `#E0E0E0` (9.57, gentler). | Only the owner can judge the step on his own screen; the gate only proves all three are legal. |
+| **D-R7.4** | Accept +57 assets (114 -> 171). | It is the smallest set that changes grey alone; there is no cheaper option that leaves Black untouched. |
+
+### R7.9 Superseded statements
+
+| Statement | Location | R7 outcome |
+|---|---|---|
+| "The near-white stroke, for the Dark Gray and Black Office themes" | [`RibbonGlyphTheme.cs:11`](../src/GanttCreator.AddIn/RibbonGlyphTheme.cs:11) | **Superseded**: Dark Gray gets `neutral-mid`; near-white becomes Black's alone. |
+| "The count is two ... A third or fourth grey would have no semantic job" | R5.1:1246 | **Superseded in part**: the third neutral has a surface job, not a state job. |
+| "Two palettes ... `#F2F2F2` on dark" | [`0083-ribbon-glyph-accent-and-contrast-policy.md:28`](../docs/adr/0083-ribbon-glyph-accent-and-contrast-policy.md:28) | **Amended** (D1): three palettes; `#F2F2F2` remains the dark neutral for Black. |
+| The two-band `surfaceBands` in D2 and in the manifest | [`0083-ribbon-glyph-accent-and-contrast-policy.md:39`](../docs/adr/0083-ribbon-glyph-accent-and-contrast-policy.md:39), [`gen-ribbon-glyphs.ps1:947`](../scripts/gen-ribbon-glyphs.ps1:947) | **Amended** (D2): a third band. |
+| `A_dark_office_theme_resolves_to_the_dark_palette` with `[InlineData(OfficeDarkGray)]` | [`RibbonGlyphThemeTests.cs:10`](../tests/GanttCreator.AddIn.Tests/RibbonGlyphThemeTests.cs:10) | **Superseded**: the two themes no longer share a palette. |
+| `bool dark = RibbonGlyphEnvironment.Current == RibbonGlyphPalette.Dark` | [`PlotDatePickerForm.cs:170`](../src/GanttCreator.AddIn/PlotDatePickerForm.cs:170) | **Superseded**: a two-value assumption over a three-value enum. |
+| "in both palettes" / "across both palettes" | [`check-ribbon-glyphs.ps1:5`](../scripts/check-ribbon-glyphs.ps1:5), `:1200`, `:1237` | **Superseded**: three palettes, 171 assets. |
+| The five-theme list naming Light Gray | [`0083-ribbon-glyph-accent-and-contrast-policy.md:44`](../docs/adr/0083-ribbon-glyph-accent-and-contrast-policy.md:44), R6.1 | **Not superseded, flagged**: Light Gray has no `UI Theme` constant. Open as D-R7.1. |
+
+### R7.10 Exit criteria
+
+1. D-R7.1, D-R7.2 and D-R7.3 answered by the owner; the work item named (extend R5.29 or open R5.30).
+2. `gen-ribbon-glyphs.ps1` regenerates 171 assets; the 114 existing files are byte-identical before and after.
+3. `gen-ribbon-glyphs.ps1 -Verify` prints `verify: 171/171 byte-identical`.
+4. The gate is green with the third palette in every closed set, the neutral predicate no longer hard-coded, and the new positive and negative self-tests in the same commit.
+5. `RibbonGlyphThemeTests` proves `3` -> `DarkGray`, `4` -> `Dark`, `5`/`7` -> `Light`, and that `6`/`null`/unknown never reach `DarkGray`.
+6. `RibbonGlyphAssetsTests` covers all three palettes and all 171 files.
+7. The live gate samples the Dark Gray surfaces, records the hexes, and moves the band endpoint if the sample differs.
+8. ADR-0083 amended (D1, D2), `docs/DECISIONS.md` row, `docs/02-ARCHITECTURE.md`, `docs/STATUS.md` updated; no analyzer suppression, no dependency, no threshold loosening.
