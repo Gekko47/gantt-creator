@@ -19,10 +19,12 @@
     one, so the callback that answers Excel can pick the pair that matches the
     Office theme (ADR-0063).
 
-    R5.28 increment 7 gives the 28 approved large (32 px) pairs a two-tone ink:
-    a primary stroke plus a declared accent on named geometry items, drawn from
-    the closed Kroll pairing set (owner ruling D5, 2026-12-08). Every 16 px pair
-    keeps the single neutral stroke and is byte-identical after regeneration.
+    R5.29 increment B (owner ruling 2026-12-09) draws every glyph neutral-first:
+    a neutral primary mass plus at most one declared accent on named secondary
+    geometry, with Forest Green replacing Kroll Green, Punch at #D95C52, and
+    exactly two solid glyphs (refresh-chart green, remove red). The manifest is
+    version 3 and carries the role, accent roles, contrast floor and surface band
+    the gate enforces.
 
     Geometry is Lucide's, verbatim. Each entry below is the `d` attribute Lucide
     publishes for that icon on its 24 x 24 view box, with stroke width 2 and round
@@ -82,53 +84,104 @@ if ($Verify) {
 $viewBox = 24.0
 $strokeWidth = 2.0
 
-# R5.28 increment 7 (owner ruling D5, 2026-12-08). These roles are the only colours
-# an icon may draw with. RGB is authoritative and the hex strings are derived from
-# it (#14487F from 20,72,127; #4C9FC8 from 76,159,200; #43B049 from 67,176,73;
-# #C4D600 from 196,214,0; #E2665C from 226,102,92). Tertiary brand colours (Light
-# Blue, Ocean Blue, Cool Gray, Pear Green) are deliberately absent, and no role
-# reuses the chart's critical/planned/as-built activity tokens. The neutral roles
-# keep the ADR-0063 contrast: 13:1 on the light ribbon and 11:1 on Dark Gray/Black.
+# R5.29 increment B (owner ruling 2026-12-09, Revision 5 of the plan as amended by
+# Revision 6). These seven roles are the only colours an icon may draw with. RGB is
+# authoritative and the hexes are derived from it (#14487F from 20,72,127; #4C9FC8
+# from 76,159,200; #215732 from 33,87,50; #46B56A from 70,181,106; #D95C52 from
+# 217,92,82). The neutral pair is the icon's general mass; the chromatic roles are
+# accents confined to declared secondary geometry, except the two solids. Tertiary
+# brand colours (Light Blue, Ocean Blue, Cool Gray, Pear Green) are deliberately
+# absent, and no role reuses the chart's critical/planned/as-built activity tokens.
+#
+# Measured with the WCAG 2.1 relative-luminance formula against the declared surface
+# band below, taking the worst endpoint of each palette: neutral-light 14.74 on
+# #F3F2F1, neutral-dark 11.29 on #333333, kroll-blue 8.30, sky-blue 4.27,
+# forest-green 7.59, forest-green-lift 4.86, punch 3.35 on #F3F2F1 and 3.37 on
+# #333333. The band endpoints are an Office-version assumption the live gate records
+# per theme; they are not a measured sample and no Office documentation is cited for
+# them.
 $inkRoles = [ordered]@{
-    'neutral-light' = @(0x1F, 0x1F, 0x1F)
-    'neutral-dark'  = @(0xF2, 0xF2, 0xF2)
-    'kroll-blue'    = @(0x14, 0x48, 0x7F)
-    'sky-blue'      = @(0x4C, 0x9F, 0xC8)
-    'kroll-green'   = @(0x43, 0xB0, 0x49)
-    'lime-green'    = @(0xC4, 0xD6, 0x00)
-    'punch'         = @(0xE2, 0x66, 0x5C)
+    'neutral-light'     = @(0x1F, 0x1F, 0x1F)
+    'neutral-dark'      = @(0xF2, 0xF2, 0xF2)
+    'kroll-blue'        = @(0x14, 0x48, 0x7F)
+    'sky-blue'          = @(0x4C, 0x9F, 0xC8)
+    'forest-green'      = @(0x21, 0x57, 0x32)
+    'forest-green-lift' = @(0x46, 0xB5, 0x6A)
+    'punch'             = @(0xD9, 0x5C, 0x52)
 }
 
-# The closed approved-pairing set. Light and dark swap roles rather than change
-# hue: the lighter member becomes the primary stroke on a dark ribbon. `neutral`
-# is the single-colour path every 16 px pair keeps. `semantic-red` is a written
-# exception (owner ruling D5) limited to the four destructive/critical pairs; the
-# gate asserts that set exactly.
+# The six approved pairings, one per role. Every non-solid pair keeps a neutral
+# primary; only the accent changes with the role. Light and dark swap the member
+# rather than the hue, except Punch, whose darker red clears the 3.0 floor on both.
 $pairings = [ordered]@{
-    'neutral' = @{
-        Light     = @{ Primary = 'neutral-light'; Accent = 'neutral-light' }
-        Dark      = @{ Primary = 'neutral-dark'; Accent = 'neutral-dark' }
-        Exception = $false
-        Reason    = ''
+    'neutral'      = @{
+        Light = @{ Primary = 'neutral-light'; Accent = 'neutral-light' }
+        Dark  = @{ Primary = 'neutral-dark'; Accent = 'neutral-dark' }
     }
-    'kroll-blue-sky-blue' = @{
-        Light     = @{ Primary = 'kroll-blue'; Accent = 'sky-blue' }
-        Dark      = @{ Primary = 'sky-blue'; Accent = 'kroll-blue' }
-        Exception = $false
-        Reason    = ''
+    'neutral-blue' = @{
+        Light = @{ Primary = 'neutral-light'; Accent = 'kroll-blue' }
+        Dark  = @{ Primary = 'neutral-dark'; Accent = 'sky-blue' }
     }
-    'kroll-green-lime' = @{
-        Light     = @{ Primary = 'kroll-green'; Accent = 'lime-green' }
-        Dark      = @{ Primary = 'lime-green'; Accent = 'kroll-green' }
-        Exception = $false
-        Reason    = ''
+    'neutral-green' = @{
+        Light = @{ Primary = 'neutral-light'; Accent = 'forest-green' }
+        Dark  = @{ Primary = 'neutral-dark'; Accent = 'forest-green-lift' }
     }
-    'semantic-red' = @{
-        Light     = @{ Primary = 'punch'; Accent = 'kroll-blue' }
-        Dark      = @{ Primary = 'punch'; Accent = 'sky-blue' }
-        Exception = $true
-        Reason    = 'Written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).'
+    'neutral-red'  = @{
+        Light = @{ Primary = 'neutral-light'; Accent = 'punch' }
+        Dark  = @{ Primary = 'neutral-dark'; Accent = 'punch' }
     }
+    'solid-green'  = @{
+        Light = @{ Primary = 'forest-green'; Accent = 'forest-green' }
+        Dark  = @{ Primary = 'forest-green-lift'; Accent = 'forest-green-lift' }
+    }
+    'solid-red'    = @{
+        Light = @{ Primary = 'punch'; Accent = 'punch' }
+        Dark  = @{ Primary = 'punch'; Accent = 'punch' }
+    }
+}
+
+# The closed role vocabulary and the accent count each role carries. The guard below
+# refuses a missing or unknown role and any role/accent mismatch, so a new asset cannot
+# be drawn without a classification.
+$inkRoleNames = @(
+    'general'
+    'affirmative'
+    'critical'
+    'system'
+    'solid-affirmative'
+    'solid-destructive'
+)
+$twoToneRoles = @('general', 'affirmative', 'critical')
+$solidRoles = @('solid-affirmative', 'solid-destructive')
+
+# The one role-to-pairing map. A role selects its pair here and nowhere else, so the
+# PNG ink and the manifest cannot disagree about which pair a role means.
+$rolePairs = [ordered]@{
+    'general'           = 'neutral-blue'
+    'affirmative'       = 'neutral-green'
+    'critical'          = 'neutral-red'
+    'system'            = 'neutral'
+    'solid-affirmative' = 'solid-green'
+    'solid-destructive' = 'solid-red'
+}
+
+# The category each system slug declares (Revision 5.5). The gate refuses a system
+# asset whose category is missing or outside {state, affordance}.
+$systemCategoryBySlug = [ordered]@{
+    'column-visible'     = 'state'
+    'column-hidden'      = 'state'
+    'cell-lock-closed'   = 'state'
+    'cell-lock-open'     = 'state'
+    'chart-lock-closed'  = 'state'
+    'chart-lock-open'    = 'state'
+    'warnings'           = 'state'
+    'promote'            = 'affordance'
+    'demote'             = 'affordance'
+    'move-up'            = 'affordance'
+    'move-down'          = 'affordance'
+    'expand-all'         = 'affordance'
+    'collapse-all'       = 'affordance'
+    'calendar'           = 'affordance'
 }
 
 # Lucide geometry. A string is either a path `d`, `rect:x,y,w,h,rx`, or
@@ -151,8 +204,14 @@ $glyphs = [ordered]@{
         'rect:8,8,14,14,2'
         'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'
     )
+    # R5.29 increment B: `repair|32` gains the general accent. Lucide's `wrench` is one
+    # closed `d`, and the generator accents whole geometry items, so item 2 re-strokes the
+    # handle segment on top of the identical full path. The two pens share width 2 and
+    # round caps, so the accent covers the neutral stroke along the handle and the
+    # silhouette is Lucide's, unchanged: this is an ink split, not a redesign.
     'repair'            = @(
         'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z'
+        'M13.53 13.47l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91'
     )
     'validate'          = @(
         'M13 5h8'
@@ -515,80 +574,79 @@ $stateGlyphs = @(
     'scaling|32'
 )
 
-# Per-asset ink, keyed by `slug|size` exactly as the gate checks an asset. Every
-# pair in `$pairs` must have one entry; the guard below refuses a silently-missing
-# entry rather than defaulting a large icon to the neutral stroke. `Accent` holds
-# 1-based indexes into that slug's geometry array; `@()` means every item draws in
-# the primary colour, which is the single-colour path.
+# Per-asset ink, keyed by `slug|size` exactly as the gate checks an asset. Every asset
+# pair must have one entry; the guard below refuses a silently-missing entry rather than
+# defaulting a large icon to the neutral stroke. `Role` selects the pairing and is written
+# to the manifest; `Accent` holds 1-based indexes into that slug's geometry array, and
+# `@()` means every item draws in the primary colour (the neutral or solid path). `Reason`
+# is required and geometry-naming for the fourteen `system` slugs, empty elsewhere.
 $ink = [ordered]@{
-    # --- The 28 approved two-tone 32 px pairs (plan table A) ---------------------
-    'initialise-sheet|32'    = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3, 4); Exception = $false; Reason = '' }
-    'paste|32'               = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3, 4); Exception = $false; Reason = '' }
-    'undo|32'                = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
-    'show-columns|32'        = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
-    'scan|32'                = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3, 4); Exception = $false; Reason = '' }
-    'scaling|32'             = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3, 4); Exception = $false; Reason = '' }
-    'duration-mode|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
-    'copy-editable|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
-    'theme-settings|32'      = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3, 4, 5); Exception = $false; Reason = '' }
-    'duplicate-chart|32'     = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
-    'add-activity|32'        = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3); Exception = $false; Reason = '' }
-    'add-milestone|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(3); Exception = $false; Reason = '' }
-    'delineator|32'          = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
-    'spacer|32'              = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
-    'splitter|32'            = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(1, 2, 3, 4, 5, 9, 10, 11); Exception = $false; Reason = '' }
-    'procurement|32'         = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 4, 6); Exception = $false; Reason = '' }
-    'span-delay|32'          = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
-    'circle-dashed|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 4, 6, 8); Exception = $false; Reason = '' }
-    'page-portrait|32'       = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
-    'page-landscape|32'      = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2, 3); Exception = $false; Reason = '' }
-    'slide-16x9|32'          = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
-    'slide-4x3|32'           = @{ Pair = 'kroll-blue-sky-blue'; Accent = @(2); Exception = $false; Reason = '' }
-    'refresh-chart|32'       = @{ Pair = 'kroll-green-lime'; Accent = @(2, 4); Exception = $false; Reason = '' }
-    'export-png|32'          = @{ Pair = 'kroll-green-lime'; Accent = @(2, 3); Exception = $false; Reason = '' }
+    # --- general: neutral mass + Kroll Blue accent (28 slugs, 36 pairs) ----------
+    'initialise-sheet|32'    = @{ Role = 'general'; Accent = @(2, 3, 4); Reason = '' }
+    'paste|32'               = @{ Role = 'general'; Accent = @(3, 4); Reason = '' }
+    'undo|32'                = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'show-columns|32'        = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'scan|32'                = @{ Role = 'general'; Accent = @(3, 4); Reason = '' }
+    'scaling|32'             = @{ Role = 'general'; Accent = @(3, 4); Reason = '' }
+    'duration-mode|32'       = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'copy-editable|32'       = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'theme-settings|32'      = @{ Role = 'general'; Accent = @(2, 3, 4, 5); Reason = '' }
+    'duplicate-chart|32'     = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'add-activity|32'        = @{ Role = 'general'; Accent = @(3); Reason = '' }
+    'add-milestone|32'       = @{ Role = 'general'; Accent = @(3); Reason = '' }
+    'delineator|32'          = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'spacer|32'              = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'splitter|32'            = @{ Role = 'general'; Accent = @(1, 2, 3, 4, 5, 9, 10, 11); Reason = '' }
+    'procurement|32'         = @{ Role = 'general'; Accent = @(2, 4, 6); Reason = '' }
+    'span-delay|32'          = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'circle-dashed|32'       = @{ Role = 'general'; Accent = @(2, 4, 6, 8); Reason = '' }
+    'page-portrait|32'       = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'page-landscape|32'      = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'slide-16x9|32'          = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'slide-4x3|32'           = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'export-png|32'          = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'send-to-powerpoint|32'  = @{ Role = 'general'; Accent = @(3); Reason = '' }
+    'repair|32'              = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'add-activity|16'        = @{ Role = 'general'; Accent = @(3); Reason = '' }
+    'add-milestone|16'       = @{ Role = 'general'; Accent = @(3); Reason = '' }
+    'circle-dashed|16'       = @{ Role = 'general'; Accent = @(2, 4, 6, 8); Reason = '' }
+    'span-delay|16'          = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'procurement|16'         = @{ Role = 'general'; Accent = @(2, 4, 6); Reason = '' }
+    'delineator|16'          = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'spacer|16'              = @{ Role = 'general'; Accent = @(2, 3); Reason = '' }
+    'splitter|16'            = @{ Role = 'general'; Accent = @(1, 2, 3, 4, 5, 9, 10, 11); Reason = '' }
+    'chart-title|16'         = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'diagnostics|16'         = @{ Role = 'general'; Accent = @(2); Reason = '' }
+    'open-log|16'            = @{ Role = 'general'; Accent = @(4, 5); Reason = '' }
 
-    # --- The four Punch red exceptions (owner ruling D5, 2026-12-08) -------------
-    'remove|32'              = @{ Pair = 'semantic-red'; Accent = @(4, 5); Exception = $true; Reason = 'Destructive-action convention; Punch red is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).' }
-    'critical-span|32'       = @{ Pair = 'semantic-red'; Accent = @(4); Exception = $true; Reason = 'Critical-interval convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).' }
-    'critical-milestone|32'  = @{ Pair = 'semantic-red'; Accent = @(4); Exception = $true; Reason = 'Critical-milestone convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).' }
-    'send-to-powerpoint|32'  = @{ Pair = 'semantic-red'; Accent = @(3); Exception = $true; Reason = '#E2665C is Kroll Punch, a Kroll secondary used as an approximation for PowerPoint red-orange, not a Microsoft brand hex; a written exception (owner ruling D5, 2026-12-08).' }
+    # --- affirmative: neutral mass + Forest Green accent (1 pair) ----------------
+    'validate|16'            = @{ Role = 'affirmative'; Accent = @(4, 5); Reason = '' }
 
-    # --- The one recorded 32 px exclusion (not one of the 28 named pairs) --------
-    # The plan's audit table lists `repair` at 16 px and table A omits it, but the
-    # shipped Fix split serves it at 32 px. Recolouring it would widen the owner-
-    # approved set from 28 to 29, so it keeps the neutral stroke and stays
-    # byte-identical; the manifest carries `excluded: true` with this reason.
-    'repair|32'              = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = 'Excluded from the approved two-tone set: plan table A names exactly 28 pairs and omits repair, while the shipped Fix split serves repair at 32 px. Keep the neutral stroke until an owner decision adds it.' }
+    # --- critical: neutral mass + Punch accent (2 slugs, 4 pairs) ----------------
+    'critical-span|32'       = @{ Role = 'critical'; Accent = @(4); Reason = '' }
+    'critical-milestone|32'  = @{ Role = 'critical'; Accent = @(4); Reason = '' }
+    'critical-span|16'       = @{ Role = 'critical'; Accent = @(4); Reason = '' }
+    'critical-milestone|16'  = @{ Role = 'critical'; Accent = @(4); Reason = '' }
 
-    # --- Every 16 px pair keeps the single neutral stroke (byte-identical) ------
-    'validate|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'add-activity|16'        = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'circle-dashed|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'span-delay|16'          = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'critical-span|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'procurement|16'         = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'add-milestone|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'critical-milestone|16'  = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'delineator|16'          = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'spacer|16'              = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'splitter|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'promote|16'             = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'demote|16'              = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'move-up|16'             = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'move-down|16'           = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'expand-all|16'          = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'collapse-all|16'        = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'chart-title|16'         = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'calendar|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'warnings|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'diagnostics|16'         = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'open-log|16'            = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'column-visible|16'      = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'column-hidden|16'       = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'cell-lock-closed|16'    = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'cell-lock-open|16'      = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'chart-lock-closed|16'   = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
-    'chart-lock-open|16'     = @{ Pair = 'neutral'; Accent = @(); Exception = $false; Reason = '' }
+    # --- solid-affirmative / solid-destructive: one hue, no accent --------------
+    'refresh-chart|32'       = @{ Role = 'solid-affirmative'; Accent = @(); Reason = '' }
+    'remove|32'              = @{ Role = 'solid-destructive'; Accent = @(); Reason = '' }
+
+    # --- system: neutral only, 16 px (14 pairs), each reason names its geometry --
+    'column-visible|16'      = @{ Role = 'system'; Accent = @(); Reason = 'The single tick carries the visible state; geometry alone, no colour.' }
+    'column-hidden|16'       = @{ Role = 'system'; Accent = @(); Reason = 'The single dash carries the hidden state; the tick''s absence, not a colour, is the signal.' }
+    'cell-lock-closed|16'    = @{ Role = 'system'; Accent = @(); Reason = 'The closed shackle meets the lock body, so the locked state is read from a closed loop.' }
+    'cell-lock-open|16'      = @{ Role = 'system'; Accent = @(); Reason = 'The open shackle ends short of the body; the visible gap is the unlocked state.' }
+    'chart-lock-closed|16'   = @{ Role = 'system'; Accent = @(); Reason = 'A closed shackle over the body, whose keyhole marks the chart''s shapes; the closed loop states locked.' }
+    'chart-lock-open|16'     = @{ Role = 'system'; Accent = @(); Reason = 'The same body and keyhole with an open shackle; only the gap differs from chart-lock-closed.' }
+    'warnings|16'            = @{ Role = 'system'; Accent = @(); Reason = 'The triangle with its exclamation stroke and dot states the warning; the mark, not a colour, carries it.' }
+    'promote|16'             = @{ Role = 'system'; Accent = @(); Reason = 'Three right-hand bars plus a left chevron: the chevron states the move, the bars the list it moves within.' }
+    'demote|16'              = @{ Role = 'system'; Accent = @(); Reason = 'The same three bars with a right chevron; direction alone separates it from promote.' }
+    'move-up|16'             = @{ Role = 'system'; Accent = @(); Reason = 'An up chevron on a vertical shaft; the direction is the whole affordance.' }
+    'move-down|16'           = @{ Role = 'system'; Accent = @(); Reason = 'A down chevron on the same shaft; the mirror of move-up and nothing else.' }
+    'expand-all|16'          = @{ Role = 'system'; Accent = @(); Reason = 'Two outward chevrons on one axis: top up, bottom down, the list opening.' }
+    'collapse-all|16'        = @{ Role = 'system'; Accent = @(); Reason = 'Two inward chevrons on the same axis, pointing at each other, the list closing.' }
+    'calendar|16'            = @{ Role = 'system'; Accent = @(); Reason = 'Two binding posts over a rounded frame with one header rule: the date-picker face.' }
 }
 
 # Positive guard: a table entry naming geometry that does not exist is a hard
@@ -742,16 +800,36 @@ foreach ($pair in $stateGlyphs) {
 $inkProblems = @()
 foreach ($pair in $pairs) {
     if (-not $ink.Contains($pair)) {
-        $inkProblems += "$pair has no ink entry"
+        $inkProblems += "Ink entry $pair is missing from the ink table"
     }
 }
 foreach ($pair in $ink.Keys) {
     if (-not $pairs.Contains($pair)) {
         $inkProblems += "ink entry $pair has no asset pair"
     }
+    $entry = $ink[$pair]
+    if (-not $entry.Contains('Role')) {
+        $inkProblems += "Ink entry $pair declares no role"
+    }
+    elseif ($inkRoleNames -notcontains $entry.Role) {
+        $inkProblems += "Ink entry $pair declares unknown role '$($entry.Role)'"
+    }
+    else {
+        $accentCount = @($entry.Accent).Count
+        if ($twoToneRoles -contains $entry.Role -and $accentCount -eq 0) {
+            $inkProblems += "Ink entry $pair is role '$($entry.Role)' and declares no accent geometry"
+        }
+        if ($solidRoles -contains $entry.Role -and $accentCount -ne 0) {
+            $inkProblems += "Ink entry $pair is a solid role and must declare no accent (has $accentCount)"
+        }
+        if ($entry.Role -eq 'system' -and $accentCount -ne 0) {
+            $inkProblems += "Ink entry $pair is a system role and must declare no accent (has $accentCount)"
+        }
+    }
+
     $parts = $pair.Split('|')
     $count = $glyphs[$parts[0]].Count
-    foreach ($index in $ink[$pair].Accent) {
+    foreach ($index in $entry.Accent) {
         if ($index -lt 1 -or $index -gt $count) {
             $inkProblems += "$pair names accent item $index outside 1..$count"
         }
@@ -773,8 +851,9 @@ foreach ($pair in $orderedPairs) {
     $slug = $parts[0]
     $size = [int]$parts[1]
     $entry = $ink[$pair]
-    $pairing = $pairings[$entry.Pair]
-    $inkKind = if ($entry.Accent.Count -gt 0) { 'TwoTone' } else { 'Single' }
+    $pairing = $pairings[$rolePairs[$entry.Role]]
+    $hasAccent = @($entry.Accent).Count -gt 0
+    $inkKind = if ($hasAccent) { 'TwoTone' } else { 'Single' }
     foreach ($palette in @('light', 'dark')) {
         $theme = if ($palette -eq 'light') { 'Light' } else { 'Dark' }
         $roles = $pairing[$theme]
@@ -789,20 +868,20 @@ foreach ($pair in $orderedPairs) {
         $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         Write-Host ('wrote {0} ({1} bytes)' -f $file.Name, $file.Length)
 
+        $systemCategory = if ($entry.Role -eq 'system') { $systemCategoryBySlug[$slug] } else { $null }
         $assetRecords.Add([ordered]@{
-                slug        = $slug
-                size        = $size
-                palette     = $palette
-                ink         = $inkKind
-                pair        = $entry.Pair
-                primaryRole = $primaryRole
-                accentRole  = $accentRole
-                primaryHex  = ('#{0:X2}{1:X2}{2:X2}' -f $primaryRgb[0], $primaryRgb[1], $primaryRgb[2])
-                accentHex   = ('#{0:X2}{1:X2}{2:X2}' -f $accentRgb[0], $accentRgb[1], $accentRgb[2])
-                exception   = [bool]$entry.Exception
-                excluded    = [bool]($size -eq 32 -and $entry.Accent.Count -eq 0)
-                reason      = $entry.Reason
-                sha256      = $hash
+                slug           = $slug
+                size           = $size
+                palette        = $palette
+                role           = $entry.Role
+                ink            = $inkKind
+                primaryRole    = $primaryRole
+                accentRoles    = @(if ($hasAccent) { $accentRole } else { })
+                primaryHex     = ('#{0:X2}{1:X2}{2:X2}' -f $primaryRgb[0], $primaryRgb[1], $primaryRgb[2])
+                accentHexes    = @(if ($hasAccent) { '#{0:X2}{1:X2}{2:X2}' -f $accentRgb[0], $accentRgb[1], $accentRgb[2] } else { })
+                systemCategory = $systemCategory
+                reason         = $entry.Reason
+                sha256         = $hash
             })
         $written++
     }
@@ -862,8 +941,13 @@ if ($Verify) {
 }
 
 $manifest = [ordered]@{
-    version          = 1
+    version          = 3
     channelTolerance = 12
+    contrastFloor    = 3.0
+    surfaceBands     = [ordered]@{
+        light = @('#FFFFFF', '#F3F2F1')
+        dark  = @('#333333', '#000000')
+    }
     assets           = @($assetRecords)
 }
 Set-Content -LiteralPath $manifestPath -Value ($manifest | ConvertTo-Json -Depth 5) -Encoding utf8NoBOM

@@ -18,12 +18,13 @@
       3. the manifest has exactly one entry per committed slug/size/palette and
          exactly one committed PNG per entry; a committed PNG with no entry is an
          orphan, and a catalogue/state-derived asset with no entry is a failure;
-      4. the declared set: every 16 px asset is Single, every 32 px asset is
-         TwoTone unless it carries the written exclusion reason, and the six
-         tick/dash and padlock state slugs exist only at 16 px as Single;
+      4. the declared set: every asset declares one of the six roles; the three
+         two-tone roles carry exactly one accent, the 14 system slugs stay Single
+         neutral at 16 px, and `refresh-chart`/`remove` are the only solids;
       5. the declared colours: every role is in the approved source table, every
-         hex is that role's hex, and Punch appears only on the four written
-         exceptions;
+         hex is that role's hex, the accent is a member of the closed accent set
+         for its palette, the primary mass is the palette's neutral, and every
+         declared ink clears the 3.0 floor against that asset's own surface band;
       6. the ink: every non-transparent pixel lies on the declared
          primary-to-accent RGB segment within the channel tolerance, so declared
          colours are the only source and antialiased blends are permitted;
@@ -69,39 +70,98 @@ Add-Type -AssemblyName System.Drawing
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $channelTolerance = 12
-$manifestVersion = 1
+$manifestVersion = 3
+$contrastFloor = 3.0
+
+# The declared surface band per palette (Revision 6.1). R1 measures every declared ink
+# against both endpoints of the asset's own band and takes the minimum. These endpoints
+# are an Office-version assumption the live gate records per theme; they are not a
+# sampled measurement and no Office documentation is cited for them.
+$surfaceBands = [ordered]@{
+    light = @('#FFFFFF', '#F3F2F1')
+    dark  = @('#333333', '#000000')
+}
 
 # The only colour sources an icon may declare. A role outside this table is a
 # tertiary brand colour or a chart activity token, and is refused. The hex on the
 # right is the declared source: a manifest that pairs a role with any other hex
 # fails, so the file cannot quietly introduce a new colour.
 $approvedRoles = [ordered]@{
-    'neutral-light' = '#1F1F1F'
-    'neutral-dark'  = '#F2F2F2'
-    'kroll-blue'    = '#14487F'
-    'sky-blue'      = '#4C9FC8'
-    'kroll-green'   = '#43B049'
-    'lime-green'    = '#C4D600'
-    'punch'         = '#E2665C'
+    'neutral-light'     = '#1F1F1F'
+    'neutral-dark'      = '#F2F2F2'
+    'kroll-blue'        = '#14487F'
+    'sky-blue'          = '#4C9FC8'
+    'forest-green'      = '#215732'
+    'forest-green-lift' = '#46B56A'
+    'punch'             = '#D95C52'
 }
 
-# The closed approved-pairing set (owner ruling D5, 2026-12-08). `semantic-red`
-# is legal only as an exception with a written reason.
-$approvedTwoTonePairs = @('kroll-blue-sky-blue', 'kroll-green-lime')
-$exceptionKeys = @('critical-milestone|32', 'critical-span|32', 'remove|32', 'send-to-powerpoint|32')
+# The six roles, the three that carry an accent and the two solids (Revision 5.3/6.6).
+# A slug outside the system and solid allowlists must be one of the three two-tone roles.
+$allRoles = @(
+    'general'
+    'affirmative'
+    'critical'
+    'system'
+    'solid-affirmative'
+    'solid-destructive'
+)
+$twoToneRoles = @('general', 'affirmative', 'critical')
+$solidRoles = @('solid-affirmative', 'solid-destructive')
 
-# The closed approved-exclusion set (owner ruling D5, 2026-12-08): exactly the one
-# 32 px Single asset allowed to skip the two-tone rule. Adding another requires
-# editing this gate deliberately, so an icon cannot opt out with a written reason.
-$excludedKeys = @('repair|32')
-$singleOnlySlugs = @(
+# The neutral mass each palette requires for a non-solid role, and the closed accent
+# set with the palette membership of each member.
+$neutralRamp = @{
+    light = 'neutral-light'
+    dark  = 'neutral-dark'
+}
+$accentRoles = @('kroll-blue', 'sky-blue', 'forest-green', 'forest-green-lift', 'punch')
+$accentMemberPalettes = @{
+    'kroll-blue'        = 'light'
+    'sky-blue'          = 'dark'
+    'forest-green'      = 'light'
+    'forest-green-lift' = 'dark'
+    'punch'             = 'both'
+}
+
+# The closed system and solid allowlists, exact-set tested both ways (Revision 5.5/5.4.2).
+$systemSlugs = @(
     'column-visible'
     'column-hidden'
     'cell-lock-closed'
     'cell-lock-open'
     'chart-lock-closed'
     'chart-lock-open'
+    'warnings'
+    'promote'
+    'demote'
+    'move-up'
+    'move-down'
+    'expand-all'
+    'collapse-all'
+    'calendar'
 )
+$solidSlugs = @('refresh-chart', 'remove')
+$systemCategories = @('state', 'affordance')
+
+# The geometry token each system reason must name (Revision 6.5). A system slug absent
+# from this map fails, so a fifteenth system asset cannot arrive without a reason rule.
+$systemReasonTokens = [ordered]@{
+    'column-visible'    = 'tick'
+    'column-hidden'     = 'dash'
+    'cell-lock-closed'  = 'shackle'
+    'cell-lock-open'    = 'shackle'
+    'chart-lock-closed' = 'keyhole'
+    'chart-lock-open'   = 'keyhole'
+    'warnings'          = 'triangle'
+    'promote'           = 'chevron'
+    'demote'            = 'chevron'
+    'move-up'           = 'shaft'
+    'move-down'         = 'shaft'
+    'expand-all'        = 'chevron'
+    'collapse-all'      = 'chevron'
+    'calendar'          = 'frame'
+}
 
 function ConvertTo-Rgb {
     [CmdletBinding()]
@@ -117,26 +177,314 @@ function ConvertTo-Rgb {
         [Convert]::ToInt32($Hex.Substring(5, 2), 16))
 }
 
-function Test-PairLegality {
+function Get-RelativeLuminance {
+    [CmdletBinding()]
+    param([string]$Hex)
+
+    $rgb = ConvertTo-Rgb -Hex $Hex
+    if ($null -eq $rgb) {
+        return $null
+    }
+
+    $linear = foreach ($value in $rgb) {
+        $channel = $value / 255.0
+        if ($channel -le 0.03928) { $channel / 12.92 }
+        else { [Math]::Pow(($channel + 0.055) / 1.055, 2.4) }
+    }
+
+    return 0.2126 * $linear[0] + 0.7152 * $linear[1] + 0.0722 * $linear[2]
+}
+
+function ConvertTo-LStar {
+    [CmdletBinding()]
+    param([string]$Hex)
+
+    $luminance = Get-RelativeLuminance -Hex $Hex
+    if ($null -eq $luminance) {
+        return $null
+    }
+
+    if ($luminance -gt 0.008856) {
+        return 116 * [Math]::Pow($luminance, 1.0 / 3.0) - 16
+    }
+
+    return 903.3 * $luminance
+}
+
+function Get-ContrastRatio {
     [CmdletBinding()]
     param(
-        [string]$Pair,
-        [bool]$Exception,
-        [string]$Reason
+        [string]$Foreground,
+        [string]$Background
     )
 
-    if ($Exception) {
-        if ([string]::IsNullOrWhiteSpace($Reason)) {
-            return "exception pair '$Pair' carries no written reason"
+    $foregroundLuminance = Get-RelativeLuminance -Hex $Foreground
+    $backgroundLuminance = Get-RelativeLuminance -Hex $Background
+    if ($null -eq $foregroundLuminance -or $null -eq $backgroundLuminance) {
+        return $null
+    }
+
+    return ([Math]::Max($foregroundLuminance, $backgroundLuminance) + 0.05) /
+        ([Math]::Min($foregroundLuminance, $backgroundLuminance) + 0.05)
+}
+
+function Get-AccentRoleList {
+    [CmdletBinding()]
+    param($Asset)
+
+    # The leading comma keeps a one-element result an array, so a caller's .Count
+    # stays valid under Set-StrictMode -Version Latest.
+    return ,@($Asset.accentRoles | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+
+function Get-AccentHexList {
+    [CmdletBinding()]
+    param($Asset)
+
+    return ,@($Asset.accentHexes | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+
+function Test-DeclaredRole {
+    [CmdletBinding()]
+    param($Asset)
+
+    $label = '{0}-{1}-{2}' -f $Asset.slug, $Asset.palette, $Asset.size
+    $role = [string]$Asset.role
+    if ([string]::IsNullOrWhiteSpace($role)) {
+        return "$label declares no role"
+    }
+    if ($allRoles -notcontains $role) {
+        return "$label declares role '$role'"
+    }
+
+    $accentCount = (Get-AccentRoleList -Asset $Asset).Count
+    if ($twoToneRoles -contains $role -and $accentCount -ne 1) {
+        return "$label`: $role asset carries no accent"
+    }
+    if (($solidRoles -contains $role -or $role -eq 'system') -and $accentCount -ne 0) {
+        return "$label`: $role asset must carry no accent (has $accentCount)"
+    }
+
+    $expectedInk = if ($accentCount -eq 1) { 'TwoTone' } else { 'Single' }
+    if ($Asset.ink -ne $expectedInk) {
+        return "$label declares ink '$($Asset.ink)' with $accentCount accent role(s)"
+    }
+
+    if ($role -eq 'system') {
+        if ($systemCategories -notcontains $Asset.systemCategory) {
+            return "$label`: system category '$($Asset.systemCategory)' is not in {state, affordance}"
+        }
+    }
+    elseif (-not [string]::IsNullOrEmpty([string]$Asset.systemCategory)) {
+        return "$label declares system category '$($Asset.systemCategory)' outside the system set"
+    }
+
+    if ($systemSlugs -contains $Asset.slug -and $role -ne 'system') {
+        return "$label`: system slug declares role '$role'"
+    }
+    if ($solidSlugs -contains $Asset.slug -and $solidRoles -notcontains $role) {
+        return "$label`: solid slug declares role '$role'"
+    }
+    $isSystemSlug = $systemSlugs -contains $Asset.slug
+    $isSolidSlug = $solidSlugs -contains $Asset.slug
+    if (-not $isSystemSlug -and -not $isSolidSlug -and $twoToneRoles -notcontains $role) {
+        return "$label`: slug is neither system nor solid but declares role '$role'"
+    }
+
+    return $null
+}
+
+function Test-AccentRole {
+    [CmdletBinding()]
+    param($Asset)
+
+    $label = '{0}-{1}-{2}' -f $Asset.slug, $Asset.palette, $Asset.size
+    $family = @{
+        'general'     = @('kroll-blue', 'sky-blue')
+        'affirmative' = @('forest-green', 'forest-green-lift')
+        'critical'    = @('punch')
+    }
+    foreach ($role in (Get-AccentRoleList -Asset $Asset)) {
+        if ($accentRoles -notcontains $role) {
+            return "$label`: accent '$role' is not in the closed accent set {$($accentRoles -join ', ')}"
+        }
+        $membership = $accentMemberPalettes[$role]
+        if ($membership -ne 'both' -and $membership -ne $Asset.palette) {
+            return "$label`: accent '$role' is not a $($Asset.palette) member"
+        }
+        if ($family.ContainsKey([string]$Asset.role) -and $family[[string]$Asset.role] -notcontains $role) {
+            return "$label`: accent '$role' is not the $($Asset.role) accent"
+        }
+    }
+
+    return $null
+}
+
+function Test-NeutralRamp {
+    [CmdletBinding()]
+    param($Asset)
+
+    $label = '{0}-{1}-{2}' -f $Asset.slug, $Asset.palette, $Asset.size
+    if ($solidRoles -contains $Asset.role) {
+        $expected = if ($Asset.role -eq 'solid-affirmative') {
+            if ($Asset.palette -eq 'light') { 'forest-green' } else { 'forest-green-lift' }
+        }
+        else { 'punch' }
+        if ($Asset.primaryRole -ne $expected) {
+            return "$label`: $($Asset.role) primary '$($Asset.primaryRole)' is not '$expected'"
         }
         return $null
     }
 
-    if ($approvedTwoTonePairs -contains $Pair) {
+    $expectedNeutral = $neutralRamp[$Asset.palette]
+    if ($Asset.primaryRole -ne $expectedNeutral) {
+        return "$label`: primary '$($Asset.primaryRole)' is not in the neutral ramp {$expectedNeutral}"
+    }
+
+    return $null
+}
+
+function Test-SingleAccent {
+    [CmdletBinding()]
+    param($Asset)
+
+    $label = '{0}-{1}-{2}' -f $Asset.slug, $Asset.palette, $Asset.size
+    $accentCount = (Get-AccentRoleList -Asset $Asset).Count
+    if ($accentCount -gt 1) {
+        return "$label`: asset carries $accentCount accent roles (max 1)"
+    }
+
+    return $null
+}
+
+function Test-AccentContrast {
+    [CmdletBinding()]
+    param($Asset)
+
+    $label = '{0}-{1}-{2}' -f $Asset.slug, $Asset.palette, $Asset.size
+    $band = $surfaceBands[$Asset.palette]
+    if ($null -eq $band) {
+        return "$label`: palette '$($Asset.palette)' has no declared surface band"
+    }
+
+    $inks = @($Asset.primaryHex) + (Get-AccentHexList -Asset $Asset)
+    $worst = $null
+    $worstInk = $null
+    $worstSurface = $null
+    foreach ($ink in $inks) {
+        foreach ($surface in $band) {
+            $ratio = Get-ContrastRatio -Foreground $ink -Background $surface
+            if ($null -eq $ratio) {
+                return "$label`: '$ink' or '$surface' is not #RRGGBB"
+            }
+            if ($null -eq $worst -or $ratio -lt $worst) {
+                $worst = $ratio
+                $worstInk = $ink
+                $worstSurface = $surface
+            }
+        }
+    }
+
+    if ($worst -lt $contrastFloor) {
+        return ('{0}: ink {1} measures {2:N2} against {3}, below the {4:N1} floor' -f
+            $label, $worstInk, $worst, $worstSurface, $contrastFloor)
+    }
+
+    return $null
+}
+
+function Test-InkSeparation {
+    [CmdletBinding()]
+    param(
+        [string]$PrimaryRole,
+        [string]$AccentRole,
+        [string]$PrimaryHex,
+        [string]$AccentHex
+    )
+
+    if ([string]::IsNullOrWhiteSpace($AccentHex)) {
         return $null
     }
 
-    return "unapproved two-tone pair '$Pair'"
+    $primaryIsNeutral = $PrimaryRole -eq 'neutral-light' -or $PrimaryRole -eq 'neutral-dark'
+    $accentIsNeutral = $AccentRole -eq 'neutral-light' -or $AccentRole -eq 'neutral-dark'
+    if (-not $primaryIsNeutral -and -not $accentIsNeutral) {
+        return $null
+    }
+
+    $primaryLStar = ConvertTo-LStar -Hex $PrimaryHex
+    $accentLStar = ConvertTo-LStar -Hex $AccentHex
+    if ($null -eq $primaryLStar -or $null -eq $accentLStar) {
+        return "ink separation cannot be measured from '$PrimaryHex' and '$AccentHex'"
+    }
+
+    $gap = [Math]::Abs($primaryLStar - $accentLStar)
+    if ($gap -ge 15) {
+        return $null
+    }
+
+    return ('ink separation is {0:N1} L*, below the 15 L* floor (primary ''{1}'', accent ''{2}'')' -f
+        $gap, $PrimaryRole, $AccentRole)
+}
+
+function Test-SystemReason {
+    [CmdletBinding()]
+    param($Asset)
+
+    if ($Asset.role -ne 'system') {
+        return $null
+    }
+
+    $label = '{0}-{1}-{2}' -f $Asset.slug, $Asset.palette, $Asset.size
+    $reason = [string]$Asset.reason
+    if ([string]::IsNullOrWhiteSpace($reason)) {
+        return "$label`: system reason is empty"
+    }
+
+    $token = $systemReasonTokens[$Asset.slug]
+    if ($null -eq $token) {
+        return "$label`: system slug '$($Asset.slug)' has no reason token rule"
+    }
+    if ($reason.Trim().Length -lt 20) {
+        return "$label`: system reason is shorter than 20 characters"
+    }
+    if ($reason -notmatch [regex]::Escape($token)) {
+        return "$label`: system reason does not name its geometry ('$token')"
+    }
+
+    return $null
+}
+
+function Test-SystemSet {
+    [CmdletBinding()]
+    param([string[]]$Slugs)
+
+    $actual = [string[]]@($Slugs | Sort-Object -Unique)
+    [Array]::Sort($actual, [System.StringComparer]::Ordinal)
+    $expected = [string[]]$systemSlugs.Clone()
+    [Array]::Sort($expected, [System.StringComparer]::Ordinal)
+
+    if (($actual -join ',') -ne ($expected -join ',')) {
+        return ('system set is [{0}], expected [{1}]' -f ($actual -join ','), ($expected -join ','))
+    }
+
+    return $null
+}
+
+function Test-SolidSet {
+    [CmdletBinding()]
+    param([string[]]$Slugs)
+
+    $actual = [string[]]@($Slugs | Sort-Object -Unique)
+    [Array]::Sort($actual, [System.StringComparer]::Ordinal)
+    $expected = [string[]]$solidSlugs.Clone()
+    [Array]::Sort($expected, [System.StringComparer]::Ordinal)
+
+    if (($actual -join ',') -ne ($expected -join ',')) {
+        return ('solid set is [{0}], expected [{1}]' -f ($actual -join ','), ($expected -join ','))
+    }
+
+    return $null
 }
 
 function Test-DeclaredInk {
@@ -156,39 +504,6 @@ function Test-DeclaredInk {
         $problems.Add("$label declares ink '$($Asset.ink)'")
     }
 
-    if ($Asset.size -eq 16 -and $Asset.ink -ne 'Single') {
-        $problems.Add("$label is 16 px and must be Single")
-    }
-    if ($Asset.size -eq 32 -and $Asset.ink -eq 'TwoTone') {
-        $pairProblem = Test-PairLegality -Pair $Asset.pair -Exception ([bool]$Asset.exception) -Reason $Asset.reason
-        if ($null -ne $pairProblem) {
-            $problems.Add("$label`: $pairProblem")
-        }
-    }
-    if ($Asset.size -eq 32 -and $Asset.ink -eq 'Single') {
-        if ([string]::IsNullOrWhiteSpace($Asset.reason)) {
-            $problems.Add("$label is a 32 px Single with no exclusion reason")
-        }
-        if (-not $Asset.excluded) {
-            $problems.Add("$label is a 32 px Single but is not declared excluded")
-        }
-    }
-    if ($Asset.size -eq 16 -and $Asset.excluded) {
-        $problems.Add("$label is 16 px and cannot be an exclusion")
-    }
-    if ($Asset.ink -eq 'Single' -and $Asset.pair -ne 'neutral') {
-        $problems.Add("$label is Single but declares pair '$($Asset.pair)'")
-    }
-    if ($Asset.ink -eq 'Single' -and $Asset.exception) {
-        $problems.Add("$label is Single and cannot be an exception")
-    }
-    if ($Asset.ink -eq 'Single' -and $Asset.accentRole -ne $Asset.primaryRole) {
-        $problems.Add("$label is Single but its accent role differs from its primary role")
-    }
-    if ($Asset.ink -eq 'TwoTone' -and $Asset.accentRole -eq $Asset.primaryRole) {
-        $problems.Add("$label is TwoTone but both roles are '$($Asset.primaryRole)'")
-    }
-
     $primarySource = $approvedRoles[$Asset.primaryRole]
     if ($null -eq $primarySource) {
         $problems.Add("$label declares primary role '$($Asset.primaryRole)'")
@@ -197,58 +512,45 @@ function Test-DeclaredInk {
         $problems.Add("$label declares primary hex $($Asset.primaryHex) for role '$($Asset.primaryRole)' (expected $primarySource)")
     }
 
-    $accentSource = $approvedRoles[$Asset.accentRole]
-    if ($null -eq $accentSource) {
-        $problems.Add("$label declares accent role '$($Asset.accentRole)'")
+    $accentRoleList = Get-AccentRoleList -Asset $Asset
+    $accentHexList = Get-AccentHexList -Asset $Asset
+    if ($accentRoleList.Count -ne $accentHexList.Count) {
+        $problems.Add("$label declares $($accentRoleList.Count) accent role(s) and $($accentHexList.Count) accent hex(es)")
     }
-    elseif ($Asset.accentHex -ne $accentSource) {
-        $problems.Add("$label declares accent hex $($Asset.accentHex) for role '$($Asset.accentRole)' (expected $accentSource)")
+    for ($index = 0; $index -lt [Math]::Min($accentRoleList.Count, $accentHexList.Count); $index++) {
+        $role = $accentRoleList[$index]
+        $source = $approvedRoles[$role]
+        if ($null -eq $source) {
+            $problems.Add("$label declares accent role '$role'")
+        }
+        elseif ($accentHexList[$index] -ne $source) {
+            $problems.Add("$label declares accent hex $($accentHexList[$index]) for role '$role' (expected $source)")
+        }
     }
 
-    if (($Asset.primaryRole -eq 'punch' -or $Asset.accentRole -eq 'punch') -and -not $Asset.exception) {
-        $problems.Add("$label carries Punch without being a written exception")
-    }
-    if ($Asset.exception -and $Asset.pair -ne 'semantic-red') {
-        $problems.Add("$label is an exception outside the semantic-red pair")
+    foreach ($problem in @(
+            (Test-DeclaredRole -Asset $Asset),
+            (Test-AccentRole -Asset $Asset),
+            (Test-NeutralRamp -Asset $Asset),
+            (Test-SingleAccent -Asset $Asset),
+            (Test-AccentContrast -Asset $Asset),
+            (Test-SystemReason -Asset $Asset))) {
+        if ($null -ne $problem) {
+            $problems.Add($problem)
+        }
     }
 
-    if ($singleOnlySlugs -contains $Asset.slug -and ($Asset.size -ne 16 -or $Asset.ink -ne 'Single')) {
-        $problems.Add("$label must be the 16 px single-colour state glyph")
+    for ($index = 0; $index -lt [Math]::Min($accentRoleList.Count, $accentHexList.Count); $index++) {
+        $problem = Test-InkSeparation -PrimaryRole $Asset.primaryRole `
+            -AccentRole $accentRoleList[$index] `
+            -PrimaryHex $Asset.primaryHex `
+            -AccentHex $accentHexList[$index]
+        if ($null -ne $problem) {
+            $problems.Add("$label`: $problem")
+        }
     }
 
     return $problems
-}
-
-function Test-ExceptionSet {
-    [CmdletBinding()]
-    param([string[]]$Keys)
-
-    $actual = [string[]]@($Keys | Sort-Object -Unique)
-    [Array]::Sort($actual, [System.StringComparer]::Ordinal)
-    $expected = [string[]]$exceptionKeys.Clone()
-    [Array]::Sort($expected, [System.StringComparer]::Ordinal)
-
-    if (($actual -join ',') -ne ($expected -join ',')) {
-        return ('exception set is [{0}], expected [{1}]' -f ($actual -join ','), ($expected -join ','))
-    }
-
-    return $null
-}
-
-function Test-ExcludedSet {
-    [CmdletBinding()]
-    param([string[]]$Keys)
-
-    $actual = [string[]]@($Keys | Sort-Object -Unique)
-    [Array]::Sort($actual, [System.StringComparer]::Ordinal)
-    $expected = [string[]]$excludedKeys.Clone()
-    [Array]::Sort($expected, [System.StringComparer]::Ordinal)
-
-    if (($actual -join ',') -ne ($expected -join ',')) {
-        return ('excluded set is [{0}], expected [{1}]' -f ($actual -join ','), ($expected -join ','))
-    }
-
-    return $null
 }
 
 function Test-GlyphInk {
@@ -482,47 +784,59 @@ try {
             [string]$Slug = 'add-activity',
             [int]$Size = 32,
             [string]$Palette = 'light',
+            [string]$Role = 'general',
             [string]$Ink = 'TwoTone',
-            [string]$Pair = 'kroll-blue-sky-blue',
-            [string]$PrimaryRole = 'kroll-blue',
-            [string]$AccentRole = 'sky-blue',
-            [string]$PrimaryHex = '#14487F',
-            [string]$AccentHex = '#4C9FC8',
-            [bool]$Exception = $false,
-            [bool]$Excluded = $false,
+            [string]$PrimaryRole = 'neutral-light',
+            [string[]]$AccentRoles = @('kroll-blue'),
+            [string]$PrimaryHex = '#1F1F1F',
+            [string[]]$AccentHexes = @('#14487F'),
+            [string]$SystemCategory = $null,
             [string]$Reason = ''
         )
 
         return [pscustomobject]@{
-            slug        = $Slug
-            size        = $Size
-            palette     = $Palette
-            ink         = $Ink
-            pair        = $Pair
-            primaryRole = $PrimaryRole
-            accentRole  = $AccentRole
-            primaryHex  = $PrimaryHex
-            accentHex   = $AccentHex
-            exception   = $Exception
-            excluded    = $Excluded
-            reason      = $Reason
+            slug           = $Slug
+            size           = $Size
+            palette        = $Palette
+            role           = $Role
+            ink            = $Ink
+            primaryRole    = $PrimaryRole
+            accentRoles    = $AccentRoles
+            primaryHex     = $PrimaryHex
+            accentHexes    = $AccentHexes
+            systemCategory = $SystemCategory
+            reason         = $Reason
         }
     }
 
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset)).Count -ne 0) {
-        $selfTestFailures.Add('a correct two-tone declaration was rejected')
+    # --- Declared role, neutral ramp, accent membership and count ----------------
+    $correctProblems = @(Test-DeclaredInk -Asset (Get-TestAsset))
+    if ($correctProblems.Count -ne 0) {
+        $selfTestFailures.Add('a correct two-tone declaration was rejected: ' + ($correctProblems -join ' | '))
     }
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Size 16 -Ink 'TwoTone')).Count -eq 0) {
-        $selfTestFailures.Add('a 16 px TwoTone declaration passed')
+    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Role '')).Count -eq 0) {
+        $selfTestFailures.Add('an asset with no role passed')
     }
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Ink 'Single' -Pair 'neutral' -AccentRole 'kroll-blue')).Count -eq 0) {
-        $selfTestFailures.Add('a Single declaration with a different accent role passed')
+    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Ink 'Single' -AccentRoles @() -AccentHexes @())).Count -eq 0) {
+        $selfTestFailures.Add('a general asset with no accent passed')
     }
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Size 32 -Ink 'Single' -Pair 'neutral' -PrimaryRole 'neutral-light' -AccentRole 'neutral-light' -PrimaryHex '#1F1F1F' -AccentHex '#1F1F1F')).Count -eq 0) {
-        $selfTestFailures.Add('a 32 px Single with no exclusion reason passed')
+    if ($null -eq (Test-SingleAccent -Asset (Get-TestAsset -AccentRoles @('kroll-blue', 'forest-green') -AccentHexes @('#14487F', '#215732')))) {
+        $selfTestFailures.Add('an asset carrying two accents passed')
     }
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Size 32 -Ink 'Single' -Pair 'neutral' -PrimaryRole 'neutral-light' -AccentRole 'neutral-light' -PrimaryHex '#1F1F1F' -AccentHex '#1F1F1F' -Excluded $true -Reason 'recorded exclusion')).Count -ne 0) {
-        $selfTestFailures.Add('a recorded 32 px Single exclusion was rejected')
+    if ($null -eq (Test-AccentRole -Asset (Get-TestAsset -AccentRoles @('lime-green') -AccentHexes @('#C4D600')))) {
+        $selfTestFailures.Add('a retired lime accent passed the closed set')
+    }
+    if ($null -eq (Test-NeutralRamp -Asset (Get-TestAsset -PrimaryRole 'kroll-blue' -PrimaryHex '#14487F'))) {
+        $selfTestFailures.Add('a chromatic primary passed the neutral ramp')
+    }
+    if ($null -eq (Test-AccentRole -Asset (Get-TestAsset -AccentRoles @('sky-blue') -AccentHexes @('#4C9FC8')))) {
+        $selfTestFailures.Add('sky-blue passed as a light member')
+    }
+    if ($null -eq (Test-AccentContrast -Asset (Get-TestAsset -AccentRoles @('sky-blue') -AccentHexes @('#4C9FC8')))) {
+        $selfTestFailures.Add('sky-blue passed the light contrast floor')
+    }
+    if ($null -eq (Test-AccentRole -Asset (Get-TestAsset -Role 'affirmative' -AccentRoles @('kroll-blue') -AccentHexes @('#14487F')))) {
+        $selfTestFailures.Add('a general blue accent passed as the affirmative accent')
     }
     if (@(Test-DeclaredInk -Asset (Get-TestAsset -PrimaryRole 'light-blue' -PrimaryHex '#6AA6D8')).Count -eq 0) {
         $selfTestFailures.Add('a tertiary role passed')
@@ -530,34 +844,112 @@ try {
     if (@(Test-DeclaredInk -Asset (Get-TestAsset -PrimaryHex '#00B0F0')).Count -eq 0) {
         $selfTestFailures.Add('an activity token hex passed')
     }
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Pair 'tertiary-purple')).Count -eq 0) {
-        $selfTestFailures.Add('an unapproved pair without a reason passed')
+    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Slug 'column-visible' -Size 16 -Ink 'TwoTone' -AccentRoles @('kroll-blue') -AccentHexes @('#14487F') -SystemCategory 'state' -Reason 'The single tick carries the visible state.')).Count -eq 0) {
+        $selfTestFailures.Add('a system slug carrying an accent passed')
     }
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Pair 'semantic-red' -PrimaryRole 'punch' -PrimaryHex '#E2665C' -Exception $true -Reason '')).Count -eq 0) {
-        $selfTestFailures.Add('an exception pair with no written reason passed')
+    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Slug 'remove' -Role 'critical' -AccentRoles @('punch') -AccentHexes @('#D95C52'))).Count -eq 0) {
+        $selfTestFailures.Add('remove declared two-tone passed')
     }
-    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Pair 'kroll-blue-sky-blue' -PrimaryRole 'punch' -PrimaryHex '#E2665C')).Count -eq 0) {
-        $selfTestFailures.Add('Punch without an exception passed')
+    if (@(Test-DeclaredInk -Asset (Get-TestAsset -Slug 'refresh-chart' -Role 'general')).Count -eq 0) {
+        $selfTestFailures.Add('refresh-chart declared neutral passed')
     }
-
-    if ($null -ne (Test-ExceptionSet -Keys $exceptionKeys)) {
-        $selfTestFailures.Add('the approved exception set was rejected')
-    }
-    if ($null -eq (Test-ExceptionSet -Keys @('remove|32', 'critical-span|32', 'critical-milestone|32'))) {
-        $selfTestFailures.Add('a three-entry exception set passed')
-    }
-    if ($null -eq (Test-ExceptionSet -Keys ($exceptionKeys + 'paste|32'))) {
-        $selfTestFailures.Add('a five-entry exception set passed')
+    $correct16Problems = @(Test-DeclaredInk -Asset (Get-TestAsset -Size 16))
+    if ($correct16Problems.Count -ne 0) {
+        $selfTestFailures.Add('a correct 16 px general two-tone declaration was rejected: ' + ($correct16Problems -join ' | '))
     }
 
-    if ($null -ne (Test-ExcludedSet -Keys $excludedKeys)) {
-        $selfTestFailures.Add('the approved excluded set was rejected')
+    # --- The 3.0 contrast floor (Revision 6.3) -----------------------------------
+    if ((Get-ContrastRatio -Foreground '#E2665C' -Background '#F3F2F1') -ge $contrastFloor) {
+        $selfTestFailures.Add('the retired #E2665C passed the 3.0 floor')
     }
-    if ($null -eq (Test-ExcludedSet -Keys ($excludedKeys + 'paste|32'))) {
-        $selfTestFailures.Add('a two-entry excluded set passed')
+    foreach ($palette in @('light', 'dark')) {
+        foreach ($surface in $surfaceBands[$palette]) {
+            if ((Get-ContrastRatio -Foreground '#D95C52' -Background $surface) -lt $contrastFloor) {
+                $selfTestFailures.Add("the Punch red failed against $surface")
+            }
+        }
     }
-    if ($null -eq (Test-ExcludedSet -Keys @('add-activity|32'))) {
-        $selfTestFailures.Add('a different single excluded key passed')
+    if ((Get-ContrastRatio -Foreground '#D95C52' -Background '#E1E1E1') -ge $contrastFloor) {
+        $selfTestFailures.Add('the Punch red passed a surface below its numeric break point')
+    }
+    if ((Get-ContrastRatio -Foreground '#4C9FC8' -Background '#F3F2F1') -ge $contrastFloor) {
+        $selfTestFailures.Add('sky-blue passed the light band')
+    }
+
+    # --- Ink separation (Revision 6.4) -------------------------------------------
+    if ($null -eq (Test-InkSeparation -PrimaryRole 'neutral-light' -AccentRole 'neutral-light' -PrimaryHex '#1F1F1F' -AccentHex '#3A3A3A')) {
+        $selfTestFailures.Add('a 12.6 L* separation passed the 15 L* floor')
+    }
+    if ($null -ne (Test-InkSeparation -PrimaryRole 'neutral-light' -AccentRole 'sky-blue' -PrimaryHex '#1F1F1F' -AccentHex '#4C9FC8')) {
+        $selfTestFailures.Add('a 50.3 L* separation was rejected')
+    }
+    if ($null -ne (Test-InkSeparation -PrimaryRole 'neutral-light' -AccentRole 'kroll-blue' -PrimaryHex '#1F1F1F' -AccentHex '#14487F')) {
+        $selfTestFailures.Add('the shipped 18.4 L* minimum was rejected')
+    }
+
+    # --- The fourteen system reasons (Revision 6.5) ------------------------------
+    $systemReasonSamples = [ordered]@{
+        'column-visible'    = 'The single tick carries the visible state; geometry alone, no colour.'
+        'column-hidden'     = 'The single dash carries the hidden state; the tick''s absence, not a colour, is the signal.'
+        'cell-lock-closed'  = 'The closed shackle meets the lock body, so the locked state is read from a closed loop.'
+        'cell-lock-open'    = 'The open shackle ends short of the body; the visible gap is the unlocked state.'
+        'chart-lock-closed' = 'A closed shackle over the body, whose keyhole marks the chart''s shapes; the closed loop states locked.'
+        'chart-lock-open'   = 'The same body and keyhole with an open shackle; only the gap differs from chart-lock-closed.'
+        'warnings'          = 'The triangle with its exclamation stroke and dot states the warning; the mark, not a colour, carries it.'
+        'promote'           = 'Three right-hand bars plus a left chevron: the chevron states the move, the bars the list it moves within.'
+        'demote'            = 'The same three bars with a right chevron; direction alone separates it from promote.'
+        'move-up'           = 'An up chevron on a vertical shaft; the direction is the whole affordance.'
+        'move-down'         = 'A down chevron on the same shaft; the mirror of move-up and nothing else.'
+        'expand-all'        = 'Two outward chevrons on one axis: top up, bottom down, the list opening.'
+        'collapse-all'      = 'Two inward chevrons on the same axis, pointing at each other, the list closing.'
+        'calendar'          = 'Two binding posts over a rounded frame with one header rule: the date-picker face.'
+    }
+    foreach ($slug in $systemSlugs) {
+        $asset = Get-TestAsset -Slug $slug -Size 16 -Role 'system' -Ink 'Single' `
+            -AccentRoles @() -AccentHexes @() -SystemCategory 'state' -Reason $systemReasonSamples[$slug]
+        if (@(Test-DeclaredInk -Asset $asset).Count -ne 0) {
+            $selfTestFailures.Add("the authored $slug reason was rejected")
+        }
+    }
+    $emptyReason = Get-TestAsset -Slug 'warnings' -Size 16 -Role 'system' -Ink 'Single' `
+        -AccentRoles @() -AccentHexes @() -SystemCategory 'state'
+    if ($null -eq (Test-SystemReason -Asset $emptyReason)) {
+        $selfTestFailures.Add('an empty system reason passed')
+    }
+    $unnamedReason = Get-TestAsset -Slug 'warnings' -Size 16 -Role 'system' -Ink 'Single' `
+        -AccentRoles @() -AccentHexes @() -SystemCategory 'state' `
+        -Reason 'The mark and its stroke state the warning.'
+    if ($null -eq (Test-SystemReason -Asset $unnamedReason)) {
+        $selfTestFailures.Add('a system reason not naming its geometry passed')
+    }
+    if ($null -ne (Test-SystemReason -Asset (Get-TestAsset))) {
+        $selfTestFailures.Add('a non-system asset with an empty reason was rejected')
+    }
+    $unknownSystemSlug = Get-TestAsset -Slug 'send-to-word' -Size 16 -Role 'system' -Ink 'Single' `
+        -AccentRoles @() -AccentHexes @() -SystemCategory 'state' `
+        -Reason 'The tick carries the state; geometry alone, no colour.'
+    if ($null -eq (Test-SystemReason -Asset $unknownSystemSlug)) {
+        $selfTestFailures.Add('a fifteenth system slug passed without a reason rule')
+    }
+
+    # --- The two exact allowlists -------------------------------------------------
+    if ($null -ne (Test-SystemSet -Slugs $systemSlugs)) {
+        $selfTestFailures.Add('the approved system set was rejected')
+    }
+    if ($null -eq (Test-SystemSet -Slugs ($systemSlugs + 'send-to-word'))) {
+        $selfTestFailures.Add('a fifteenth system slug passed the exact set')
+    }
+    if ($null -eq (Test-SystemSet -Slugs ($systemSlugs | Where-Object { $_ -ne 'calendar' }))) {
+        $selfTestFailures.Add('a missing system slug passed the exact set')
+    }
+    if ($null -ne (Test-SolidSet -Slugs $solidSlugs)) {
+        $selfTestFailures.Add('the approved solid set was rejected')
+    }
+    if ($null -eq (Test-SolidSet -Slugs ($solidSlugs + 'paste'))) {
+        $selfTestFailures.Add('a third solid slug passed the exact set')
+    }
+    if ($null -eq (Test-SolidSet -Slugs @('remove'))) {
+        $selfTestFailures.Add('a missing solid slug passed the exact set')
     }
 
     $hashProbe = Join-Path $selfTestRoot 'hash-probe.bin'
@@ -695,6 +1087,29 @@ if ($manifest.version -ne $manifestVersion) {
 if ($manifest.channelTolerance -ne $channelTolerance) {
     $failures.Add("manifest channelTolerance is $($manifest.channelTolerance), expected $channelTolerance")
 }
+if (-not $manifest.PSObject.Properties['contrastFloor'] -or $manifest.contrastFloor -ne $contrastFloor) {
+    $failures.Add("manifest contrastFloor is missing or not $contrastFloor")
+}
+if (-not $manifest.PSObject.Properties['surfaceBands']) {
+    $failures.Add('manifest surfaceBands is missing')
+}
+else {
+    foreach ($palette in @('light', 'dark')) {
+        $band = if ($manifest.surfaceBands.PSObject.Properties[$palette]) {
+            @($manifest.surfaceBands.$palette)
+        }
+        else { @() }
+        if ($band.Count -lt 2) {
+            $failures.Add("manifest surfaceBands.$palette is missing or incomplete")
+            continue
+        }
+        foreach ($surface in $band) {
+            if ($null -eq (ConvertTo-Rgb -Hex ([string]$surface))) {
+                $failures.Add("manifest surfaceBands.$palette declares '$surface', which is not #RRGGBB")
+            }
+        }
+    }
+}
 
 $manifestAssets = @($manifest.assets)
 if ($manifestAssets.Count -eq 0) {
@@ -703,14 +1118,14 @@ if ($manifestAssets.Count -eq 0) {
 }
 
 $requiredFields = @(
-    'slug', 'size', 'palette', 'ink', 'pair', 'primaryRole', 'accentRole',
-    'primaryHex', 'accentHex', 'exception', 'excluded', 'reason', 'sha256'
+    'slug', 'size', 'palette', 'role', 'ink', 'primaryRole', 'accentRoles',
+    'primaryHex', 'accentHexes', 'systemCategory', 'reason', 'sha256'
 )
 
 $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $referencedFiles = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-$exceptionSeen = [System.Collections.Generic.List[string]]::new()
-$excludedSeen = [System.Collections.Generic.List[string]]::new()
+$systemSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+$solidSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 $checked = 0
 
 foreach ($asset in $manifestAssets) {
@@ -737,11 +1152,11 @@ foreach ($asset in $manifestAssets) {
         $failures.Add($problem)
     }
 
-    if ($asset.exception) {
-        $exceptionSeen.Add(('{0}|{1}' -f $asset.slug, $asset.size))
+    if ($asset.role -eq 'system') {
+        $null = $systemSeen.Add([string]$asset.slug)
     }
-    if ($asset.excluded) {
-        $excludedSeen.Add(('{0}|{1}' -f $asset.slug, $asset.size))
+    if ($solidRoles -contains $asset.role) {
+        $null = $solidSeen.Add([string]$asset.slug)
     }
 
     $path = Join-Path $resourceDirectory $file
@@ -751,7 +1166,8 @@ foreach ($asset in $manifestAssets) {
     }
 
     $primary = ConvertTo-Rgb -Hex $asset.primaryHex
-    $accent = ConvertTo-Rgb -Hex $asset.accentHex
+    $accentHexList = Get-AccentHexList -Asset $asset
+    $accent = if ($accentHexList.Count -gt 0) { ConvertTo-Rgb -Hex $accentHexList[0] } else { $primary }
     if ($null -eq $primary -or $null -eq $accent) {
         $failures.Add("$file declares a hex that is not #RRGGBB")
         continue
@@ -770,14 +1186,14 @@ foreach ($asset in $manifestAssets) {
     $checked++
 }
 
-$exceptionProblem = Test-ExceptionSet -Keys @($exceptionSeen)
-if ($null -ne $exceptionProblem) {
-    $failures.Add($exceptionProblem)
+$systemProblem = Test-SystemSet -Slugs @($systemSeen)
+if ($null -ne $systemProblem) {
+    $failures.Add($systemProblem)
 }
 
-$excludedProblem = Test-ExcludedSet -Keys @($excludedSeen)
-if ($null -ne $excludedProblem) {
-    $failures.Add($excludedProblem)
+$solidProblem = Test-SolidSet -Slugs @($solidSeen)
+if ($null -ne $solidProblem) {
+    $failures.Add($solidProblem)
 }
 
 # The catalogue-derived set must be covered by the manifest: every control's declared

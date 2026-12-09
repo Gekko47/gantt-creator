@@ -20,6 +20,8 @@ Three constraints shape the answer:
 
 **D1 — Two palettes, two sizes, one geometry.** Every glyph is Lucide geometry on its native 24 × 24 view box, stroke width 2, round caps and joins, rasterised at 16 px and 32 px in a `light` stroke and a `dark` stroke. Neutral values only, no accent colour, so a glyph never competes with an Office accent or a chart token.
 
+- **Amendment — 2026-12-09 (D1)**: the neutral-only sentence above is replaced by [ADR-0083](0083-ribbon-glyph-accent-and-contrast-policy.md) D1, which keeps the neutral primary mass but allows at most one declared accent on declared secondary geometry, chosen from the closed set `{kroll-blue, sky-blue, forest-green, forest-green-lift, punch}` and matching the palette. The basis is the owner ruling of 2026-12-09 quoted in Revision 5 of `plans/RIBBON-ICON-AND-FORM-REFINEMENT-PLAN.md`: "grey or dark grey/black for the general primary sections ... primary colours on the secondary sections ... refresh as one solid green, remove as a red". D2-D7 of this ADR are unchanged, including D7: the chart palette stays theme-independent.
+
 **D2 — One callback, one generated catalogue.** A single `getImage` handler serves every static control. Glyph identity and pixel size live in a generated `RibbonGlyphCatalog` keyed by control id, emitted by the same script that emits the PNGs, so there is no second hand-maintained table and no reliance on a host channel that cannot be tested in-process.
 
 **D3 — Resolution order, fail-safe.** High contrast first (`SystemInformation.HighContrast`, then `SystemColors.Window` luminance), then the Office UI theme, then the Windows app theme, then `light`. An unrecognised or unreadable Office value is logged once and falls through; it is never guessed.

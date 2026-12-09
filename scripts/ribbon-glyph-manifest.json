@@ -1,1715 +1,1940 @@
 {
-  "version": 1,
+  "version": 3,
   "channelTolerance": 12,
+  "contrastFloor": 3.0,
+  "surfaceBands": {
+    "light": [
+      "#FFFFFF",
+      "#F3F2F1"
+    ],
+    "dark": [
+      "#333333",
+      "#000000"
+    ]
+  },
   "assets": [
     {
       "slug": "add-activity",
       "size": 16,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "a965a410d177b2f2f0ab959884754abf1b963b5dcf09283045631cd12c8b7137"
+      "sha256": "af6ff01a5b5896dc1baef61c0d76c9ccbecc2678bcdf0be0849bf5c6b416591e"
     },
     {
       "slug": "add-activity",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "7cded27411cd78412bb254929fca5078498a9e756e43b6b7a2d20085f85dee03"
+      "sha256": "fa41854a541077d8bc6c27435b4fce374f7ff37068b398a095d8aa65d59afde5"
     },
     {
       "slug": "add-activity",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "6efc8ef6285a88bffd2243cf98ae49faec08bb606ebcf2f47243a3c6fc578324"
-    },
-    {
-      "slug": "add-activity",
-      "size": 32,
-      "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "3f0972d2bed4f8e43c3b34b320f6c6a2a963fef8fbe7ef8e8eba8ec7767b81eb"
-    },
-    {
-      "slug": "add-milestone",
-      "size": 16,
-      "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "8220b860ba3c6d6617631b8184b31cc850109ff8b83795b9b3528cf166caf870"
+      "sha256": "a1b8fc0a9ebb70a9f0600692f3750e6206a3c1756f00d990919f0fe13e66863b"
+    },
+    {
+      "slug": "add-activity",
+      "size": 32,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "61ec12c78a9173d7e6f198899cda98f8ca04811489f0dd7bad51e19cb2c77414"
+    },
+    {
+      "slug": "add-milestone",
+      "size": 16,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "13562a59a118f5587eaedf1a026c6fbbb0fed8455c2358164ff625087e6eb09d"
     },
     {
       "slug": "add-milestone",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "60f22adad9bb4b42110db5b60837c2324096459e336d41e18bc2b03c7af7a7a2"
+      "sha256": "f2bedc7a86cb0cf7762420dc36087fbc67bcbc9c44631295ec0f63088749b340"
     },
     {
       "slug": "add-milestone",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "e794c1cac554c30547cd20568226a2d8786dbf872d009cd62f00d4949e08916f"
+      "sha256": "bf787c43ca8235a1efebca8f33cf62c173957dc86ab828e2e0b317e680bb7825"
     },
     {
       "slug": "add-milestone",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "46eb0f998cee6ae18cde6b5fb354cff2b6a11c24dcac0cfaf407961ae8b08dd3"
+      "sha256": "bf8452f7c72ab8be80f2e24d8aafa8aa81dfcb1bf1897e42d460c6fcee73f746"
     },
     {
       "slug": "calendar",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Two binding posts over a rounded frame with one header rule: the date-picker face.",
       "sha256": "868ec66d53535f9254fe60216b2cd6ece18c177633b00c93eebbf56ec6000af9"
     },
     {
       "slug": "calendar",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Two binding posts over a rounded frame with one header rule: the date-picker face.",
       "sha256": "8f899b25530b36a954441e830f8f35842021474f89fc0a78fecae97003b5c863"
     },
     {
       "slug": "cell-lock-closed",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The closed shackle meets the lock body, so the locked state is read from a closed loop.",
       "sha256": "4bf68f0d9d7d0113767b34e8a1de9719d3fdd3e4aa0c36dc6b08900804044e49"
     },
     {
       "slug": "cell-lock-closed",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The closed shackle meets the lock body, so the locked state is read from a closed loop.",
       "sha256": "96c6d9b42868633054c8cf3087f9789a41581a3b7d1b382ff5151336f968ea2f"
     },
     {
       "slug": "cell-lock-open",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The open shackle ends short of the body; the visible gap is the unlocked state.",
       "sha256": "7e5617539a53f3937623261324a596c24d9c2b297f6cb56b450596088acd8c7f"
     },
     {
       "slug": "cell-lock-open",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The open shackle ends short of the body; the visible gap is the unlocked state.",
       "sha256": "cab164c739f4dce14ec8e024975aaa5125ad22692222099addb7feee76f5f86a"
     },
     {
       "slug": "chart-lock-closed",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "A closed shackle over the body, whose keyhole marks the chart's shapes; the closed loop states locked.",
       "sha256": "ef97ffd160a785f3c4e283fbdc5f5a1fb63afd8012f31e23db055ad69ca5abfe"
     },
     {
       "slug": "chart-lock-closed",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "A closed shackle over the body, whose keyhole marks the chart's shapes; the closed loop states locked.",
       "sha256": "9dd5f251df3d70eecbae6e5a43167a88998b39beedeab0e203a7bc5ebf5da00b"
     },
     {
       "slug": "chart-lock-open",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The same body and keyhole with an open shackle; only the gap differs from chart-lock-closed.",
       "sha256": "f9c539351a33cd3b25a74df7e8901ffa0f2f830bee66fba41b0dde9e741c3fed"
     },
     {
       "slug": "chart-lock-open",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The same body and keyhole with an open shackle; only the gap differs from chart-lock-closed.",
       "sha256": "4dbabbfe7335465e91a11df86ec287595deba06ffe60f2c9903a4cb0691229cb"
     },
     {
       "slug": "chart-title",
       "size": 16,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "2d48b6d7e8661ec4e117e7963497c9eeffb24e231b4fe9e5c4e6fb88e75525ad"
+      "sha256": "a96e6d35fdbe3d5ee4decd2c977d3aa1b8b2c81bc16053757c3c0cbd75bb0d92"
     },
     {
       "slug": "chart-title",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "8e1b808eb28002367d222b02ed0c8be94d2ee0751082b971f17b354fb529ae93"
+      "sha256": "1c8d9389e3873d2b04cd36a23b94600f64c9ab0f4a4033a572289a72d8f1a420"
     },
     {
       "slug": "circle-dashed",
       "size": 16,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "e1961f959743d552808e3c6ff5f1cfcb8918fcf0b6804ee45deed51e56f9eb93"
+      "sha256": "16973126ef27cb240e03b2052a352ddca165e38a15d7d38200425a69ffb2b0a4"
     },
     {
       "slug": "circle-dashed",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "ca1e7915cac7fa5b063bf786b7d9261a1f9ec0e9607ed034f868ab8551829f4f"
+      "sha256": "526baacdf209f05ccbc92864c63a3ff135cb72950012faf0f53602d77d2e4f8f"
     },
     {
       "slug": "circle-dashed",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "5cf5165048d10fb27ad4b5802b6b611b7900f22cb609db3b27a823cc6dfc8169"
+      "sha256": "97045f18631d1f4889cfd49343d16216afa2ddc0b9c4ad3aa36581100a09c0b0"
     },
     {
       "slug": "circle-dashed",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "19afb6d7c7d9e8c292956f3c5a0a7a726bab72b2d15e630b19a063aeda482ec3"
+      "sha256": "1d96b97c258ea1437673c3960b8e756158e8b4590962bf2909537bae09028649"
     },
     {
       "slug": "collapse-all",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Two inward chevrons on the same axis, pointing at each other, the list closing.",
       "sha256": "a490e8a2158999b9c55a7e7ceea606d970580a936fc7a3de36ad70c9edc32b94"
     },
     {
       "slug": "collapse-all",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Two inward chevrons on the same axis, pointing at each other, the list closing.",
       "sha256": "b83500834d4e8b59cfa0cbe4a8a4cd9429d766695f8702366180b6e31617e511"
     },
     {
       "slug": "column-hidden",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The single dash carries the hidden state; the tick's absence, not a colour, is the signal.",
       "sha256": "5fc107c5d9bc475a35a3aa82b586afb621e0f57b7a72ec50f2982124f6437263"
     },
     {
       "slug": "column-hidden",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The single dash carries the hidden state; the tick's absence, not a colour, is the signal.",
       "sha256": "4c6fa7f700dbf796a383970e26b453199c14e03fb49d63c2e2741036595df1f1"
     },
     {
       "slug": "column-visible",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The single tick carries the visible state; geometry alone, no colour.",
       "sha256": "e0cdadcf3cf57105bfdb3016926e512a969083995759a73a33c95456fdd18fe2"
     },
     {
       "slug": "column-visible",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The single tick carries the visible state; geometry alone, no colour.",
       "sha256": "8abc58014164b207dea07d165ae76f0cc3ed919a1a26cec711ed5d20e9d50cda"
     },
     {
       "slug": "copy-editable",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "3118f7d93370fa168df3ef3a6a64c57aec94798278b350d63d8d5181a38ec5b1"
+      "sha256": "dae95cd5fe222e26c9f76e63dbd3798e7067dee72e24b10277baba7a28a41ca4"
     },
     {
       "slug": "copy-editable",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "7cca12d3e56c81f55b5427ccb5a6c08a41df75862703e3457d3274a845d7af4d"
-    },
-    {
-      "slug": "critical-milestone",
-      "size": 16,
-      "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
-      "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
-      "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "ae70b22d7ed80230e876b87215ea36eaa54edef26100b1b33881fc822c6d05c9"
-    },
-    {
-      "slug": "critical-milestone",
-      "size": 16,
-      "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "b80b8cfb4d3581a8c472b9c1d6578c07f4ccaaebbd79a0beb533c8f0bc25e82d"
+      "sha256": "b1634ed534ab9dbc31b5083460cc62f1e5897660adc689d0fccb2db4e34bc0d8"
+    },
+    {
+      "slug": "critical-milestone",
+      "size": 16,
+      "palette": "light",
+      "role": "critical",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "punch"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "79d336c602722095ff25e0293c9068a5dab1b014fb9f603d2efb0992b52bd788"
+    },
+    {
+      "slug": "critical-milestone",
+      "size": 16,
+      "palette": "dark",
+      "role": "critical",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "punch"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "ccac35326e9c90cbaab3dcc212d34ab21a45f50b3ce421109628b6dd81f6943a"
     },
     {
       "slug": "critical-milestone",
       "size": 32,
       "palette": "light",
+      "role": "critical",
       "ink": "TwoTone",
-      "pair": "semantic-red",
-      "primaryRole": "punch",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#14487F",
-      "exception": true,
-      "excluded": false,
-      "reason": "Critical-milestone convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).",
-      "sha256": "9048d41c0d29f20323538e3cfcb4dc99bc3f31b1dbc40f08d175305c339e9e29"
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "punch"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "f7b52fcfc5c4568d899bfed16e60a6ee4206acaa856b723646d45f26f21b252f"
     },
     {
       "slug": "critical-milestone",
       "size": 32,
       "palette": "dark",
+      "role": "critical",
       "ink": "TwoTone",
-      "pair": "semantic-red",
-      "primaryRole": "punch",
-      "accentRole": "sky-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#4C9FC8",
-      "exception": true,
-      "excluded": false,
-      "reason": "Critical-milestone convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).",
-      "sha256": "dbc04e4fd937064c36105e0079c44969c586c896d54bd0915833f7dbf4f0bacf"
-    },
-    {
-      "slug": "critical-span",
-      "size": 16,
-      "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
-      "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
-      "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "4bb7093513043ba03ade752e300f02d50055852db971c4ad03c247013569ac07"
-    },
-    {
-      "slug": "critical-span",
-      "size": 16,
-      "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "punch"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "919c1ae78fce6a790a63f40d261b2b8afe6073e5ec221351ca2dd6c6c0871088"
+      "sha256": "27eac1bc49755fc36558be41eef6d4eb22082288a0082d1b2f0ce2e1179f7b31"
     },
     {
       "slug": "critical-span",
-      "size": 32,
-      "palette": "light",
-      "ink": "TwoTone",
-      "pair": "semantic-red",
-      "primaryRole": "punch",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#14487F",
-      "exception": true,
-      "excluded": false,
-      "reason": "Critical-interval convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).",
-      "sha256": "ddbdb337e6160b10d8cdf09d961e89105751615bca72ba65afaa5d363f20310b"
-    },
-    {
-      "slug": "critical-span",
-      "size": 32,
-      "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "semantic-red",
-      "primaryRole": "punch",
-      "accentRole": "sky-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#4C9FC8",
-      "exception": true,
-      "excluded": false,
-      "reason": "Critical-interval convention; the Punch red pair is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).",
-      "sha256": "a6567f89a9e6716ed812895de5d21a809168a8e3eeeea4e64f22bff846684634"
-    },
-    {
-      "slug": "delineator",
       "size": 16,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "critical",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "punch"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "a0141dd3fde5c60e853b1d137c52d54fbf1b9bc5ac116417a7d672a6f092cbff"
+      "sha256": "d778fa42416ea2856c967c2ccf93222ffb04ee37f44fb5bd56b0449bc72c97db"
+    },
+    {
+      "slug": "critical-span",
+      "size": 16,
+      "palette": "dark",
+      "role": "critical",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "punch"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "f1cc743285a8084e33857421fdd4d7dfb9efdcfac4ca9983f5e14f2052a5d11d"
+    },
+    {
+      "slug": "critical-span",
+      "size": 32,
+      "palette": "light",
+      "role": "critical",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "punch"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "8287cc1e80fc55628a4032ac4cba0d5899011650d4137bf489d386a3feafe16e"
+    },
+    {
+      "slug": "critical-span",
+      "size": 32,
+      "palette": "dark",
+      "role": "critical",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "punch"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#D95C52"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "be5e0e402b6ab83233c1062a2018caa69e6d8eb3e69498b8fd29d929e60d2d2e"
+    },
+    {
+      "slug": "delineator",
+      "size": 16,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "4179d7c1a784141b8b8107a34878173ff4c79104929c84a7e19096c06e51fe1a"
     },
     {
       "slug": "delineator",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "a9a12b608b550d4842b6214b3dc23a9c8b29a6f2b4682bea77176860761e8c41"
+      "sha256": "682681b79fad982bb19f6679fbfabd2c04e214d38458122b3a09c4db2bca3e55"
     },
     {
       "slug": "delineator",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "2b86bc384a959b01d37a05ab6ac9fe078b730859e449f8506be165128c247391"
+      "sha256": "49fa20b2eda0c8820d5e6c91f4ceb4a8d1f6d307dc6bbc31297d0af87a67099f"
     },
     {
       "slug": "delineator",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "34dedfb4fe0d35ee7d181eb98d2fcc641cb062259c4d23b164a44cab363d2e54"
+      "sha256": "2b4b8599bcc48e54601d4a607d29dae4534407ead2bd774c90b39ad09c9d4469"
     },
     {
       "slug": "demote",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "The same three bars with a right chevron; direction alone separates it from promote.",
       "sha256": "83a627bfd97a8ee410651070acfbc92ff5bf5d7cadfc0204c1c20d5092e6b745"
     },
     {
       "slug": "demote",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "The same three bars with a right chevron; direction alone separates it from promote.",
       "sha256": "d214aa696e5cfb6d9e796c57ccff14666864de09b345194e5ffe55fbd711f7ab"
     },
     {
       "slug": "diagnostics",
       "size": 16,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "5db6b857179f0ef2858d8196a6888ea8661b2d43b49a48e3648bf4d4eeb68fe7"
+      "sha256": "3d4f36e2476a6507669f2f4d59b03b7d68f8a8aba98ff64dbcff8c96b6e884ed"
     },
     {
       "slug": "diagnostics",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "68dd60e8aaa4c6d07561ec4c5802c30204962f9b1836e23093aec63db0334759"
+      "sha256": "fe43e11cbaa199e18e88cf7ee88dc49284be8bbffbb3565e9b916d88bb2af333"
     },
     {
       "slug": "duplicate-chart",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "3118f7d93370fa168df3ef3a6a64c57aec94798278b350d63d8d5181a38ec5b1"
+      "sha256": "dae95cd5fe222e26c9f76e63dbd3798e7067dee72e24b10277baba7a28a41ca4"
     },
     {
       "slug": "duplicate-chart",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "7cca12d3e56c81f55b5427ccb5a6c08a41df75862703e3457d3274a845d7af4d"
+      "sha256": "b1634ed534ab9dbc31b5083460cc62f1e5897660adc689d0fccb2db4e34bc0d8"
     },
     {
       "slug": "duration-mode",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "9728d08fd6d4f308df5cb696a7597d11900b35ee9bea5cb81efc81a56a4e0f55"
+      "sha256": "46310dfd92cda2ed27c21771962aa18fbcf0a05d252763e1431097d51e5d8f0b"
     },
     {
       "slug": "duration-mode",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "922cacb85dc081835e24b9d97566337585b97c16b76385e4c75eff2b1626cc7f"
+      "sha256": "d37ea9274d52c7e6585d2aafbe6aae884e3302bdc8eb3297734f8a025bc287f8"
     },
     {
       "slug": "expand-all",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Two outward chevrons on one axis: top up, bottom down, the list opening.",
       "sha256": "66566bca196c83bb482915693fe474d006f1f8682269dfe1f0e063c567a6b0c3"
     },
     {
       "slug": "expand-all",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Two outward chevrons on one axis: top up, bottom down, the list opening.",
       "sha256": "42edf206c26a98db37002065dafbe7e28fd26aba1e7b6922379e1e1b18da64a0"
     },
     {
       "slug": "export-png",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-green-lime",
-      "primaryRole": "kroll-green",
-      "accentRole": "lime-green",
-      "primaryHex": "#43B049",
-      "accentHex": "#C4D600",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "33c0a9b6efa4628bfda8195d9563c27b354fec09a58a1cd767c51f8ec0618ba9"
+      "sha256": "c74959261a6cbc370a9a8b89cbf778cf85a883dfcb1273bd1c32b1cfd435441f"
     },
     {
       "slug": "export-png",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-green-lime",
-      "primaryRole": "lime-green",
-      "accentRole": "kroll-green",
-      "primaryHex": "#C4D600",
-      "accentHex": "#43B049",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "b99289431d2909a2fa59a1889fac37b1e97b05a10ba3bd336be461857365b660"
+      "sha256": "cb1198a76dac952fd0741c3be30bdcc02ad3825cf6e46a3249d625c9f18a9dfb"
     },
     {
       "slug": "initialise-sheet",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "e44988bbbc23f2ca83a4d8c5e4e9f719306494a7171cf947ea8f8debe12c5bf2"
+      "sha256": "17c5927c326dfc47853b7fd2dc3152263b33b39e4a56499452ac0206250becfc"
     },
     {
       "slug": "initialise-sheet",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "2632647cab73330bbd9d8a0df03b88bed49f0758da01817bfce1add12fd765f7"
+      "sha256": "4d836a9d725a75aa17dc0113cbcef4ca1cc229f8900be677b85e360d86ff2987"
     },
     {
       "slug": "move-down",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "A down chevron on the same shaft; the mirror of move-up and nothing else.",
       "sha256": "ee9f10ad59b32f910f7453244afb747241518fabbf6f319234f106eec8a8c23b"
     },
     {
       "slug": "move-down",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "A down chevron on the same shaft; the mirror of move-up and nothing else.",
       "sha256": "9010693f712a8ec971520c9f70bf904b635f180c5146733a2e134896cfa8d12c"
     },
     {
       "slug": "move-up",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "An up chevron on a vertical shaft; the direction is the whole affordance.",
       "sha256": "b849693858146db12cea82c7737e0c4625291ad38923df4495e681381df66184"
     },
     {
       "slug": "move-up",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "An up chevron on a vertical shaft; the direction is the whole affordance.",
       "sha256": "3cf05b9018ff50d31205c957ea89d82165562667946ba1d4b62e1dd0cf9ffb51"
     },
     {
       "slug": "open-log",
       "size": 16,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "433f80cea7786f04cace1c9726c95c1f936bf8c32c6d3d2fc52ad77f6c635480"
+      "sha256": "536c3745f484b0b617bf2a9ee9af54098011399f34f36ea2db345d874be9f64a"
     },
     {
       "slug": "open-log",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "ebdf2fd230696d2912454b626aa91635d34e88ce4b3f150f2a7180bf3eadf18a"
+      "sha256": "574ae45e3232a53abb925dea4ce97d57eb8b9203331541dd06a6630c339a52d8"
     },
     {
       "slug": "page-landscape",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "9185af169d23510b6f592baf689b92247b957f08f2d35ce3fe70cb4a66f9d7da"
-    },
-    {
-      "slug": "page-landscape",
-      "size": 32,
-      "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "bfba9d0042ea3f0ea1624188a92bf124def9c018f50ace99db6430d5a5095b7e"
-    },
-    {
-      "slug": "page-portrait",
-      "size": 32,
-      "palette": "light",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "b6b48bf3320fd20e4912aae955bd0fa54375970517ea277b57b58503a96c3e19"
-    },
-    {
-      "slug": "page-portrait",
-      "size": 32,
-      "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "c0092bea9b488def729b8f5dda1a70090cc008f98f37d27df265f20f7010b6bf"
-    },
-    {
-      "slug": "paste",
-      "size": 32,
-      "palette": "light",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "91f615222b66028247a7ad1fce445403c640bb72c216179a32556a0f35d2afa3"
-    },
-    {
-      "slug": "paste",
-      "size": 32,
-      "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "26fe508ebc88eaf7b311354f1d64a59c78b2cfacd222cebcc7dd0d197041ea48"
-    },
-    {
-      "slug": "procurement",
-      "size": 16,
-      "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "3fc0069cb2402509b333d32d3839d4e9aa9f09f3c41a070dbddb7c2a31807a55"
+      "sha256": "ed61b6f4906b0d6c4c810f67d187fa13860bc44a2a936090cc665ab7595d9bc5"
+    },
+    {
+      "slug": "page-landscape",
+      "size": 32,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "d9ebf498377833d33294276045ec63ab7068c79b048c8d76ee7794ddd7b646ca"
+    },
+    {
+      "slug": "page-portrait",
+      "size": 32,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "ddd796ce1d06cb6642db25f0110fcd5a7b2211ba2f5ff57639446e147066b301"
+    },
+    {
+      "slug": "page-portrait",
+      "size": 32,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "c3f12c27bc104ccb1a9b7f588b4728db90db15f7efa936b4cec13c96eb921def"
+    },
+    {
+      "slug": "paste",
+      "size": 32,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "bace687894e97d18982ced897c69c7740643bfe61bd74d38483fd92f11d53242"
+    },
+    {
+      "slug": "paste",
+      "size": 32,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "8c104d74583d61d5ce80229258238f4dff1badf5a29032153d050c78e83f6ca6"
+    },
+    {
+      "slug": "procurement",
+      "size": 16,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "84c9349970ec10398653bacb953d624190a6a494036afc729a4a5f031225b5d3"
     },
     {
       "slug": "procurement",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "03f0522484ba5b96bb283a2f5f93e39e848355f0a1a713903d9e5f1d5f76b087"
+      "sha256": "6ad187ed80bc533db880d846e5321d6278990004a20c4ddfbac36bdd5612df86"
     },
     {
       "slug": "procurement",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "87cc3916ef95e8a56bc8cb836e859f5d7b9f702bba699157d485d0ba65a7ecc3"
+      "sha256": "2ff8f3b49f8b7bf46757a3fb34142f12800f2739137ef4dfdf273cb5fb97d48f"
     },
     {
       "slug": "procurement",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "0ba00a968d993c8dfeca287bbd2a282f6212115354da3b18ec20e87cd43fd720"
+      "sha256": "7758e849ce43058d4f8ed0f2b94ea0679df27fb1e6f1c0ccd0f188cb0ebe6c19"
     },
     {
       "slug": "promote",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Three right-hand bars plus a left chevron: the chevron states the move, the bars the list it moves within.",
       "sha256": "f1de8cd26186dbc36f1ab537129d1198ee49d8dcd34360ff04de64ce09ebf087"
     },
     {
       "slug": "promote",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "affordance",
+      "reason": "Three right-hand bars plus a left chevron: the chevron states the move, the bars the list it moves within.",
       "sha256": "e5d4eff250258a719481331b07236e8c7575a7419f104ea6833e699b9231a731"
     },
     {
       "slug": "refresh-chart",
       "size": 32,
       "palette": "light",
-      "ink": "TwoTone",
-      "pair": "kroll-green-lime",
-      "primaryRole": "kroll-green",
-      "accentRole": "lime-green",
-      "primaryHex": "#43B049",
-      "accentHex": "#C4D600",
-      "exception": false,
-      "excluded": false,
+      "role": "solid-affirmative",
+      "ink": "Single",
+      "primaryRole": "forest-green",
+      "accentRoles": [],
+      "primaryHex": "#215732",
+      "accentHexes": [],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "4a0cbd8ce5af767127a91a8eb5f6ca0418c7f2ad635f494e7d0cf59480dbc73c"
+      "sha256": "4547951c740aad8c3132663cce57f98cb230e2d0eee696503428198ccc47ed4c"
     },
     {
       "slug": "refresh-chart",
       "size": 32,
       "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "kroll-green-lime",
-      "primaryRole": "lime-green",
-      "accentRole": "kroll-green",
-      "primaryHex": "#C4D600",
-      "accentHex": "#43B049",
-      "exception": false,
-      "excluded": false,
+      "role": "solid-affirmative",
+      "ink": "Single",
+      "primaryRole": "forest-green-lift",
+      "accentRoles": [],
+      "primaryHex": "#46B56A",
+      "accentHexes": [],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "7a2600a00af15e4ae779004fba2550ae019eeb4395e9ec712d2dd17565050b9f"
+      "sha256": "fdf660b972c3810bb9ad3180bfe07abf3fd0e04a31b24fece547a1225935e513"
     },
     {
       "slug": "remove",
       "size": 32,
       "palette": "light",
-      "ink": "TwoTone",
-      "pair": "semantic-red",
+      "role": "solid-destructive",
+      "ink": "Single",
       "primaryRole": "punch",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#14487F",
-      "exception": true,
-      "excluded": false,
-      "reason": "Destructive-action convention; Punch red is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).",
-      "sha256": "dcbf7715962ec6072ea43b246ab78750ece14fc3c2a017d4c073997ba7b7aef5"
+      "accentRoles": [],
+      "primaryHex": "#D95C52",
+      "accentHexes": [],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "361462f7740ce3f2b5b8da6eb97377ae374def92930c6a354feb2a344987821c"
     },
     {
       "slug": "remove",
       "size": 32,
       "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "semantic-red",
+      "role": "solid-destructive",
+      "ink": "Single",
       "primaryRole": "punch",
-      "accentRole": "sky-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#4C9FC8",
-      "exception": true,
-      "excluded": false,
-      "reason": "Destructive-action convention; Punch red is a written exception to the closed Kroll pairing set (owner ruling D5, 2026-12-08).",
-      "sha256": "a93e845cf12b89d42a72270b1da1f15ea7339dc11522e2d42075685d50fec627"
+      "accentRoles": [],
+      "primaryHex": "#D95C52",
+      "accentHexes": [],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "361462f7740ce3f2b5b8da6eb97377ae374def92930c6a354feb2a344987821c"
     },
     {
       "slug": "repair",
       "size": 32,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": true,
-      "reason": "Excluded from the approved two-tone set: plan table A names exactly 28 pairs and omits repair, while the shipped Fix split serves repair at 32 px. Keep the neutral stroke until an owner decision adds it.",
-      "sha256": "c0e168c8ceaecb7fd0289066ac49908fe5bfd09e31e252198ad78a846fe02a87"
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "f3192f013a6c4ded419cec9a69f7ec27d632d5605d99d3589a9b01a7b9692d0c"
     },
     {
       "slug": "repair",
       "size": 32,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": true,
-      "reason": "Excluded from the approved two-tone set: plan table A names exactly 28 pairs and omits repair, while the shipped Fix split serves repair at 32 px. Keep the neutral stroke until an owner decision adds it.",
-      "sha256": "8acf20cc5492c382ee2f37b3e0da047b0c96fb056664944c49cddd609d29bcb2"
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "dc079f17348cfb3649f602f5149a29f5736379cf78d087e67ff9e155e2ddc165"
     },
     {
       "slug": "scaling",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "d8952b900a2adb2e1f934daddf222511abb29096ae38d86e122304e267f8749b"
+      "sha256": "7c38039da54ba2960a19be8daefc9a6d9854d44f3317a23e3c0c9f1f73f1a9d6"
     },
     {
       "slug": "scaling",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "bb899814d80107f2776b4ba83eab837588903f89c066615982239c179099c9b3"
+      "sha256": "9b3585fc935f2437ac438691fb81139b234640aa24896b2adc1376781e7f87d9"
     },
     {
       "slug": "scan",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "0774559553e56ecfdc381270759ea04b167687641d45bc7bdef0c1d1e4536cb6"
+      "sha256": "9c9548cacc5a02c9b6aeb2dc55fca11b9b293ed2f888e4fac69d2a88c1b925a4"
     },
     {
       "slug": "scan",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "1517780d935f52f85baf796e5816162d48b3eb3d4b7008e288abb524ccb3a65b"
+      "sha256": "7402f62fe28de41cd67e65359d1b165254571e60e561c707981f2e1fcfb1b726"
     },
     {
       "slug": "send-to-powerpoint",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "semantic-red",
-      "primaryRole": "punch",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#14487F",
-      "exception": true,
-      "excluded": false,
-      "reason": "#E2665C is Kroll Punch, a Kroll secondary used as an approximation for PowerPoint red-orange, not a Microsoft brand hex; a written exception (owner ruling D5, 2026-12-08).",
-      "sha256": "0ae66a13205c25aba8041df97ac95eb12d1e716d919ad5f7695f94b55a955a7f"
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "983532b26b4ee4051ac2b412bb8f51806c0fa134936f2bb212eaadc5049ecba6"
     },
     {
       "slug": "send-to-powerpoint",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "semantic-red",
-      "primaryRole": "punch",
-      "accentRole": "sky-blue",
-      "primaryHex": "#E2665C",
-      "accentHex": "#4C9FC8",
-      "exception": true,
-      "excluded": false,
-      "reason": "#E2665C is Kroll Punch, a Kroll secondary used as an approximation for PowerPoint red-orange, not a Microsoft brand hex; a written exception (owner ruling D5, 2026-12-08).",
-      "sha256": "ace00a853968c311f9a151a37d74023a2fa292ce65483cb91c0cd7cc88db409c"
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "fcde45cbe1daf3bc4cf593e19ed7060eb8916c9c5c0d8d6aa0836198b16703bb"
     },
     {
       "slug": "show-columns",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "ffab4f7a959991a3903bb8c64307eb1b7e422a33b07dbb8f18f8bdac938fa807"
+      "sha256": "12633b178361a4b048e580b38c0f5743558d8eba62dcda8b5f9a5329fe54da9d"
     },
     {
       "slug": "show-columns",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "9034c24b917c92057aee5b40e7dca91a32ecdf7be768e2544c0f24582946b6fe"
+      "sha256": "db01f504b642d782acc4244ac780e71fd4e5db46e24aff0a73a3c474e50e42c5"
     },
     {
       "slug": "slide-16x9",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "476bbd5c74c33f0b21915ae7c01d8171222745eec2198c75b6fc8e2314f70035"
+      "sha256": "af7c5fd3d1912eae84fcfdc1be5c72b5648695b2125e7d8b53548c519c0a3b6c"
     },
     {
       "slug": "slide-16x9",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "2e88268be025ebd2b83e137c74307b97f31171a649a53719758372d9e2ce8a80"
+      "sha256": "f19143c8b5cae0bfe70cf543a0965b764098fccef2e93d482900edff4664ab03"
     },
     {
       "slug": "slide-4x3",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "c4b9ee4b7aaaac7e0c8cce3eaa3ccd897e251ca77d1e6d1e304741d533672899"
+      "sha256": "84d33ce9397de206e3817628ce7c19a42cc6a6ef4e117fb158678d83a7b7ae20"
     },
     {
       "slug": "slide-4x3",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "97a635a2518718fb768fabbaf009a6b401253d861f83f94c2a8f17356511d659"
-    },
-    {
-      "slug": "spacer",
-      "size": 16,
-      "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
-      "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
-      "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "20e824afa63e4035becdaf579250ef706f15f4f6876d5b76611a35a06750aa83"
-    },
-    {
-      "slug": "spacer",
-      "size": 16,
-      "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "bd20a342a7d3cdf1a885d91b572288b2c5a10d5a3d3bb4f34cb2b08ee6b4f068"
+      "sha256": "c4bb7c22b738d8cb556773170d1afff4d3700cc39d4b4097bc642debd54438ee"
+    },
+    {
+      "slug": "spacer",
+      "size": 16,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "c6a8f09af340d86d43c9221df0f41b28ab023df2dee5f5c4139754caa41531ae"
+    },
+    {
+      "slug": "spacer",
+      "size": 16,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "444b0bb6a625efc158d18ed630a1f28b67e78602de6a4ad50ac70594635517f1"
     },
     {
       "slug": "spacer",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "087fb1f71fcd60f3c4bc293a2e46135588919e0f5777fdb1e175a4dd5206e595"
+      "sha256": "238cf3cc8a0eb4b15aacc047eb7dbd1b0fa9d42dec3f3d72a72bd2ec729d8d2a"
     },
     {
       "slug": "spacer",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "81a3d087fe01d85585147b364ab2878fcc7373e9fc48f9595a56fdb503752aa7"
-    },
-    {
-      "slug": "span-delay",
-      "size": 16,
-      "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
-      "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
-      "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "8db467c27d00658b92e1680d89deda2ff1bfd786dbd079b3e60c37e7f6c9795a"
-    },
-    {
-      "slug": "span-delay",
-      "size": 16,
-      "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "3359d987251510a59a1023bf49b9c3d80a0ae3cca171108b2cc51d60830865c2"
+      "sha256": "7cd8d25e7e3ab8476fa5e54e25026f87c62a5773938ae7d6e275f65721ae91b9"
     },
     {
       "slug": "span-delay",
-      "size": 32,
-      "palette": "light",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "64c4f9c27129bd536811edac07490e5b65073c6dd3b7c74f6e81dbfe48792baa"
-    },
-    {
-      "slug": "span-delay",
-      "size": 32,
-      "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "0ceb08a29e190fc199ed6a79a35b4b7c295e553dfcfc7513ab0ea68ccd71f277"
-    },
-    {
-      "slug": "splitter",
       "size": 16,
       "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "6b78853b042bdb5cdf6282435d23be67c2d041ca5de6fc03bdecc304ea3ea807"
+      "sha256": "7310f65344ec4fb4dc7efb79bcf8add248e3e668c7e2abbb38dc70e68618205c"
+    },
+    {
+      "slug": "span-delay",
+      "size": 16,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "dddd35cf830cddc26f3bb96804aa118a32b413ea3c14ffdbda824179868e5cc8"
+    },
+    {
+      "slug": "span-delay",
+      "size": 32,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "39ec6457233de580e498c6fa6a506afb10bf51fc42473a178dfc428b4c149c9a"
+    },
+    {
+      "slug": "span-delay",
+      "size": 32,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "f0bda3b62d7bb4d4fc14add79002b4f7b5d28f1624eb6e9b7cc5b5c9cb2d1799"
+    },
+    {
+      "slug": "splitter",
+      "size": 16,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "b3a33ca62142db39cd3efab9efe7b39509b3007c2ed76e249d9173878f9fe784"
     },
     {
       "slug": "splitter",
       "size": 16,
       "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
+      "role": "general",
+      "ink": "TwoTone",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "9478b287b9de77c0591d8f59c554a1e21881ec655663e44b1b2082eb0b3b1154"
+      "sha256": "f4aaf50def49c98db33a55cd3e001d1c89cae041af0f408202ea95da4ba38ee1"
     },
     {
       "slug": "splitter",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "c8574dae9b89568c5341ec05bde2108f935f87b3e012c333cd57eeae417a4321"
+      "sha256": "805396dd80e117dd2599c315646f27b09905d5ef4efec090de86b4e1d325017f"
     },
     {
       "slug": "splitter",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "13caa9c9b71bc7cf1dbeec4de69dff9ff5740b540d8db107a87fe3e7fd9bdb9a"
+      "sha256": "078a024a40ac11572985a38c80d2c1979203baa639d8a42cae841aa52d5df5c4"
     },
     {
       "slug": "theme-settings",
       "size": 32,
       "palette": "light",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "e56713b59e494da8660cac5a418e549fbb9f36ac1ebfeecc2377d745903896bb"
+      "sha256": "cfa2250da83f1c585536d6599a28275f70f39311afbab5d70e87287616103f31"
     },
     {
       "slug": "theme-settings",
       "size": 32,
       "palette": "dark",
+      "role": "general",
       "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "1c7c32c909e7c49bea9f6bf4f204b003eacaa7498124447bab1b3f2b981f9ab8"
-    },
-    {
-      "slug": "undo",
-      "size": 32,
-      "palette": "light",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "kroll-blue",
-      "accentRole": "sky-blue",
-      "primaryHex": "#14487F",
-      "accentHex": "#4C9FC8",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "b4b953f77b7ecc6e3b4b7edd31e2344d2e89c0d94fe457cb17f8a4d1f8e42816"
-    },
-    {
-      "slug": "undo",
-      "size": 32,
-      "palette": "dark",
-      "ink": "TwoTone",
-      "pair": "kroll-blue-sky-blue",
-      "primaryRole": "sky-blue",
-      "accentRole": "kroll-blue",
-      "primaryHex": "#4C9FC8",
-      "accentHex": "#14487F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "b45ade780cb6dbab9f6cc1eee2f88f400e61a4c64c04f6cc3c01db26ff2abab8"
-    },
-    {
-      "slug": "validate",
-      "size": 16,
-      "palette": "light",
-      "ink": "Single",
-      "pair": "neutral",
-      "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
-      "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
-      "sha256": "4c49fb42e6d4bb6d370e085446ae731178b240daa40194d23e6f25793a58a0e5"
-    },
-    {
-      "slug": "validate",
-      "size": 16,
-      "palette": "dark",
-      "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
       "reason": "",
-      "sha256": "f50ba645018de4cb07c6ec54de6d46597e76bd4d0138781978c8fd7c40dae4a1"
+      "sha256": "07f6e3c5d7d18ca08e3f17ed273f1572e5f0525e70a4cfacb9487cb5a74cbec9"
+    },
+    {
+      "slug": "undo",
+      "size": 32,
+      "palette": "light",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "kroll-blue"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#14487F"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "bc24873baa3a0ee74adeb4681b2a06142098de05e9c958844250537efeddff3c"
+    },
+    {
+      "slug": "undo",
+      "size": 32,
+      "palette": "dark",
+      "role": "general",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "sky-blue"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#4C9FC8"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "5d89c715430bc4be84709c1d33492e8241df5e75bf2c61e068269b3628c9e470"
+    },
+    {
+      "slug": "validate",
+      "size": 16,
+      "palette": "light",
+      "role": "affirmative",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-light",
+      "accentRoles": [
+        "forest-green"
+      ],
+      "primaryHex": "#1F1F1F",
+      "accentHexes": [
+        "#215732"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "49afeffca696e70434adec1e8ccaec0540aa0ec0439b8629984005f0c8c49bcb"
+    },
+    {
+      "slug": "validate",
+      "size": 16,
+      "palette": "dark",
+      "role": "affirmative",
+      "ink": "TwoTone",
+      "primaryRole": "neutral-dark",
+      "accentRoles": [
+        "forest-green-lift"
+      ],
+      "primaryHex": "#F2F2F2",
+      "accentHexes": [
+        "#46B56A"
+      ],
+      "systemCategory": null,
+      "reason": "",
+      "sha256": "ad83e1e54d5e8f4b06ebf3406e38d9d5e2213df02bfc20693e02aea6be58524a"
     },
     {
       "slug": "warnings",
       "size": 16,
       "palette": "light",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-light",
-      "accentRole": "neutral-light",
+      "accentRoles": [],
       "primaryHex": "#1F1F1F",
-      "accentHex": "#1F1F1F",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The triangle with its exclamation stroke and dot states the warning; the mark, not a colour, carries it.",
       "sha256": "2da836b4f9993eda9828454a41e4f7e71b3a49b321372da553788175e19a2ea1"
     },
     {
       "slug": "warnings",
       "size": 16,
       "palette": "dark",
+      "role": "system",
       "ink": "Single",
-      "pair": "neutral",
       "primaryRole": "neutral-dark",
-      "accentRole": "neutral-dark",
+      "accentRoles": [],
       "primaryHex": "#F2F2F2",
-      "accentHex": "#F2F2F2",
-      "exception": false,
-      "excluded": false,
-      "reason": "",
+      "accentHexes": [],
+      "systemCategory": "state",
+      "reason": "The triangle with its exclamation stroke and dot states the warning; the mark, not a colour, carries it.",
       "sha256": "b884efbc0b229b1501205e53a5e52495a7b760be816a5b450bbdbacbe634b2e4"
     }
   ]
