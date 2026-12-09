@@ -68,31 +68,39 @@
 
 > Reauthored 23 September 2026 from the landed R2.7a state to incorporate the approved [`GanttCreator_R2_Implementation_Plan.md`](../GanttCreator_R2_Implementation_Plan.md), and revised 26 September 2026 at the Phase-3 exit: R3.14 landed, and R4.1–R4.10 were upgraded from Tier B to Tier A against the landed Phase-3 code. **Revised 19 November 2026 at the Phase-6 exit:** R7.1–R7.7 were upgraded to Tier A against the landed R6 pipeline. **Revised 22 November 2026 at the Phase-7 exit:** the nine Phase-8 guides (R8.1–R8.8 and R8.2a) were upgraded to Tier A against the landed Raster/`ExportSize` tree, so the index is now **59 Tier A and 46 Tier B** of the **105** roadmap-guide records (the previous 50/55 count was the 2026-11-19 snapshot). The earlier 94/41/53 count was a dated snapshot and omitted later roadmap additions. Historical recount notes below explain the earlier discrepancies; they do not describe the current index. [`../STATUS.md`](../STATUS.md) records implementation and acceptance state; `AGENTS.md` retains requirement precedence.
 >
-> **Phase 9/10 plan correction (9 December 2026).** All 16 Phase 9/10 guides remain Tier B as authored; **R9.0** (`R9.0-tier-a-guide-gate.md`) owns their Tier-A upgrade before Phase 9 starts. Phase 10 is the **release-candidate checkpoint**; **R11.4** (`R11.4-final-release.md`) owns the final release after Phase 11. The headline 105-record count is the 2026-11-22 snapshot and is not re-derived here.
+> **Phase 9/10 plan correction (9 December 2026).** **R9.0** (`R9.0-tier-a-guide-gate.md`) upgraded both halves on 2026-12-09: R9.1–R9.8 are Tier A except R9.5 (Tier A pending OPEN DECISION 3), and R10.1–R10.8 are Tier A except R10.4 (Tier A pending OPEN DECISION 4); R10.7's full-schema validator is conditional OPEN DECISION 5. Phase 10 is the **release-candidate checkpoint**; **R11.4** (`R11.4-final-release.md`) owns the final release after Phase 11. **2026-12-09 Tier snapshot, counted from the current phase tables: 84 Tier A, 25 Tier B, and 2 Tier A pending (R9.5, R10.4) of 111 manifest guide records.** The prior 2026-11-22 snapshot (59 Tier A / 46 Tier B of 105) predates later manifest rows and is not the current count; of the 16 Phase 9/10 guides, 14 are now Tier A and 2 remain Tier A pending. The gate is not closed; Phase 10 has not started.
 
 ## Tier model (approved 2026-09-21)
 
-- **Tier A — prescriptive.** 59 guides in the last verified snapshot
-  (2026-11-22: 59 Tier A and 46 Tier B of the 105 roadmap-guide records; the
-  count is not re-derived here), starting with the Phase 2 remainder plus
-  nine R2 hardening rows, Phase 3, and the ten Phase-4 rows upgraded at the
-  Phase-3 exit. They name exact files, types, seams, tests, and
-  evidence commands; each is re-verified at implementation time.
-- **Tier B — binding contract.** 46 guides in the same snapshot. They fix the
+- **Tier A — prescriptive.** 84 guides in the 2026-12-09 snapshot
+  (84 Tier A, 25 Tier B, and 2 Tier A pending of the 111 manifest guide
+  records, counted from the phase tables), starting with the Phase 2
+  remainder plus nine R2 hardening rows, Phase 3, and the thirteen Phase-4 rows
+  upgraded at the Phase-3 exit. They name exact files, types, seams, tests,
+  and evidence commands; each is re-verified at implementation time.
+- **Tier B — binding contract.** 25 guides in the 2026-12-09 snapshot (plus
+  the 2 Tier A pending guides below). They fix the
   behaviour, acceptance criteria, governing document sections, design
   decisions, stop-points, and evidence commands, while implementation steps
   reference predecessor artifacts by work-item ID plus a mandatory Step 0
   verification, because the renderer types they build on do not exist
   yet. Inventing them now would violate the anti-hallucination rules.
+- **Tier A pending.** 2 guides in the 2026-12-09 snapshot: **R9.5**
+  (OPEN DECISION 3, the resource-backing rule for non-Ribbon error strings)
+  and **R10.4** (OPEN DECISION 4, the production Excel add-in registration
+  method). They are upgraded to Tier A detail except for the one named
+  human decision and are not Tier B.
 - **Just-in-time upgrade.** At each phase exit, the next phase's Tier-B
   guides are upgraded to Tier A detail against the landed code (exact
   files, tests, commands; prerequisites re-verified) **before any of them
   is implemented**. The upgrade is recorded in each guide's status line.
-  **Exception, Phase 9/10 (revision 18):** the 16 Phase 9/10 guides are
-  upgraded in one gate by **R9.0** before Phase 9 starts, not at the
+  **Exception, Phase 9/10 (revisions 18–19):** both halves were upgraded
+  in one gate by **R9.0** on 2026-12-09, before Phase 9 starts, not at the
   Phase-8 exit, because the exit-upgrade rule created two dependency
   cycles (R9.8 required Tier-A Phase-10 guides; R9.7 required the R10.1
-  matrix).
+  matrix). R9.5 (OPEN DECISION 3) and R10.4 (OPEN DECISION 4) remain
+  Tier A pending; R10.7's full-schema validator is conditional OPEN
+  DECISION 5.
   The 2026-09-26 Phase-3 exit upgrade deliberately left four questions
   **unprobed rather than guessed** — the Office shape kind for scene
   lines (R4.3), the freeform point semantics (R4.5), the pattern/alpha
@@ -214,7 +222,7 @@ files only; the local audit verifies every file exists.
 | R3.16 | `R3.16-equivalence-field-table.md` | Landed (guide revision 6; D-G14 accepted 2026-09-27) |
 | R3.17 | `R3.17-header-label-identifier-convention.md` | Landed (one convention; golden regenerated) |
 
-### Phase 4 — live renderer (Tier B; upgrade to Tier A at Phase 3 exit)
+### Phase 4 — live renderer (Tier A; upgraded at the Phase-3 exit)
 
 | ID | Guide | Status |
 | --- | --- | --- |
@@ -317,32 +325,32 @@ not include R4.10 or its benchmark.
 | R8.7 | `R8.7-width-controls-preview.md` | Revised (Tier A; 2026-11-22; upgraded at the Phase-7 exit) |
 | R8.8 | `R8.8-export-png-command.md` | Revised (Tier A; 2026-11-22; upgraded at the Phase-7 exit) |
 
-### Phase 9 — recovery, resilience, and maintenance (Tier B; Tier-A upgrade owned by R9.0)
+### Phase 9 — recovery, resilience, and maintenance (Tier A; upgraded 2026-12-09 by R9.0; R9.5 Tier A pending OPEN DECISION 3)
 
 | ID | Guide | Status |
 | --- | --- | --- |
-| R9.0 | `R9.0-tier-a-guide-gate.md` | Authored (Tier A — gate); not started; owns the Tier-A upgrade of every Phase 9/10 guide and the deferred mechanisms |
-| R9.1 | `R9.1-cancellation-deadline.md` | Authored (Tier B; upgraded by R9.0) |
-| R9.2 | `R9.2-structured-diagnostics.md` | Authored (Tier B; upgraded by R9.0) |
-| R9.3 | `R9.3-corrupted-settings-recovery.md` | Authored (Tier B; upgraded by R9.0) |
-| R9.4 | `R9.4-shape-ownership-repair.md` | Authored (Tier B; upgraded by R9.0) |
-| R9.5 | `R9.5-accessibility-labels.md` | Authored (Tier B; upgraded by R9.0) |
-| R9.6 | `R9.6-legacy-mapping-docs.md` | Authored (Tier B; docs-first; upgraded by R9.0) |
-| R9.7 | `R9.7-crash-recovery-matrix.md` | Authored (Tier B; upgraded by R9.0; consumes the R10.1 matrix prerequisite) |
-| R9.8 | `R9.8-offline-audit.md` | Authored (Tier B; upgraded by R9.0; no longer owns the Phase-10 upgrade) |
+| R9.0 | `R9.0-tier-a-guide-gate.md` | Authored (Tier A — gate); both halves upgraded 2026-12-09; gate open on OPEN DECISIONS 1–5 |
+| R9.1 | `R9.1-cancellation-deadline.md` | Upgraded (Tier A; 2026-12-09 by R9.0) |
+| R9.2 | `R9.2-structured-diagnostics.md` | Upgraded (Tier A; 2026-12-09 by R9.0) |
+| R9.3 | `R9.3-corrupted-settings-recovery.md` | Upgraded (Tier A; 2026-12-09 by R9.0) |
+| R9.4 | `R9.4-shape-ownership-repair.md` | Upgraded (Tier A; Option C, ADR-0019/ADR-0011 amended 2026-12-09) |
+| R9.5 | `R9.5-accessibility-labels.md` | Upgraded (Tier A pending OPEN DECISION 3; 2026-12-09 by R9.0) |
+| R9.6 | `R9.6-legacy-mapping-docs.md` | Upgraded (Tier A; docs-first; 2026-12-09 by R9.0) |
+| R9.7 | `R9.7-crash-recovery-matrix.md` | Upgraded (Tier A; 2026-12-09 by R9.0; consumes the R10.1 matrix prerequisite) |
+| R9.8 | `R9.8-offline-audit.md` | Upgraded (Tier A; 2026-12-09 by R9.0; no longer owns the Phase-10 upgrade) |
 
-### Phase 10 — packaging and release-candidate checkpoint (Tier B; Tier-A upgrade owned by R9.0; final release is R11.4 after Phase 11)
+### Phase 10 — packaging and release-candidate checkpoint (Tier A; upgraded 2026-12-09 by R9.0; R10.4 Tier A pending OPEN DECISION 4; R10.7 conditional OPEN DECISION 5; final release is R11.4 after Phase 11)
 
 | ID | Guide | Status |
 | --- | --- | --- |
-| R10.1 | `R10.1-supported-office-matrix.md` | Authored (Tier B; upgraded by R9.0; matrix home and Phase 9 prerequisite owner fixed by R9.0) |
-| R10.2 | `R10.2-release-packaging.md` | Authored (Tier B; upgraded by R9.0) |
-| R10.3 | `R10.3-code-signing.md` | Authored (Tier B; upgraded by R9.0; **D-G5 open release blocker**) |
-| R10.4 | `R10.4-install-instructions.md` | Authored (Tier B; upgraded by R9.0) |
-| R10.7 | `R10.7-sbom-freeze.md` | Authored (Tier B; upgraded by R9.0; **must precede R10.5**) |
-| R10.6 | `R10.6-exploratory-workflow.md` | Authored (Tier B; upgraded by R9.0) |
-| R10.5 | `R10.5-full-suite-run.md` | Authored (Tier B; upgraded by R9.0; depends on R10.7) |
-| R10.8 | `R10.8-release-candidate.md` | Authored (Tier B; release-candidate checkpoint — Phase 11 follows and R11.4 owns the final release) |
+| R10.1 | `R10.1-supported-office-matrix.md` | Upgraded (Tier A; 2026-12-09 by R9.0; matrix home and Phase 9 prerequisite owner fixed by R9.0) |
+| R10.2 | `R10.2-release-packaging.md` | Upgraded (Tier A; 2026-12-09 by R9.0) |
+| R10.3 | `R10.3-code-signing.md` | Upgraded (Tier A; 2026-12-09 by R9.0; **D-G5 open release blocker**) |
+| R10.4 | `R10.4-install-instructions.md` | Upgraded (Tier A pending OPEN DECISION 4; 2026-12-09 by R9.0) |
+| R10.7 | `R10.7-sbom-freeze.md` | Upgraded (Tier A; 2026-12-09 by R9.0; **must precede R10.5**; full-schema validator conditional OPEN DECISION 5) |
+| R10.6 | `R10.6-exploratory-workflow.md` | Upgraded (Tier A; 2026-12-09 by R9.0) |
+| R10.5 | `R10.5-full-suite-run.md` | Upgraded (Tier A; 2026-12-09 by R9.0; depends on R10.7) |
+| R10.8 | `R10.8-release-candidate.md` | Upgraded (Tier A; 2026-12-09 by R9.0; release-candidate checkpoint — Phase 11 follows and R11.4 owns the final release) |
 
 > **Phase 11 follows.** R11.1, R11.2, R11.3/R11.3a–e and R2.12 change production/schema; R10.8 is the release-candidate checkpoint, and `R11.4-final-release.md` owns the final tag and final evidence manifest after Phase 11. The index above is a Phase 2–10 snapshot and is not restated as the final roadmap row.
 
@@ -370,10 +378,10 @@ not include R4.10 or its benchmark.
 
 | Risk | Owner | Blocks | Replacement gate |
 | --- | --- | --- | --- |
-| Code-signing certificate not procured (D-G5) | TBD (human decision required) | R10.3, R10.8, R11.4 | Signed and verified candidate; Excel loads it under production-like Trust Center policy |
-| Clean Windows 11 reference machine not established (ADR-0001 names one self-hosted runner; ADR-0005 says one is owed) | TBD (human decision required) | R10.1, R10.5, R11.4 | An R10.1 matrix row with a recorded clean-machine host run |
-| SBOM tooling not selected or pinned | R9.0 (Maintainer) | R10.7, R10.5 | Pinned generator; validated SBOM; third-party notices; package-inventory cross-check |
-| Release install/update/rollback/uninstall procedure not written or rehearsed | R10.4 | Phase 10 exit, R11.4 | Dated four-phase clean-VM rehearsal record |
+| Code-signing certificate not procured (D-G5; gate OPEN DECISION 2) | TBD (human decision required) | R10.3, R10.8, R11.4 | Signed and verified candidate; Excel loads it under production-like Trust Center policy |
+| Clean Windows 11 reference machine not established (ADR-0001 names one self-hosted runner; ADR-0005 says one is owed; gate OPEN DECISION 1) | TBD (human decision required) | R10.1, R10.5, R11.4 | An R10.1 matrix row with a recorded clean-machine host run |
+| SBOM/notices/inventory tooling not yet implemented; R10.7 fixes the generator as offline repository scripts with no new package, and the full-schema validator is conditional OPEN DECISION 5 | R10.7 | R10.7, R10.5 | Pinned generator; validated SBOM; third-party notices; package-inventory cross-check |
+| Release install/update/rollback/uninstall procedure not written or rehearsed (registration route pending OPEN DECISION 4) | R10.4 | Phase 10 exit, R11.4 | Dated four-phase clean-VM rehearsal record |
 
 ## Known drift resolved by revision 5
 

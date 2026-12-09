@@ -17,6 +17,11 @@ Do not get wrong:
   (docs/08-TEST-CHECKLIST.md section I).
 - A phase exits only on its stated automated demonstration. A
   screenshot supports evidence; it never substitutes for it.
+- Phase 9/10 status (revision 19, 2026-12-09): both halves are upgraded
+  by R9.0. R9.1–R9.8 are Tier A except R9.5 (OPEN DECISION 3) and
+  R10.1–R10.8 are Tier A except R10.4 (OPEN DECISION 4), both Tier A
+  pending; R10.7's full-schema validator is conditional OPEN DECISION 5.
+  The gate is NOT closed, so Phase 10 has not started.
 
 ---
 
