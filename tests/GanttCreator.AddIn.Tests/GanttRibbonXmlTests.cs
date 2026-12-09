@@ -163,17 +163,19 @@ public sealed partial class GanttRibbonXmlTests
         // (rulings D2/D3): the menu IS the style list and nothing else. The duplicate
         // "Custom styles..." row and its separator are gone because the primary already
         // carries that command; every row projects label, visibility and enablement.
+        // R5.29 increment A: every row is a toggleButton whose check marks the active style.
         Assert.Equal(
             RibbonControlIds.CustomStyleRowIds(),
             menu.Elements().Select(element => (string?)element.Attribute("id")));
 
         Assert.All(
-            menu.Elements(ns + "button"),
+            menu.Elements(ns + "toggleButton"),
             styleRow =>
             {
                 Assert.Equal("GetCustomStyleRowLabel", (string?)styleRow.Attribute("getLabel"));
                 Assert.Equal("GetCustomStyleRowVisible", (string?)styleRow.Attribute("getVisible"));
                 Assert.Equal("GetCustomStyleRowEnabled", (string?)styleRow.Attribute("getEnabled"));
+                Assert.Equal("GetCustomStyleRowPressed", (string?)styleRow.Attribute("getPressed"));
                 Assert.Equal("OnCustomStyleRowPick", (string?)styleRow.Attribute("onAction"));
             });
 
@@ -498,10 +500,6 @@ public sealed partial class GanttRibbonXmlTests
                 // comes before Theme settings.
                 RibbonControlIds.ChartTitle,
                 RibbonControlIds.ThemeSettings,
-                // R5.28 increment 5 (rulings D2/D3): the theme menu is the twenty-row
-                // style bank. The rows follow the primary in document order and every one
-                // carries GetCustomStyleRowEnabled; the duplicate dialog row is gone.
-                .. RibbonControlIds.CustomStyleRowIds(),
                 // R5.1a: each calendar button carries its edit box's exact gate,
                 // so an enabled picker can never sit beside a disabled box.
                 RibbonControlIds.PlotStartCalendar,
@@ -543,6 +541,11 @@ public sealed partial class GanttRibbonXmlTests
                 RibbonControlIds.ExportPng,
                 RibbonControlIds.Diagnostics,
                 RibbonControlIds.OpenLog,
+                // R5.28 increment 5 (rulings D2/D3): the theme menu is the twenty-row
+                // style bank. R5.29 increment A makes every row a toggleButton, so the
+                // query now yields them in the toggleButton group: after every gated
+                // button (OpenLog is the last) and before the Chart group's duration toggles.
+                .. RibbonControlIds.CustomStyleRowIds(),
                 // R5.25: the two mutually exclusive duration mode toggles sit in the Chart
                 // group's menu, so they precede the Sheet group's auto-refresh toggle in
                 // document order.

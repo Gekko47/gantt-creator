@@ -1512,23 +1512,63 @@ public partial class GanttRibbon : ExcelRibbon
     }
 
     /// <summary>
-    /// Assigns the style a custom-style menu row names (R5.27 increment 3). It re-checks
-    /// the availability and the index at execution time, so a stale row cannot assign a
-    /// style the ribbon no longer offers.
+    /// Reports whether a custom-style menu row carries the style the active row uses
+    /// (R5.29 increment A). It reads the existing selected-index projection and nothing
+    /// else, so the checkmark cannot disagree with the retired dropdown; row 1 is pressed
+    /// for a blank, built-in or deleted key, and no row is pressed when the selection is
+    /// not one style-bearing body row or the active style is past the twenty-row bank.
+    /// Never throws.
     /// </summary>
-    /// <param name="control">The menu row that raised the event.</param>
-    public void OnCustomStyleRowPick(IRibbonControl control)
-        => OnCustomStyleRowPick(control, RibbonStateService.Instance);
+    /// <param name="control">The menu row Excel is asking about.</param>
+    /// <returns>True only for the one row that names the active row's style.</returns>
+    public bool GetCustomStyleRowPressed(IRibbonControl control)
+        => GetCustomStyleRowPressed(control, RibbonStateService.Instance);
 
     /// <summary>
-    /// Runs <see cref="OnCustomStyleRowPick(IRibbonControl)"/> against an injected state
-    /// service. Internal so contract tests can verify the routing without the session
+    /// Runs <see cref="GetCustomStyleRowPressed(IRibbonControl)"/> against an injected
+    /// state service. Internal so contract tests can verify the projection without the
+    /// session singleton. Never throws.
+    /// </summary>
+    /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <param name="stateService">The state service answering from its snapshot.</param>
+    /// <returns>Whether the row should render pressed.</returns>
+    internal static bool GetCustomStyleRowPressed(IRibbonControl? control, RibbonStateService stateService)
+    {
+        ArgumentNullException.ThrowIfNull(stateService);
+        int index = CustomStyleRowIndex(control);
+        return index >= 0
+            && RibbonGetter.Read(
+                stateService,
+                s => s.IsCustomStyleMenuAvailable() && index == s.GetCustomStyleSelectedIndex(),
+                false);
+    }
+
+    /// <summary>
+    /// Assigns the style a custom-style menu row names (R5.27 increment 3). It re-checks
+    /// the availability and the index at execution time, so a stale row cannot assign a
+    /// style the ribbon no longer offers. R5.29 increment A: the row is a toggleButton now,
+    /// and the reported state is ignored — clicking the already-pressed row still assigns
+    /// its style rather than clearing the cell.
+    /// </summary>
+    /// <param name="control">The menu row that raised the event.</param>
+    /// <param name="pressed">The state the toggle reports; ignored by design.</param>
+    public void OnCustomStyleRowPick(IRibbonControl control, bool pressed)
+        => OnCustomStyleRowPick(control, pressed, RibbonStateService.Instance);
+
+    /// <summary>
+    /// Runs <see cref="OnCustomStyleRowPick(IRibbonControl, bool)"/> against an injected
+    /// state service. Internal so contract tests can verify the routing without the session
     /// singleton.
     /// </summary>
     /// <param name="control">The menu row, or null when unavailable.</param>
+    /// <param name="pressed">The state the toggle reports; ignored by design.</param>
     /// <param name="stateService">The state service applying the setting.</param>
-    internal static void OnCustomStyleRowPick(IRibbonControl? control, RibbonStateService stateService)
+    internal static void OnCustomStyleRowPick(
+        IRibbonControl? control,
+        bool pressed,
+        RibbonStateService stateService)
     {
+        _ = pressed;
         ArgumentNullException.ThrowIfNull(stateService);
         int index = CustomStyleRowIndex(control);
         if (index < 0)

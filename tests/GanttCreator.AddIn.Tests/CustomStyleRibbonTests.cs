@@ -485,11 +485,13 @@ public sealed class CustomStyleRibbonTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleSelectedIndex(control, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.OnCustomStyleChange(control, "MyStyle", null!));
         // R5.27 increment 3: the three row callbacks carry the same guard. R5.28
-        // increment 5 adds the enablement getter to the same contract.
+        // increment 5 adds the enablement getter to the same contract, and R5.29
+        // increment A adds the pressed getter and the toggle's bool argument.
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowLabel(control, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowVisible(control, null!));
         Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowEnabled(control, null!));
-        Assert.Throws<ArgumentNullException>(() => GanttRibbon.OnCustomStyleRowPick(control, null!));
+        Assert.Throws<ArgumentNullException>(() => GanttRibbon.GetCustomStyleRowPressed(control, null!));
+        Assert.Throws<ArgumentNullException>(() => GanttRibbon.OnCustomStyleRowPick(control, false, null!));
     }
 
     [Fact]
@@ -582,19 +584,154 @@ public sealed class CustomStyleRibbonTests : IDisposable
             Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
             "Alpha", "Beta");
 
-        GanttRibbon.OnCustomStyleRowPick(StyleRow(2), service);
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(2), false, service);
         Assert.Equal(["Alpha"], service.Assigned);
 
-        GanttRibbon.OnCustomStyleRowPick(StyleRow(3), service);
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(3), false, service);
         Assert.Equal(["Alpha", "Beta"], service.Assigned);
 
         // sty4 is past None+Alpha+Beta: it names no registry item, so nothing is assigned.
-        GanttRibbon.OnCustomStyleRowPick(StyleRow(4), service);
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(4), false, service);
         Assert.Equal(["Alpha", "Beta"], service.Assigned);
 
         // An id outside the bank is refused by the same index guard.
-        GanttRibbon.OnCustomStyleRowPick(StyleRow(RibbonControlIds.CustomStyleRowCount + 1), service);
+        GanttRibbon.OnCustomStyleRowPick(
+            StyleRow(RibbonControlIds.CustomStyleRowCount + 1), false, service);
         Assert.Equal(["Alpha", "Beta"], service.Assigned);
+    }
+
+    /// <summary>
+    /// R5.29 increment A (R4.3.4): the check follows the active row's style through the
+    /// one selected-index projection. One custom style means rows 1 and 2; the second
+    /// custom style makes row 3 the pressed one and leaves every other row unpressed.
+    /// </summary>
+    [Fact]
+    public void The_style_row_pressed_state_projects_the_active_style()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), "Beta"),
+            "Alpha", "Beta");
+
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(2), service));
+        Assert.True(GanttRibbon.GetCustomStyleRowPressed(StyleRow(3), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(4), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(
+            StyleRow(RibbonControlIds.CustomStyleRowCount), service));
+    }
+
+    /// <summary>
+    /// R5.29 increment A: without exactly one style-bearing body row the menu cannot claim
+    /// a style for any cell, so no row is pressed — not even the <c>None</c> row.
+    /// </summary>
+    [Fact]
+    public void The_style_row_pressed_state_is_false_when_the_selection_is_unavailable()
+    {
+        var selection = new TestSelectionIdentifier
+        {
+            Facts = new SelectionFacts(true, false, null, true, 0),
+        };
+        var service = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "MyStyle");
+
+        Assert.False(service.IsCustomStyleMenuAvailable());
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(1), service));
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(2), service));
+    }
+
+    /// <summary>
+    /// R5.29 increment A (R4.3.4): a blank key, a built-in preset and a deleted or renamed
+    /// key all project to index 0, so <c>None</c> is the truth; with no user-created style
+    /// the whole menu is unavailable and nothing is pressed.
+    /// </summary>
+    [Fact]
+    public void The_style_row_pressed_state_falls_back_to_none_for_a_builtin_or_missing_key()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+
+        var blank = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null),
+            "MyStyle");
+        Assert.True(GanttRibbon.GetCustomStyleRowPressed(StyleRow(1), blank));
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(2), blank));
+
+        RibbonStateService.Reset();
+
+        var builtIn = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), BuiltInKey),
+            "MyStyle");
+        Assert.True(GanttRibbon.GetCustomStyleRowPressed(StyleRow(1), builtIn));
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(2), builtIn));
+
+        RibbonStateService.Reset();
+
+        var missing = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), "DeletedStyle"),
+            "MyStyle");
+        Assert.True(GanttRibbon.GetCustomStyleRowPressed(StyleRow(1), missing));
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(2), missing));
+
+        RibbonStateService.Reset();
+
+        var noneOnly = ArmWithRow(
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), null));
+        Assert.False(noneOnly.IsCustomStyleMenuAvailable());
+        Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(1), noneOnly));
+    }
+
+    /// <summary>
+    /// R5.29 increment A (R4.3.4): the active style is the twenty-first user style or later,
+    /// so it has no row in the fixed twenty-row bank. Nothing may claim it, including the
+    /// <c>None</c> row.
+    /// </summary>
+    [Fact]
+    public void The_style_row_pressed_state_matches_no_row_past_the_twentieth_style()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        string[] keys = [.. Enumerable.Range(1, RibbonControlIds.CustomStyleRowCount + 1)
+            .Select(index => "S" + index.ToString(CultureInfo.InvariantCulture))];
+        var service = ArmWithRow(
+            selection,
+            Row(
+                EntityTypeCatalog.Format(GanttEntityType.CustomActivity),
+                keys[RibbonControlIds.CustomStyleRowCount]),
+            keys);
+
+        Assert.Equal(RibbonControlIds.CustomStyleRowCount + 1, service.GetCustomStyleSelectedIndex());
+        for (var row = 1; row <= RibbonControlIds.CustomStyleRowCount; row++)
+        {
+            Assert.False(GanttRibbon.GetCustomStyleRowPressed(StyleRow(row), service));
+        }
+    }
+
+    /// <summary>
+    /// R5.29 increment A: a toggleButton reports the state it has just moved to, so clicking
+    /// the already-pressed row reports false. The handler ignores the argument and still
+    /// assigns the row's style rather than clearing the cell.
+    /// </summary>
+    [Fact]
+    public void The_style_row_action_ignores_the_toggle_state_and_still_assigns()
+    {
+        var selection = new TestSelectionIdentifier { Facts = SingleRow() };
+        var service = new RecordingStyleService();
+        ArmWithRow(
+            service,
+            selection,
+            Row(EntityTypeCatalog.Format(GanttEntityType.CustomActivity), "Alpha"),
+            "Alpha", "Beta");
+
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(2), false, service);
+        GanttRibbon.OnCustomStyleRowPick(StyleRow(2), true, service);
+
+        Assert.Equal(["Alpha", "Alpha"], service.Assigned);
     }
 
     /// <summary>The menu row for a 1-based <c>styN</c> id.</summary>

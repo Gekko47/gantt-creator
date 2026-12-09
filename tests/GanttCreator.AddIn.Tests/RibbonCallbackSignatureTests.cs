@@ -67,8 +67,9 @@ public class RibbonCallbackSignatureTests
         new("dropDown", "getItemImage", [typeof(IRibbonControl), typeof(int)], typeof(object)),
 
         // Actions: the argument list depends on the control. R5.27 increment 3 made the
-        // size/margin preset rows and the style rows plain buttons, so the 1-argument
-        // button action (OnPresetRowPick, OnCustomStyleRowPick) is the only new shape.
+        // size/margin preset rows plain buttons, so the 1-argument button action
+        // (OnPresetRowPick) is one shape; R5.29 increment A makes the style rows
+        // toggleButtons again, so OnCustomStyleRowPick carries the pressed argument.
         new("button", "onAction", [typeof(IRibbonControl)], typeof(void)),
         new("toggleButton", "onAction", [typeof(IRibbonControl), typeof(bool)], typeof(void)),
         new("checkBox", "onAction", [typeof(IRibbonControl), typeof(bool)], typeof(void)),
@@ -172,6 +173,22 @@ public class RibbonCallbackSignatureTests
             $"{mismatches.Count} callback(s) do not match the signature Excel calls:"
             + Environment.NewLine
             + string.Join(Environment.NewLine, mismatches));
+    }
+
+    [Fact]
+    public void The_style_row_action_has_the_toggleButton_signature()
+    {
+        // R5.29 increment A: a wrong arity compiles and passes the name-only callback
+        // check, then fails in the live host the first time a style row is clicked.
+        MethodInfo method = Assert.Single(
+            typeof(GanttRibbon).GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            candidate => candidate.Name == nameof(GanttRibbon.OnCustomStyleRowPick));
+        CallbackRule rule = _rules.First(candidate =>
+            candidate.Element == "toggleButton" && candidate.Attribute == "onAction");
+
+        Assert.True(
+            IsCompatible(rule, method),
+            "OnCustomStyleRowPick must take (IRibbonControl, bool).");
     }
 
     [Fact]

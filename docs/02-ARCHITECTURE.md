@@ -314,10 +314,16 @@ preset, `scaling` for Custom), while the Margin primary keeps the static `GetGly
 `getImage` belongs on the primary `button`, because `splitButton` has no image slot. R5.28
 (2026-12-09) disables the whole margin split when the size is Custom (D1): `spbMargin` and
 `btnMarginSetup` both bind `GetMarginEnabled`, and the Size split stays live as the escape. The
-theme split's menu is the custom-style list: a contiguous bank of twenty `styN` rows
-(`GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`/`GetCustomStyleRowEnabled`,
-`OnCustomStyleRowPick`). Row 1 always reads `None` on the chart arm and carries the zero-style
-empty state; rows 2-20 follow `CustomStyleOptions`, not the `None`-inclusive count. The duplicate
+theme split's menu is the custom-style list: a contiguous bank of twenty `styN` rows, each a
+`toggleButton` (`GetCustomStyleRowLabel`/`GetCustomStyleRowVisible`/`GetCustomStyleRowEnabled`/
+`GetCustomStyleRowPressed`, `OnCustomStyleRowPick`). The pressed row is the style applied to the
+active row, projected from the existing `GetCustomStyleSelectedIndex` and gated by the menu
+availability, so the check cannot disagree with the retired dropdown: nothing is pressed for a
+non-style cell or a style past the twenty-row bank, and `None` is pressed for a blank, built-in or
+deleted key. `OnCustomStyleRowPick` takes the toggle's `bool` argument and ignores it, so clicking
+the checked row still assigns that style. Row 1 always reads `None` on the chart arm and carries
+the zero-style empty state; rows 2-20 follow `CustomStyleOptions`, not the `None`-inclusive count.
+The duplicate
 `btnCustomStylesEdit` row and its `sepThemeStyles` separator were removed by D3 as a correction
 of an R5.27 increment-4 duplicate, not a command retirement; the retired `ddnCustomStyle` and
 `lblCustomStyle` controls have no replacement, and the retired `lblSize`/`lblMargin` captions have

@@ -540,7 +540,8 @@ public sealed class RibbonLayoutContractTests
     /// D2/D3): the theme split's menu is one contiguous bank of exactly
     /// <see cref="RibbonControlIds.CustomStyleRowCount"/> style rows and nothing else. Each
     /// row projects its label, visibility and enablement; a missed or duplicated row, a
-    /// separator, the removed dialog row, or a missing gate fails here.
+    /// separator, the removed dialog row, or a missing gate fails here. R5.29 increment A
+    /// makes every row a <c>toggleButton</c> whose <c>getPressed</c> marks the active style.
     /// </summary>
     [Fact]
     public void The_theme_menu_pins_the_twenty_row_style_bank()
@@ -554,7 +555,7 @@ public sealed class RibbonLayoutContractTests
 
         string[] rowIds =
         [
-            .. menu.Elements(ns + "button")
+            .. menu.Elements(ns + "toggleButton")
                 .Select(element => (string?)element.Attribute("id"))
                 .Where(id => id is not null
                     && id.StartsWith(RibbonControlIds.CustomStyleRowPrefix, StringComparison.Ordinal))
@@ -567,11 +568,12 @@ public sealed class RibbonLayoutContractTests
             RibbonControlIds.CustomStyleRowIds(),
             menu.Elements().Select(element => (string?)element.Attribute("id")));
 
-        foreach (XElement row in menu.Elements(ns + "button"))
+        foreach (XElement row in menu.Elements(ns + "toggleButton"))
         {
             Assert.Equal("GetCustomStyleRowLabel", (string?)row.Attribute("getLabel"));
             Assert.Equal("GetCustomStyleRowVisible", (string?)row.Attribute("getVisible"));
             Assert.Equal("GetCustomStyleRowEnabled", (string?)row.Attribute("getEnabled"));
+            Assert.Equal("GetCustomStyleRowPressed", (string?)row.Attribute("getPressed"));
             Assert.Equal("OnCustomStyleRowPick", (string?)row.Attribute("onAction"));
         }
     }
