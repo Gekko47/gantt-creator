@@ -89,6 +89,11 @@ $approvedRoles = [ordered]@{
 # is legal only as an exception with a written reason.
 $approvedTwoTonePairs = @('kroll-blue-sky-blue', 'kroll-green-lime')
 $exceptionKeys = @('critical-milestone|32', 'critical-span|32', 'remove|32', 'send-to-powerpoint|32')
+
+# The closed approved-exclusion set (owner ruling D5, 2026-12-08): exactly the one
+# 32 px Single asset allowed to skip the two-tone rule. Adding another requires
+# editing this gate deliberately, so an icon cannot opt out with a written reason.
+$excludedKeys = @('repair|32')
 $singleOnlySlugs = @(
     'column-visible'
     'column-hidden'
@@ -225,6 +230,22 @@ function Test-ExceptionSet {
 
     if (($actual -join ',') -ne ($expected -join ',')) {
         return ('exception set is [{0}], expected [{1}]' -f ($actual -join ','), ($expected -join ','))
+    }
+
+    return $null
+}
+
+function Test-ExcludedSet {
+    [CmdletBinding()]
+    param([string[]]$Keys)
+
+    $actual = [string[]]@($Keys | Sort-Object -Unique)
+    [Array]::Sort($actual, [System.StringComparer]::Ordinal)
+    $expected = [string[]]$excludedKeys.Clone()
+    [Array]::Sort($expected, [System.StringComparer]::Ordinal)
+
+    if (($actual -join ',') -ne ($expected -join ',')) {
+        return ('excluded set is [{0}], expected [{1}]' -f ($actual -join ','), ($expected -join ','))
     }
 
     return $null
@@ -529,6 +550,16 @@ try {
         $selfTestFailures.Add('a five-entry exception set passed')
     }
 
+    if ($null -ne (Test-ExcludedSet -Keys $excludedKeys)) {
+        $selfTestFailures.Add('the approved excluded set was rejected')
+    }
+    if ($null -eq (Test-ExcludedSet -Keys ($excludedKeys + 'paste|32'))) {
+        $selfTestFailures.Add('a two-entry excluded set passed')
+    }
+    if ($null -eq (Test-ExcludedSet -Keys @('add-activity|32'))) {
+        $selfTestFailures.Add('a different single excluded key passed')
+    }
+
     $hashProbe = Join-Path $selfTestRoot 'hash-probe.bin'
     Set-Content -LiteralPath $hashProbe -Value 'glyph' -NoNewline
     $hashProbeValue = (Get-FileHash -LiteralPath $hashProbe -Algorithm SHA256).Hash
@@ -579,10 +610,24 @@ if ($ribbonText -match 'imageMso') {
     $failures.Add('the ribbon still names an imageMso; R5.19 removed every one of them')
 }
 
+# Detection is attribute-order independent: the element attributes are read from the
+# parsed document, not matched as an id-then-getImage sequence, so a control written
+# with getImage before id cannot slip past either allowlist (final review finding 3).
+$ribbonXml = [xml]$ribbonText
+$imageControls = @(
+    foreach ($element in $ribbonXml.SelectNodes('//*[@getImage]')) {
+        [pscustomobject]@{
+            Id       = $element.GetAttribute('id')
+            Callback = $element.GetAttribute('getImage')
+        }
+    }
+)
+
 # Controls served by the shared catalogue callback.
-$declaredIds = [regex]::Matches($ribbonText, 'id="([^"]+)"[^>]*getImage="GetGlyph"') |
-    ForEach-Object { $_.Groups[1].Value } |
-    Sort-Object -Unique
+$declaredIds = @($imageControls |
+    Where-Object { $_.Callback -eq 'GetGlyph' } |
+    ForEach-Object { $_.Id } |
+    Sort-Object -Unique)
 
 # Controls whose picture follows their own state. Their assets are the state glyphs
 # checked below, not catalogue entries.
@@ -594,10 +639,9 @@ $dynamicCallbacks = @(
     'GetSizeImage'
 )
 
-foreach ($match in [regex]::Matches($ribbonText, 'id="([^"]+)"[^>]*getImage="([^"]+)"')) {
-    $callback = $match.Groups[2].Value
-    if ($callback -ne 'GetGlyph' -and $dynamicCallbacks -notcontains $callback) {
-        $failures.Add(('{0} names an unknown image callback {1}' -f $match.Groups[1].Value, $callback))
+foreach ($control in $imageControls) {
+    if ($control.Callback -ne 'GetGlyph' -and $dynamicCallbacks -notcontains $control.Callback) {
+        $failures.Add(('{0} names an unknown image callback {1}' -f $control.Id, $control.Callback))
     }
 }
 
@@ -605,9 +649,10 @@ foreach ($match in [regex]::Matches($ribbonText, 'id="([^"]+)"[^>]*getImage="([^
 # five assets this gate checks. On a second control it would render blank with the
 # gate green, because no catalogue entry and no per-control asset check stands behind
 # it.
-$sizeImageIds = [regex]::Matches($ribbonText, 'id="([^"]+)"[^>]*getImage="GetSizeImage"') |
-    ForEach-Object { $_.Groups[1].Value } |
-    Sort-Object -Unique
+$sizeImageIds = @($imageControls |
+    Where-Object { $_.Callback -eq 'GetSizeImage' } |
+    ForEach-Object { $_.Id } |
+    Sort-Object -Unique)
 if (($sizeImageIds -join ',') -ne 'btnSizeSetup') {
     $failures.Add('GetSizeImage is declared by an unexpected control: ' + ($sizeImageIds -join ', '))
 }
@@ -665,6 +710,7 @@ $requiredFields = @(
 $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $referencedFiles = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $exceptionSeen = [System.Collections.Generic.List[string]]::new()
+$excludedSeen = [System.Collections.Generic.List[string]]::new()
 $checked = 0
 
 foreach ($asset in $manifestAssets) {
@@ -693,6 +739,9 @@ foreach ($asset in $manifestAssets) {
 
     if ($asset.exception) {
         $exceptionSeen.Add(('{0}|{1}' -f $asset.slug, $asset.size))
+    }
+    if ($asset.excluded) {
+        $excludedSeen.Add(('{0}|{1}' -f $asset.slug, $asset.size))
     }
 
     $path = Join-Path $resourceDirectory $file
@@ -724,6 +773,11 @@ foreach ($asset in $manifestAssets) {
 $exceptionProblem = Test-ExceptionSet -Keys @($exceptionSeen)
 if ($null -ne $exceptionProblem) {
     $failures.Add($exceptionProblem)
+}
+
+$excludedProblem = Test-ExcludedSet -Keys @($excludedSeen)
+if ($null -ne $excludedProblem) {
+    $failures.Add($excludedProblem)
 }
 
 # The catalogue-derived set must be covered by the manifest: every control's declared
