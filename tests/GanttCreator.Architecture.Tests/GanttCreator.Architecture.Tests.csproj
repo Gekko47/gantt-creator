@@ -1,6 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!--
+      R9.8 measured decision: Office and AddIn target net10.0-windows, and the
+      AddIn derives from System.Windows.Forms, so a net10.0 test host cannot
+      resolve those base types and the network guard would skip them. The
+      Windows Desktop TFM resolves the same framework the Excel host uses and
+      adds no package. The zero-skip facts in NetworkApiGuardTests prove it.
+    -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- NETSDK1100: allow the Windows targeting pack on a non-Windows host (no-op on Windows). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Resolves the Windows Desktop framework the AddIn's WinForms types need. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>GanttCreator.Architecture.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>

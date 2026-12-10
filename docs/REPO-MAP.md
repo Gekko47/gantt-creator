@@ -347,6 +347,23 @@ attach factory; no production seam was added. The recording artefact is
 every live result is `Not recorded - human host` until `verify-office.ps1` runs on the
 reference host and the clean Windows 11 row is `untested`.
 
+**R9.8 entry points (2026-12-10).** The standing offline guard is test-only, in
+`tests/GanttCreator.Architecture.Tests`: `ShippedAssemblyLocator.cs` locates the four shipped
+assemblies under `src/<Project>/bin/<active configuration>/` (excluding `ref/` and `publish/`,
+with a named `DirectoryNotFoundException` for a missing build);
+`NetworkApiScanner.cs` applies the closed reference, call-family IL
+(`call`/`callvirt`/`newobj`/`ldftn`, decoded with the runtime opcode table and resolved with
+`Module.ResolveMethod`) and P/Invoke rules, executing no product code and loading no native
+library; `NetworkApiGuardTests.cs` carries the clean scans, the four-assembly pin, the
+Office/AddIn zero-skip proof, the warning-fails guard and the HttpClient, wininet, user32,
+planted-`System.Net.Sockets` and missing-path controls. `GanttCreator.Architecture.Tests`
+targets **`net10.0-windows`** with `<UseWindowsForms>true</UseWindowsForms>` and
+`<EnableWindowsTargeting>true</EnableWindowsTargeting>` (the measured R9.8 decision, also
+listed in `WindowsTargetingTests.ExpectedWindowsProjects`); its lock file's framework key is
+`net10.0-windows7.0`. The package inspection table and the disconnected-machine procedure
+are [`docs/evidence/R9.8-offline-acceptance.md`](evidence/R9.8-offline-acceptance.md), where
+every human observation is `Not recorded - human host`.
+
 **R8.9a entry points (2026-11-26).** `src/GanttCreator.Core/ConfigIntegrity/AdditiveSchemaUpgrade.cs` is the pure gate for a one-step, settings-only schema bump: a stored version exactly one behind whose key list is an exact prefix of `GanttCatalogues.Settings` plans the appended rows, and every other shape is refused (ADR-0073). `IConfigCatalogueReader.ObserveSchema`/`ExcelConfigCatalogueReader.ObserveSchema` read the stored version and settings keys without validating the catalogue, and `ExcelConfigIntegrityChecker` turns a successful plan into `SchemaVersionOlderAdditive` (AutoRepair); structural damage stays `SchemaVersionOlder`/`CatalogueHashMismatch`. `IConfigCatalogueWriter.UpgradeAdditiveSchema`/`ExcelConfigCatalogueWriter.UpgradeAdditiveSchema` append the defaults and rewrite only `tblGanttSettings` and `tblGanttConfig` under one guard, preserving `tblGanttMetrics`, `tblGanttStyles`, present values and the workbook ID; `ExcelConfigRepairer` routes the additive finding there instead of the full catalogue write. `SchemaVersionMismatchMessage` names Repair, not Initialise. Tests: `AdditiveSchemaUpgradeTests`, the additive fact in `ConfigIntegrityCheckerTests`, the narrow-writer routing fact in `ConfigRepairerTests`, the preservation and idempotence fact in `ConfigCatalogueWriterTests`, and the updated `GanttSchemaVersionTests`, `GanttConfigCatalogueTests` and `SchemaVersionMismatchMessageTests`.
 
 Read the [implementation-guide manifest](work-items/IMPLEMENTATION-PLAN.md), the current [work item](work-items/), and [STATUS](STATUS.md); use scoped live symbol queries, narrowing truncated results. A symbol outline is only a locator, treat it as navigation aid, not as compiler or reference evidence — verify any finding against current source.

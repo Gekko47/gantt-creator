@@ -27,6 +27,7 @@ public sealed class WindowsTargetingTests
         "src/GanttCreator.Office/GanttCreator.Office.csproj",
         "src/GanttCreator.Raster/GanttCreator.Raster.csproj",
         "tests/GanttCreator.AddIn.Tests/GanttCreator.AddIn.Tests.csproj",
+        "tests/GanttCreator.Architecture.Tests/GanttCreator.Architecture.Tests.csproj",
         "tests/GanttCreator.Office.ContractTests/GanttCreator.Office.ContractTests.csproj",
         "tests/GanttCreator.Office.IntegrationTests/GanttCreator.Office.IntegrationTests.csproj",
         "tests/GanttCreator.Raster.Tests/GanttCreator.Raster.Tests.csproj",
