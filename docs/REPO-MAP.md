@@ -330,6 +330,23 @@ delegates to it. `PngExportEncoder.Encode(result, budget)` checks
 Tests: `OperationBudgetTests`, `RasterRenderSessionTests`, `PngEncodeCancellationTests`,
 the extended `AtomicPngFileWriterTests`, and `ExportPngChunkedTests`.
 
+**R9.7 entry points (2026-12-10).** The crash-recovery matrix has two halves.
+`tests/GanttCreator.Office.ContractTests/CrashRecoveryMatrixCompletenessTests.cs` owns the
+committed 29-row stage x failure matrix and the three N/A cells as code-owned data, resolves
+every cited test by reflection against the built sibling test assemblies (a missing assembly
+is a named failure, never a silent pass), and pins the four cases: every row has a test or a
+documented N/A, every stage appears, every failure class appears, and a planted missing row
+fails the same checker. `tests/GanttCreator.Office.IntegrationTests/ExportCrashRecoveryMatrixTests.cs`
+owns the eleven live-host rows and the cross-row
+`Every_row_asserts_one_message_one_record_and_zero_residue` theory; it captures a
+`WorksheetSnapshotReader` snapshot and the five-setting application state around each case.
+Row 11 is a skipped fact marked `Not constructible without a new seam` because
+`PowerPointTransferAdapter.AttachOrStart` constructs its own application and has no injectable
+attach factory; no production seam was added. The recording artefact is
+[docs/evidence/R9.7-crash-recovery-matrix.md](evidence/R9.7-crash-recovery-matrix.md), where
+every live result is `Not recorded - human host` until `verify-office.ps1` runs on the
+reference host and the clean Windows 11 row is `untested`.
+
 **R8.9a entry points (2026-11-26).** `src/GanttCreator.Core/ConfigIntegrity/AdditiveSchemaUpgrade.cs` is the pure gate for a one-step, settings-only schema bump: a stored version exactly one behind whose key list is an exact prefix of `GanttCatalogues.Settings` plans the appended rows, and every other shape is refused (ADR-0073). `IConfigCatalogueReader.ObserveSchema`/`ExcelConfigCatalogueReader.ObserveSchema` read the stored version and settings keys without validating the catalogue, and `ExcelConfigIntegrityChecker` turns a successful plan into `SchemaVersionOlderAdditive` (AutoRepair); structural damage stays `SchemaVersionOlder`/`CatalogueHashMismatch`. `IConfigCatalogueWriter.UpgradeAdditiveSchema`/`ExcelConfigCatalogueWriter.UpgradeAdditiveSchema` append the defaults and rewrite only `tblGanttSettings` and `tblGanttConfig` under one guard, preserving `tblGanttMetrics`, `tblGanttStyles`, present values and the workbook ID; `ExcelConfigRepairer` routes the additive finding there instead of the full catalogue write. `SchemaVersionMismatchMessage` names Repair, not Initialise. Tests: `AdditiveSchemaUpgradeTests`, the additive fact in `ConfigIntegrityCheckerTests`, the narrow-writer routing fact in `ConfigRepairerTests`, the preservation and idempotence fact in `ConfigCatalogueWriterTests`, and the updated `GanttSchemaVersionTests`, `GanttConfigCatalogueTests` and `SchemaVersionMismatchMessageTests`.
 
 Read the [implementation-guide manifest](work-items/IMPLEMENTATION-PLAN.md), the current [work item](work-items/), and [STATUS](STATUS.md); use scoped live symbol queries, narrowing truncated results. A symbol outline is only a locator, treat it as navigation aid, not as compiler or reference evidence — verify any finding against current source.
