@@ -1,0 +1,4 @@
+Activity,LegacyType,Start,Finish,WBS,Notes,Resource,PercentComplete,Predecessors
+Mobilise,Task,2026-01-05,2026-01-09,A.1,Site setup,CD-1,100,-
+Excavate,Task,2026-01-12,2026-01-16,A.2,Strip and dig,CD-2,60,A.1
+Foundations complete,Milestone,2026-01-23,2026-01-23,A.3,Sign-off,CD-1,0,A.2
