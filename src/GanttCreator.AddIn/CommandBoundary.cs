@@ -32,6 +32,9 @@ namespace GanttCreator.AddIn;
 /// </remarks>
 public sealed class CommandBoundary
 {
+    /// <summary>The stage recorded when no finer command stage was entered.</summary>
+    private const string _callbackStage = "ribbon-callback";
+
     private static CommandBoundary? _instance;
     private static readonly Lock _instanceGate = new();
 
@@ -56,8 +59,10 @@ public sealed class CommandBoundary
     private readonly TimeProvider _timeProvider;
     private readonly Action<string> _presenter;
     private readonly Func<string> _excelVersionSource;
+    private readonly Stack<string> _stages = new();
     private int _sequence;
     private IRollingLog? _log;
+    private string? LastEnteredStage { get; set; }
 
     /// <summary>
     /// Creates the production boundary: system clock, TaskDialog presenter,
@@ -101,6 +106,65 @@ public sealed class CommandBoundary
         {
             _instance?._log = null;
             _instance = null;
+        }
+    }
+
+    /// <summary>
+    /// Enters a code-owned command stage for the duration of the returned scope
+    /// (R9.2). Dispose the scope with <c>using</c>; stages unwind in reverse order.
+    /// </summary>
+    /// <param name="stage">The lowercase dot-separated stage token from the closed table.</param>
+    /// <returns>The scope that pops the stage.</returns>
+    /// <exception cref="ArgumentException"><paramref name="stage"/> is null, empty, or whitespace.</exception>
+    public IDisposable EnterStage(string stage)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stage);
+        _stages.Push(stage);
+        LastEnteredStage = stage;
+        return new StageScope(this, stage);
+    }
+
+    /// <summary>
+    /// Gets the innermost active stage, or <c>ribbon-callback</c> when no command
+    /// stage is active.
+    /// </summary>
+    internal string CurrentStage => _stages.Count > 0 ? _stages.Peek() : _callbackStage;
+
+    /// <summary>
+    /// Gets the most recently entered stage. It survives the <c>using</c> unwind,
+    /// so the boundary can name the phase that failed after every scope has popped.
+    /// </summary>
+    internal string LastStage =>
+        string.IsNullOrWhiteSpace(LastEnteredStage) ? _callbackStage : LastEnteredStage;
+
+    private void ResetStageState()
+    {
+        _stages.Clear();
+        LastEnteredStage = null;
+    }
+
+    private void PopStage(string stage)
+    {
+        if (_stages.Count == 0 || !string.Equals(_stages.Peek(), stage, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Command stage scopes must be disposed in reverse order.");
+        }
+
+        _ = _stages.Pop();
+    }
+
+    /// <summary>The one-shot scope returned by <see cref="EnterStage"/>.</summary>
+    private sealed class StageScope(CommandBoundary owner, string stage) : IDisposable
+    {
+        private bool _disposed;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _disposed = true;
+            owner.PopStage(stage);
         }
     }
 
@@ -155,6 +219,8 @@ public sealed class CommandBoundary
         // try so a COM control-ID probe failure is reported, not thrown.
 #pragma warning disable CA1031
         string commandName = fallbackCommandName;
+        ResetStageState();
+        using IDisposable callbackStage = EnterStage(_callbackStage);
         try
         {
             commandName = SafeResolveCommandName(resolveCommandName, fallbackCommandName);
@@ -163,6 +229,7 @@ public sealed class CommandBoundary
             // a throwaway spike. See docs/work-items/R1.4-command-error-boundary.md.
             DebugForceFailure.ThrowIfRequested(commandName);
             command();
+            LastEnteredStage = null;
         }
         catch (Exception ex)
         {
@@ -223,13 +290,14 @@ public sealed class CommandBoundary
         {
             string hresult = ex.HResult.ToString("X8", CultureInfo.InvariantCulture);
             _log?.Write(
-                "CommandError: op={0} command={1} stage=ribbon-callback excel-version={2} exception={3} hresult=0x{4} detail={5}",
+                "CommandError: op={0} command={1} stage={2} excel-version={3} excel-build={4} exception={5} hresult=0x{6}",
                 operationId,
                 commandName,
+                LastStage,
                 _excelVersionSource(),
+                OfficeBuildInfo.Build?.ToString(CultureInfo.InvariantCulture) ?? "unknown",
                 ex.GetType().FullName,
-                hresult,
-                ex.ToString());
+                hresult);
         }
         catch
         {

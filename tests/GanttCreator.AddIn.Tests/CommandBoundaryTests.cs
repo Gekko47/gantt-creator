@@ -17,6 +17,7 @@ namespace GanttCreator.AddIn.Tests;
 /// HRESULT capture, the failure-proof guards, and user-safe translation.
 /// None of these require Excel.
 /// </summary>
+[Collection("OfficeBuildInfo")]
 public class CommandBoundaryTests
 {
     private const string CommandName = "btnTest";
@@ -88,7 +89,21 @@ public class CommandBoundaryTests
         Assert.Contains("op=GC-", record, StringComparison.Ordinal);
         Assert.Contains($"command={CommandName}", record, StringComparison.Ordinal);
         Assert.Contains("stage=ribbon-callback", record, StringComparison.Ordinal);
+        Assert.Contains("excel-build=unknown", record, StringComparison.Ordinal);
         Assert.Contains("InvalidOperationException", record, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_detail_field_is_written()
+    {
+        var written = new List<string>();
+        var boundary = CreateBoundary(written);
+
+        boundary.Run(CommandName, () => throw new InvalidOperationException("SECRET-DETAIL-42"));
+
+        var record = Assert.Single(written);
+        Assert.DoesNotContain("detail=", record, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET-DETAIL-42", record, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -275,12 +290,14 @@ public class CommandBoundaryTests
 
         // Resolver throws but command succeeds; the resolver exception propagates
         // to the outer Run catch and is reported (not silently degraded to the
-        // fallback name as the old SafeResolveCommandName did).
+        // fallback name as the old SafeResolveCommandName did). R9.2 records the
+        // exception type, never its message.
         boundary.Run(() => throw new InvalidOperationException("probe broken"), () => { }, "OnDiagnosticsClick");
 
         var record = Assert.Single(written);
         Assert.Contains("command=OnDiagnosticsClick", record, StringComparison.Ordinal);
-        Assert.Contains("probe broken", record, StringComparison.Ordinal);
+        Assert.Contains("exception=System.InvalidOperationException", record, StringComparison.Ordinal);
+        Assert.DoesNotContain("probe broken", record, StringComparison.Ordinal);
         Assert.Single(shown);
     }
 

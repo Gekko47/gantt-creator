@@ -694,6 +694,36 @@ public sealed class ExcelApplicationAdapter : IExcelApplicationAdapter
     }
 
     /// <summary>
+    /// Reads the running Excel build once, or null when the object is not an
+    /// Excel application or the host refuses the read (R9.2). The interop cast
+    /// lives here because the Office project is the sanctioned interop boundary;
+    /// the AddIn keeps its structured-record probe interop-free.
+    /// </summary>
+    /// <param name="application">The Excel application object, or null.</param>
+    /// <returns>The build, or null.</returns>
+    public static int? TryReadBuild(object? application)
+    {
+        if (application is not Excel.Application excel)
+        {
+            return null;
+        }
+
+        // CA1031: the probe runs during AutoOpen against a host that may be in an
+        // early-load or teardown state. The build is diagnostic-only, so any
+        // failure degrades to "unknown" and must never propagate into Excel.
+#pragma warning disable CA1031
+        try
+        {
+            return excel.Build;
+        }
+        catch
+        {
+            return null;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
     /// The subscription returned when no application object is available. It is
     /// already inert, so callers need no special case.
     /// </summary>

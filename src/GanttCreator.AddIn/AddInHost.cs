@@ -23,6 +23,11 @@ namespace GanttCreator.AddIn;
 /// injectable so the <see cref="AutoClose"/> teardown order is
 /// contract-testable outside Excel (work item R1.6).
 /// </param>
+/// <param name="officeApplicationSource">
+/// Supplies the raw Excel application object for the R9.2 build probe. Defaults
+/// to <c>ExcelDnaUtil.Application</c>; injectable so the probe and its reset are
+/// contract-testable outside Excel.
+/// </param>
 /// <exception cref="ArgumentNullException">A source is <see langword="null"/>.</exception>
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
     Justification = "AddInHost is an Excel-DNA IExcelAddIn entry point, not a disposable type. " +
@@ -31,7 +36,8 @@ namespace GanttCreator.AddIn;
 public sealed class AddInHost(
     Func<AddInIdentity> identitySource,
     Func<IRollingLog> logSource,
-    Func<IExcelApplicationAdapter?>? applicationAdapterSource = null) : IExcelAddIn
+    Func<IExcelApplicationAdapter?>? applicationAdapterSource = null,
+    Func<object?>? officeApplicationSource = null) : IExcelAddIn
 {
     private readonly Func<AddInIdentity> _identitySource =
         identitySource ?? throw new ArgumentNullException(nameof(identitySource));
@@ -46,6 +52,9 @@ public sealed class AddInHost(
     // later rather than being handed an adapter that can never see one.
     private readonly Func<IExcelApplicationAdapter?> _applicationAdapterSource =
         applicationAdapterSource ?? DefaultApplicationAdapterSource;
+
+    private readonly Func<object?> _officeApplicationSource =
+        officeApplicationSource ?? DefaultOfficeApplicationSource;
 
     private IRollingLog? _log;
     private string? _sessionToken;
@@ -128,6 +137,10 @@ public sealed class AddInHost(
             // so AutoOpen stays never-throwing.
             DiagnosticsService.Instance.SetLog(log);
             CommandBoundary.Instance.SetLog(log);
+
+            // R9.2: capture the Office build once for the structured error record.
+            // Probe never throws; the source itself is the only host read here.
+            OfficeBuildInfo.Probe(_officeApplicationSource());
         }
 #pragma warning disable CA1031
         catch
@@ -313,6 +326,7 @@ public sealed class AddInHost(
         try
         {
             CommandBoundary.Reset();
+            OfficeBuildInfo.Reset();
         }
         catch
         {
@@ -396,6 +410,28 @@ public sealed class AddInHost(
     {
         object? application = ExcelDnaUtil.Application;
         return application is null ? null : new ExcelApplicationAdapter(application);
+    }
+
+    /// <summary>
+    /// The production Office-application source for the R9.2 build probe. A host
+    /// read failure degrades to null so AutoOpen continues and the record writes
+    /// <c>excel-build=unknown</c>.
+    /// </summary>
+    /// <returns>The live application object, or null.</returns>
+    private static object? DefaultOfficeApplicationSource()
+    {
+        // CA1031: ExcelDnaUtil reads host state that may be in an early-load or
+        // teardown state; the build is diagnostic-only and must never escape.
+#pragma warning disable CA1031
+        try
+        {
+            return ExcelDnaUtil.Application;
+        }
+        catch
+        {
+            return null;
+        }
+#pragma warning restore CA1031
     }
 
     private static AddInIdentity DefaultIdentitySource()
