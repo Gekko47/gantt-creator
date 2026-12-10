@@ -141,8 +141,14 @@ handled by `GanttRibbon.OnPlotStartCalendarClick`/`OnPlotFinishCalendarClick`. T
 in slice 8: XML contracts, chart and plot, command routing).
 
 R5.9's presentation delta is pinned in
-`tests/GanttCreator.AddIn.Tests/GanttRibbonXmlTests.cs` (keytip presence and
-uniqueness, label coverage, offline-only help text). R5.11's alignment
+`tests/GanttCreator.AddIn.Tests/GanttRibbonXmlTests.cs`. R9.5 extends the pin in
+`tests/GanttCreator.AddIn.Tests/RibbonAccessibilityInventoryTests.cs` (the full document-derived
+control inventory: one keytip per actionable control, screentips, supertips, label sources,
+ordinal-unique keytips, the offline-only help rule, and the backing of every entry) and
+`tests/GanttCreator.AddIn.Tests/ErrorSurfaceAccessibilityTests.cs` (the error and confirmation
+pages, the three `CommandErrorDialog` constants, the ADR-0042 wording and the MessageBox
+fallbacks). The live keyboard/high-contrast/screen-reader record is
+`docs/evidence/R9.5-accessibility-walkthrough.md`. R5.11's alignment
 guarantee is pinned by `tests/GanttCreator.Core.Tests/GanttRowValidatorTests.cs`
 (a blank row is skipped, produces no event, and later rows keep their numbers)
 and `tests/GanttCreator.Core.Tests/Scene/LaneRowAnchorResolverTests.cs` (a
