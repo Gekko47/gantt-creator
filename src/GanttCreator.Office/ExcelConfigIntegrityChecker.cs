@@ -207,7 +207,7 @@ public class ExcelConfigIntegrityChecker(
         ConfigReadOutcome catalogue = _catalogueReader.Read();
         if (!catalogue.Succeeded)
         {
-            AddCatalogueFinding(findings, catalogue.Refusal!.Value);
+            AddCatalogueFinding(findings, catalogue.Refusal!.Value, catalogue.RefusedTable);
         }
         else
         {
@@ -242,7 +242,10 @@ public class ExcelConfigIntegrityChecker(
         return ConfigIntegrityCheckOutcome.Ok([.. ConfigIntegrityPlan.Build(findings).Findings]);
     }
 
-    private void AddCatalogueFinding(List<ConfigIntegrityFinding> findings, ConfigReadRefusalReason refusal)
+    private void AddCatalogueFinding(
+        List<ConfigIntegrityFinding> findings,
+        ConfigReadRefusalReason refusal,
+        string? refusedTable)
     {
         // ADR-0073: a schema bump surfaces as a row-count or hash refusal. Ask
         // the reader for the stored version and settings keys, and only then
@@ -298,7 +301,8 @@ public class ExcelConfigIntegrityChecker(
         };
         findings.Add(new ConfigIntegrityFinding(
             kind,
-            $"Catalogue reader refused: {refusal}."));
+            $"Catalogue reader refused: {refusal}.",
+            TableName: refusedTable));
     }
 
     /// <summary>

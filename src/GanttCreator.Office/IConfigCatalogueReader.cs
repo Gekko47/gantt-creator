@@ -109,6 +109,18 @@ public sealed record ConfigReadOutcome(
     } = _emptyChartSettings;
 
     /// <summary>
+    /// The catalogue table the reader attributed a refusal to, or
+    /// <see langword="null"/> when the refusal could not be attributed.
+    /// </summary>
+    /// <remarks>
+    /// Diagnostic only and never schedule content. The integrity checker copies this into
+    /// the finding's <c>TableName</c> so the integrity plan's classifier
+    /// can distinguish an AutoRepair table from a ConfirmRequired one instead of refusing
+    /// every attributed fault as unattributed.
+    /// </remarks>
+    public string? RefusedTable { get; init; }
+
+    /// <summary>
     /// The effective settings for one chart: its overrides over the workbook globals.
     /// </summary>
     /// <param name="chartId">
@@ -137,9 +149,15 @@ public sealed record ConfigReadOutcome(
     /// Creates a refusal outcome. Nothing was mutated.
     /// </summary>
     /// <param name="refusal">Why nothing was returned.</param>
+    /// <param name="refusedTable">The catalogue table the reader attributed the refusal to, or null.</param>
     /// <returns>The refusal outcome.</returns>
-    public static ConfigReadOutcome Refused(ConfigReadRefusalReason refusal) =>
-        new(false, null, _emptySettings, _emptyStyles, _emptyMetrics, refusal);
+    public static ConfigReadOutcome Refused(
+        ConfigReadRefusalReason refusal,
+        string? refusedTable = null) =>
+        new(false, null, _emptySettings, _emptyStyles, _emptyMetrics, refusal)
+        {
+            RefusedTable = refusedTable,
+        };
 }
 
 /// <summary>

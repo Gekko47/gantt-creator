@@ -84,22 +84,22 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
         // is pure (no COM) and short-circuits on the first mismatch.
         if (ReadTable(config, GanttCatalogues.TypesTableName, GanttCatalogues.TypesHeaders, out List<object?[]> typeRows) is { } found)
         {
-            return ConfigReadOutcome.Refused(found);
+            return ConfigReadOutcome.Refused(found, GanttCatalogues.TypesTableName);
         }
 
         if (ReadTable(config, GanttCatalogues.StylesTableName, GanttCatalogues.StylesHeaders, out List<object?[]> styleRows) is { } stylesFound)
         {
-            return ConfigReadOutcome.Refused(stylesFound);
+            return ConfigReadOutcome.Refused(stylesFound, GanttCatalogues.StylesTableName);
         }
 
         if (ReadTable(config, GanttCatalogues.MetricsTableName, GanttCatalogues.MetricsHeaders, out List<object?[]> metricRows) is { } metricsFound)
         {
-            return ConfigReadOutcome.Refused(metricsFound);
+            return ConfigReadOutcome.Refused(metricsFound, GanttCatalogues.MetricsTableName);
         }
 
         if (ReadTable(config, GanttCatalogues.SettingsTableName, GanttCatalogues.SettingsHeaders, out List<object?[]> settingRows) is { } settingsFound)
         {
-            return ConfigReadOutcome.Refused(settingsFound);
+            return ConfigReadOutcome.Refused(settingsFound, GanttCatalogues.SettingsTableName);
         }
 
         // The per-chart override table is optional (ADR-0078 D7): an absent table is the
@@ -113,12 +113,12 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
                 out List<object?[]> chartSettingRows) is { } chartSettingsFound
             && chartSettingsFound != ConfigReadRefusalReason.TableMissing)
         {
-            return ConfigReadOutcome.Refused(chartSettingsFound);
+            return ConfigReadOutcome.Refused(chartSettingsFound, GanttCatalogues.ChartSettingsTableName);
         }
 
         if (ReadTable(config, GanttCatalogues.ConfigTableName, GanttCatalogues.ConfigHeaders, out List<object?[]> configRows) is { } configFound)
         {
-            return ConfigReadOutcome.Refused(configFound);
+            return ConfigReadOutcome.Refused(configFound, GanttCatalogues.ConfigTableName);
         }
 
         // Validated in contract order, one step at a time rather than as a
@@ -145,7 +145,9 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
 
         if (ValidateChartSettings(chartSettingRows, out Dictionary<GanttChartId, IReadOnlyDictionary<string, string>>? chartSettings) is { } chartSettingsRefusal)
         {
-            return ConfigReadOutcome.Refused(chartSettingsRefusal);
+            // The override table has no fixed row count, so there is no count
+            // evidence to log; the table attribution is the evidence.
+            return ConfigReadOutcome.Refused(chartSettingsRefusal, GanttCatalogues.ChartSettingsTableName);
         }
 
         if (ValidateConfig(configRows, out string? workbookId) is { } configRefusal)
@@ -1096,7 +1098,7 @@ public class ExcelConfigCatalogueReader(object? application, Action<string>? tra
         _trace?.Invoke(string.Create(
             CultureInfo.InvariantCulture,
             $"gantt.config refused={refusal} table={tableName} rows={actualRows} expected={expectedRows}"));
-        return ConfigReadOutcome.Refused(refusal);
+        return ConfigReadOutcome.Refused(refusal, tableName);
     }
 
     /// <summary>

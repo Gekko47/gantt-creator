@@ -227,6 +227,16 @@ public sealed record ConfigIntegrityPlan(IReadOnlyList<ConfigIntegrityFinding> F
                 ConfigRepairClassification.ConfirmRequired,
             ConfigIntegrityFindingKind.CatalogueTableCorrupt when finding.TableName == GanttCatalogues.StylesTableName =>
                 ConfigRepairClassification.ConfirmRequired,
+            // Settings, per-chart settings, and add-in metadata are code-owned tables the
+            // repairer regenerates, but they are not in the auto-repair set. A named fault
+            // here stays confirmation-required, which is what the unattributed arm below
+            // already did; naming them keeps that behaviour now that the reader attributes
+            // the table, instead of falling through to the refuse default.
+            ConfigIntegrityFindingKind.CatalogueTableCorrupt
+                when finding.TableName is GanttCatalogues.SettingsTableName
+                    or GanttCatalogues.ChartSettingsTableName
+                    or GanttCatalogues.ConfigTableName =>
+                ConfigRepairClassification.ConfirmRequired,
             // A catalogue-table fault the reader could not attribute to a table. The
             // reader's outcome carries only the REASON - "RowCountMismatch" - so this arm
             // cannot assume the fault is in one of the code-owned tables. Refusing

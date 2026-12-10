@@ -67,6 +67,58 @@ public sealed class ConfigIntegrityCheckerTests
         Assert.Equal(ConfigRepairClassification.Refuse, ConfigIntegrityPlan.Classify(finding));
     }
 
+    /// <summary>
+    /// The R9.3 defect: the reader knows which table it refused, but the outcome
+    /// used to drop it, so a missing code-owned metrics table was classified
+    /// <c>Refuse</c> and Fix could never repair it. Attribution restores the
+    /// auto-repair arm the classifier already defines for that table.
+    /// </summary>
+    [Fact]
+    public void Check_auto_repairs_a_missing_metrics_table_attributed_by_the_reader()
+    {
+        ConfigIntegrityCheckOutcome outcome = CheckWithCatalogue(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.TableMissing, GanttCatalogues.MetricsTableName));
+
+        ConfigIntegrityFinding finding = Assert.Single(outcome.Findings);
+        Assert.Equal(ConfigIntegrityFindingKind.CatalogueTableMissing, finding.Kind);
+        Assert.Equal(GanttCatalogues.MetricsTableName, finding.TableName);
+        Assert.Equal(ConfigRepairClassification.AutoRepair, ConfigIntegrityPlan.Classify(finding));
+    }
+
+    /// <summary>
+    /// The confirmation half: a corrupt styles table is user-editable, so the
+    /// attributed finding must stay confirmation-required rather than becoming
+    /// auto-repairable.
+    /// </summary>
+    [Fact]
+    public void Check_confirms_a_corrupt_styles_table_attributed_by_the_reader()
+    {
+        ConfigIntegrityCheckOutcome outcome = CheckWithCatalogue(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.HeaderMismatch, GanttCatalogues.StylesTableName));
+
+        ConfigIntegrityFinding finding = Assert.Single(outcome.Findings);
+        Assert.Equal(ConfigIntegrityFindingKind.CatalogueTableCorrupt, finding.Kind);
+        Assert.Equal(GanttCatalogues.StylesTableName, finding.TableName);
+        Assert.Equal(ConfigRepairClassification.ConfirmRequired, ConfigIntegrityPlan.Classify(finding));
+    }
+
+    /// <summary>
+    /// Attribution must not silently tighten policy: a corrupt settings table was
+    /// confirmation-required while the finding was unattributed, and it stays
+    /// confirmation-required now that the finding names the table.
+    /// </summary>
+    [Fact]
+    public void Check_confirms_a_corrupt_settings_table_attributed_by_the_reader()
+    {
+        ConfigIntegrityCheckOutcome outcome = CheckWithCatalogue(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch, GanttCatalogues.SettingsTableName));
+
+        ConfigIntegrityFinding finding = Assert.Single(outcome.Findings);
+        Assert.Equal(ConfigIntegrityFindingKind.CatalogueTableCorrupt, finding.Kind);
+        Assert.Equal(GanttCatalogues.SettingsTableName, finding.TableName);
+        Assert.Equal(ConfigRepairClassification.ConfirmRequired, ConfigIntegrityPlan.Classify(finding));
+    }
+
     [Fact]
     public void Check_reports_wrong_visibility_and_catalogue_drift()
     {
@@ -233,6 +285,32 @@ public sealed class ConfigIntegrityCheckerTests
             [new GanttChartRef(live, "Gantt 2", "tblGanttData_2")]);
 
         Assert.Empty(outcome.Findings);
+    }
+
+    private static ConfigIntegrityCheckOutcome CheckWithCatalogue(ConfigReadOutcome catalogue)
+    {
+        var application = new Mock<Excel.Application>();
+        var workbook = new Mock<Excel.Workbook>();
+        var sheets = new Mock<Excel.Sheets>();
+        var config = new Mock<Excel.Worksheet>();
+        var configObjects = new Mock<Excel.ListObjects>();
+        var reader = new Mock<IConfigCatalogueReader>();
+        var tableReader = new Mock<IGanttTableReader>();
+        _ = application.SetupGet(a => a.ActiveWorkbook).Returns(workbook.Object);
+        _ = workbook.SetupGet(w => w.Sheets).Returns(sheets.Object);
+        _ = sheets.SetupGet(s => s.Count).Returns(1);
+        _ = sheets.SetupGet(s => s[1]).Returns(config.Object);
+        _ = config.SetupGet(s => s.Name).Returns(GanttWorkbookContract.ConfigSheetName);
+        _ = config.SetupGet(s => s.Visible).Returns(Excel.XlSheetVisibility.xlSheetVeryHidden);
+        _ = config.SetupGet(s => s.ListObjects).Returns(configObjects.Object);
+        _ = configObjects.SetupGet(o => o.Count).Returns(0);
+        _ = reader.Setup(r => r.Read()).Returns(catalogue);
+        _ = tableReader.Setup(r => r.Read(It.IsAny<GanttChartRef?>())).Returns(GanttTableReadOutcome.Ok([]));
+
+        return new ExcelConfigIntegrityChecker(
+            application.Object,
+            reader.Object,
+            tableReader.Object).Check();
     }
 
     private static ConfigIntegrityCheckOutcome CheckWithChartSettings(

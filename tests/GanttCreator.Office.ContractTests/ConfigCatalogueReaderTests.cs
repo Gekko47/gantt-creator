@@ -29,7 +29,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.BadColourFormat), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.BadColourFormat, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -46,7 +48,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.StylesTableName),
+            outcome);
     }
 
     [Fact]
@@ -59,7 +63,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.StylesTableName),
+            outcome);
     }
 
     [Fact]
@@ -95,7 +101,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.StylesTableName),
+            outcome);
     }
 
     [Fact]
@@ -112,7 +120,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.StylesTableName),
+            outcome);
     }
 
     /// <summary>
@@ -150,7 +160,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.StylesTableName),
+            outcome);
     }
 
     /// <summary>
@@ -216,7 +228,7 @@ public class ConfigCatalogueReaderTests
         styles.Body.RemoveAt(styles.Body.Count - 1);
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch, GanttCatalogues.StylesTableName),
             ConfigGraph.BuildReader(fake).Read());
         Assert.Null(ConfigGraph.BuildReader(fake).ObserveSchema());
     }
@@ -320,7 +332,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.BadColourFormat), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.BadColourFormat, GanttCatalogues.StylesTableName),
+            outcome);
     }
 
     [Fact]
@@ -434,7 +448,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.TableMissing), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.TableMissing, GanttCatalogues.MetricsTableName),
+            outcome);
     }
 
     [Fact]
@@ -446,7 +462,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.HeaderMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.HeaderMismatch, GanttCatalogues.TypesTableName),
+            outcome);
     }
 
     [Fact]
@@ -458,7 +476,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch, GanttCatalogues.MetricsTableName),
+            outcome);
     }
 
     [Fact]
@@ -478,7 +498,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -490,7 +512,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.TypesTableName),
+            outcome);
     }
 
     [Fact]
@@ -509,7 +533,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.MetricsTableName),
+            outcome);
     }
 
     [Fact]
@@ -521,7 +547,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.BadColourFormat), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.BadColourFormat, GanttCatalogues.StylesTableName),
+            outcome);
     }
 
     [Fact]
@@ -533,7 +561,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueHashMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueHashMismatch, GanttCatalogues.ConfigTableName),
+            outcome);
     }
 
     [Fact]
@@ -545,7 +575,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.ConfigTableName),
+            outcome);
     }
 
     [Fact]
@@ -557,7 +589,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.RowCountMismatch, GanttCatalogues.ConfigTableName),
+            outcome);
     }
 
     [Fact]
@@ -569,7 +603,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.ConfigTableName),
+            outcome);
     }
 
     [Fact]
@@ -582,7 +618,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -777,7 +815,7 @@ public class ConfigCatalogueReaderTests
         table.Body[0][0] = GanttChartId.DefaultValue;
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.ChartSettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -796,7 +834,7 @@ public class ConfigCatalogueReaderTests
         table.Body.Add([.. table.Body[0]]);
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.ChartSettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -815,7 +853,7 @@ public class ConfigCatalogueReaderTests
         table.Body[0][1] = "NotASetting";
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.ChartSettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -834,7 +872,7 @@ public class ConfigCatalogueReaderTests
         table.Body[0][2] = "Day";
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.ChartSettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -849,7 +887,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[3].Body[index][1] = "Working";
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -864,7 +902,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[3].Body[index][1] = "Mon,Funday";
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -879,7 +917,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[3].Body[index][1] = "25/12/2026";
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -903,7 +941,7 @@ public class ConfigCatalogueReaderTests
         table.Body[0][2] = value;
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.CatalogueMismatch, GanttCatalogues.ChartSettingsTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -956,7 +994,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Theory]
@@ -973,7 +1013,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     /// <summary>
@@ -1007,7 +1049,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -1022,7 +1066,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -1038,7 +1084,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -1051,7 +1099,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -1064,7 +1114,9 @@ public class ConfigCatalogueReaderTests
 
         var outcome = ConfigGraph.BuildReader(fake).Read();
 
-        Assert.Equal(ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange), outcome);
+        Assert.Equal(
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.SettingsTableName),
+            outcome);
     }
 
     [Fact]
@@ -1171,7 +1223,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[1].Body.Add(userStyle);
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.StylesTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -1232,7 +1284,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[1].Body.Add(userStyle);
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.StylesTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -1251,7 +1303,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[1].Body.Add(userStyle);
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.StylesTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -1265,7 +1317,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[1].Body.Add(userStyle);
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.StylesTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 
@@ -1279,7 +1331,7 @@ public class ConfigCatalogueReaderTests
         fake.Tables[1].Body.Add(userStyle);
 
         Assert.Equal(
-            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange),
+            ConfigReadOutcome.Refused(ConfigReadRefusalReason.ValueOutOfRange, GanttCatalogues.StylesTableName),
             ConfigGraph.BuildReader(fake).Read());
     }
 }
