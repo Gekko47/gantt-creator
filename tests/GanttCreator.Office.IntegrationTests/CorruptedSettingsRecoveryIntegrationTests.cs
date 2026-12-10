@@ -129,6 +129,38 @@ public class CorruptedSettingsRecoveryIntegrationTests(ITestOutputHelper output)
 
     [Trait("Category", "OfficeIntegration")]
     [Fact]
+    public async Task A_data_table_on_an_unexpected_sheet_refuses_with_zero_mutations()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            // The walk finds the first contract table in sheet order. Renaming the chart
+            // sheet removes its label and leaves the default chart without a ChartId, so
+            // the located table sits on a sheet that is not a chart sheet.
+            Excel.Worksheet gantt = FindSheet(harness.Workbook, GanttWorkbookContract.GanttSheetLabel);
+            gantt.Name = "Scratch";
+            WorksheetSnapshot damaged = harness.Capture();
+
+            ConfigIntegrityPlan plan = harness.Check();
+            _output.WriteLine($"Findings: {Describe(plan)}");
+            Assert.Contains(
+                plan.RefusedFindings,
+                finding => finding.Kind == ConfigIntegrityFindingKind.DataTableOnUnexpectedSheet);
+
+            ConfigRepairOutcome outcome = harness.Repair(plan, confirmed: true);
+            Assert.Equal(ConfigRepairRefusalReason.PlanRefused, outcome.Refusal);
+            WorksheetSnapshotReader.AssertEqual(damaged, harness.Capture());
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
     public async Task An_older_structural_schema_repairs_only_after_confirmation()
     {
         var harness = new Harness();
