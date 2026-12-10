@@ -82,6 +82,11 @@ public sealed record GanttRefreshDependencies
 /// <param name="ProtectionOwnership">The protection-ownership source, or null.</param>
 /// <param name="ProtectionArming">The protection policy, or null when this caller does not arm.</param>
 /// <param name="RepairColumnClassification">Whether this pass re-asserts the column classification.</param>
+/// <param name="StageScope">
+/// The optional R9.2 diagnostic-scope factory, invoked around each real pipeline phase; null
+/// keeps the pass stage-free. The tokens are the closed-table <c>refresh.read</c>,
+/// <c>refresh.validate</c>, <c>refresh.scene</c>, and <c>refresh.shapes</c>.
+/// </param>
 public sealed record GanttRefreshOptions(
     IColumnPresentationPort? ColumnPresentation = null,
     IGanttRowIdentityRepairer? IdentityRepairer = null,
@@ -95,4 +100,5 @@ public sealed record GanttRefreshOptions(
     Action<string>? Trace = null,
     ProtectionOwnershipSource? ProtectionOwnership = null,
     WorksheetProtectionArming? ProtectionArming = null,
-    bool RepairColumnClassification = true);
+    bool RepairColumnClassification = true,
+    Func<string, IDisposable>? StageScope = null);

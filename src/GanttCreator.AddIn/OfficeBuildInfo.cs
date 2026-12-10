@@ -1,3 +1,5 @@
+using GanttCreator.Office;
+
 namespace GanttCreator.AddIn;
 
 /// <summary>
@@ -28,29 +30,8 @@ internal static class OfficeBuildInfo
     /// application, or any host failure, leaves <see cref="Build"/> null.
     /// </summary>
     /// <param name="application">The Excel application object, or null.</param>
-    internal static void Probe(object? application)
-    {
-        Build = null;
-        if (application is not Microsoft.Office.Interop.Excel.Application excel)
-        {
-            return;
-        }
-
-        // CA1031: the probe runs during AutoOpen against a host that may be in
-        // an early-load or teardown state. A build read is diagnostic-only, so
-        // any failure degrades to "unknown" and must never propagate into the
-        // Excel entry point.
-#pragma warning disable CA1031
-        try
-        {
-            Build = excel.Build;
-        }
-        catch
-        {
-            Build = null;
-        }
-#pragma warning restore CA1031
-    }
+    internal static void Probe(object? application) =>
+        Build = ExcelApplicationAdapter.TryReadBuild(application);
 
     /// <summary>Clears the captured build at session teardown.</summary>
     internal static void Reset() => Build = null;

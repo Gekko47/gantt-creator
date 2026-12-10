@@ -50,7 +50,8 @@ internal static class RepairConfigCommand
                 protectionPort: new ExcelWorksheetProtectionPort(
                     application,
                     CommandBoundary.Instance.WriteTechnicalRecord),
-                chart: chart),
+                chart: chart,
+                stageScope: stage => CommandBoundary.Instance.EnterStage(stage)),
             CommandErrorDialog.Confirm,
             CommandErrorDialog.Show,
             new ExcelWorkbookRecovery(application, trace: trace, chart: chart),
@@ -59,8 +60,8 @@ internal static class RepairConfigCommand
 
             // The scope names the chart, so the release covers the sheet the repair will read.
             // Without it Fix released the first chart's sheet and then refused the duplicate.
-            () => WorkbookRepairProtectionScope.Open(application, trace, chart: chart)
-        );
+            () => WorkbookRepairProtectionScope.Open(application, trace, chart: chart),
+            CommandBoundary.Instance);
     }
 
     /// <summary>Runs one injected inspect → recover → check → plan → confirmation → repair flow.</summary>
@@ -81,6 +82,10 @@ internal static class RepairConfigCommand
     /// refusal: the stages refuse a protected target rather than writing through it, so the
     /// release has to cover the sequence rather than one adapter.
     /// </param>
+    /// <param name="boundary">
+    /// The boundary that owns the R9.2 stage scopes, or null for the host-free path.
+    /// Production passes <see cref="CommandBoundary.Instance"/>.
+    /// </param>
     internal static void Run(
         IConfigIntegrityChecker checker,
         IConfigRepairer repairer,
@@ -89,7 +94,8 @@ internal static class RepairConfigCommand
         IWorkbookRecovery? recovery = null,
         Action? onChanged = null,
         Action<string>? trace = null,
-        Func<IDisposable?>? openProtectionScope = null
+        Func<IDisposable?>? openProtectionScope = null,
+        CommandBoundary? boundary = null
     )
     {
         ArgumentNullException.ThrowIfNull(checker);
@@ -98,7 +104,7 @@ internal static class RepairConfigCommand
         ArgumentNullException.ThrowIfNull(presenter);
 
         using IDisposable? protectionScope = openProtectionScope?.Invoke();
-        RunWithinScope(checker, repairer, confirm, presenter, recovery, onChanged, trace);
+        RunWithinScope(checker, repairer, confirm, presenter, recovery, onChanged, trace, boundary);
     }
 
     private static void RunWithinScope(
@@ -108,14 +114,22 @@ internal static class RepairConfigCommand
         Action<string> presenter,
         IWorkbookRecovery? recovery,
         Action? onChanged,
-        Action<string>? trace
+        Action<string>? trace,
+        CommandBoundary? boundary
     )
     {
         WorkbookRecoveryInspection? inspection = null;
         WorkbookRecoveryOutcome? recoveryOutcome = null;
         if (recovery is not null)
         {
-            inspection = recovery.Inspect();
+            // R9.2: the recovery decision and the rebuild are the repair.recover stage. LastStage
+            // survives the unwind, so the confirmation dialog that follows Inspect also records
+            // repair.recover when it is the operation that fails.
+            using (boundary?.EnterStage("repair.recover"))
+            {
+                inspection = recovery.Inspect();
+            }
+
             if (inspection.Refusal is { } recoveryRefusal)
             {
                 Trace(trace, "gantt.repair recovery refused=" + recoveryRefusal);
@@ -137,7 +151,11 @@ internal static class RepairConfigCommand
                     return;
                 }
 
-                recoveryOutcome = recovery.Recover(inspection, confirmed);
+                using (boundary?.EnterStage("repair.recover"))
+                {
+                    recoveryOutcome = recovery.Recover(inspection, confirmed);
+                }
+
                 if (recoveryOutcome.Refusal is { } failedRecovery)
                 {
                     Trace(trace, "gantt.repair recovery refused=" + failedRecovery);
@@ -147,7 +165,12 @@ internal static class RepairConfigCommand
             }
         }
 
-        ConfigIntegrityCheckOutcome check = checker.Check();
+        ConfigIntegrityCheckOutcome check;
+        using (boundary?.EnterStage("repair.check"))
+        {
+            check = checker.Check();
+        }
+
         if (check.Refusal is not null)
         {
             Trace(trace, "gantt.repair check refused=" + check.Refusal.Value);
@@ -155,7 +178,12 @@ internal static class RepairConfigCommand
             return;
         }
 
-        ConfigIntegrityPlan plan = ConfigIntegrityPlan.Build(check.Findings);
+        ConfigIntegrityPlan plan;
+        using (boundary?.EnterStage("repair.plan"))
+        {
+            plan = ConfigIntegrityPlan.Build(check.Findings);
+        }
+
         if (plan.Findings.Count == 0)
         {
             TraceOutcome(trace, repaired: 0, skipped: 0, refused: 0, quarantined: 0);
@@ -189,7 +217,15 @@ internal static class RepairConfigCommand
         bool confirmedRepair =
             confirmCount == 0
             || confirm(BuildConfirmation(confirmCount, plan.QuarantinedFindings.Count));
-        ConfigRepairOutcome outcome = repairer.Repair(plan, confirmedRepair);
+        // R9.2: the live repairer refines this outer repair.config stage to repair.config or
+        // repair.shapes as it enters each real operation; the outer scope is the default for a
+        // failure raised before the first refinement (for example the protection guard).
+        ConfigRepairOutcome outcome;
+        using (boundary?.EnterStage("repair.config"))
+        {
+            outcome = repairer.Repair(plan, confirmedRepair);
+        }
+
         if (outcome.Refusal is not null)
         {
             Trace(trace, "gantt.repair refused=" + outcome.Refusal.Value);

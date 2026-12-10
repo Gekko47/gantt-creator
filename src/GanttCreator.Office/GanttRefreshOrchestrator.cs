@@ -202,6 +202,12 @@ public sealed class GanttRefreshOrchestrator(
     /// </remarks>
     private readonly Action<string>? _trace = options?.Trace;
 
+    /// <summary>
+    /// The optional R9.2 diagnostic-scope factory, invoked around each real pipeline phase.
+    /// Null keeps the pass stage-free; the AddIn supplies the command boundary's scope.
+    /// </summary>
+    private readonly Func<string, IDisposable>? _stageScope = options?.StageScope;
+
     /// <summary>The scene role suffix that identifies a splitter band primitive.</summary>
     private const string _splitterBandRoleSuffix = ":splitter-band";
 
@@ -303,8 +309,24 @@ public sealed class GanttRefreshOrchestrator(
     /// One entry point (plan §15 C1): the chart is the argument, not a constructor fact on a second
     /// interface. The chart-aware reader still wins when the composition supplied one.
     /// </remarks>
-    private GanttTableReadOutcome ReadTable(GanttChartRef? chart) =>
-        _tableReader.Read(chart);
+    private GanttTableReadOutcome ReadTable(GanttChartRef? chart)
+    {
+        using (EnterStage("refresh.read"))
+        {
+            return _tableReader.Read(chart);
+        }
+    }
+
+    /// <summary>Enters one closed-table pipeline stage, or returns null when no sink is wired.</summary>
+    /// <param name="stage">The code-owned stage token.</param>
+    /// <returns>The scope to dispose with <c>using</c>, or null.</returns>
+    /// <remarks>
+    /// The scope is entered at the phase's first real operation. The boundary records the most
+    /// recently entered stage, so a failure later in the same phase still names it; the next
+    /// phase's entry replaces it. Holding one scope across a whole phase would re-indent the
+    /// entire pipeline for no difference in the record.
+    /// </remarks>
+    private IDisposable? EnterStage(string stage) => _stageScope?.Invoke(stage);
 
     /// <summary>
     /// The pipeline itself, with the application state already suppressed.
@@ -336,7 +358,12 @@ public sealed class GanttRefreshOrchestrator(
 
         long tableRead = Stopwatch.GetTimestamp();
 
-        ConfigReadOutcome config = _configReader.Read();
+        ConfigReadOutcome config;
+        using (EnterStage("refresh.read"))
+        {
+            config = _configReader.Read();
+        }
+
         if (!config.Succeeded)
         {
             ConfigReadRefusalReason configRefusal =
@@ -368,7 +395,10 @@ public sealed class GanttRefreshOrchestrator(
         // previous behaviour and is strictly better than no chart at all — so a refused write is
         // recorded and retried next pass.
         bool protects = GanttProtectionSwitch.Protects(settings);
-        _protectionArming?.Arm(protects, chart);
+        using (EnterStage("refresh.read"))
+        {
+            _protectionArming?.Arm(protects, chart);
+        }
 
         // Step 2c. Record protection ownership from the configuration just read (ADR-0055), so the
         // guard below can authorise the add-in's own protection instead of refusing the worksheet
@@ -395,9 +425,14 @@ public sealed class GanttRefreshOrchestrator(
         // on a duplicated chart the two differ, and the active-sheet answer either refused the pass
         // for another chart's protection or authorised it with another chart's ownership (plan
         // §13.5). A pass with no chart keeps the active-sheet question.
-        ProtectionGuardOutcome protection = chart is not null
-            ? _protectionGuard.QueryForChart(chart)
-            : _protectionGuard.Query();
+        ProtectionGuardOutcome protection;
+        using (EnterStage("refresh.read"))
+        {
+            protection = chart is not null
+                ? _protectionGuard.QueryForChart(chart)
+                : _protectionGuard.Query();
+        }
+
         if (protection != ProtectionGuardOutcome.NotProtected)
         {
             return Refuse(
@@ -418,8 +453,12 @@ public sealed class GanttRefreshOrchestrator(
         // Initialise and records that this repair belongs to R4.8A.
         if (_columnPresentation is { } columns)
         {
-            ColumnPresentationOutcome presentation =
-                columns.EnsureClassification(_repairColumnClassification, chart);
+            ColumnPresentationOutcome presentation;
+            using (EnterStage("refresh.read"))
+            {
+                presentation = columns.EnsureClassification(_repairColumnClassification, chart);
+            }
+
             if (!presentation.Succeeded)
             {
                 return Refuse(
@@ -435,7 +474,12 @@ public sealed class GanttRefreshOrchestrator(
         // blocking error the user has no way to clear.
         if (_identityRepairer is { } identity)
         {
-            GanttRowIdentityRepairOutcome repaired = identity.Repair(chart);
+            GanttRowIdentityRepairOutcome repaired;
+            using (EnterStage("refresh.read"))
+            {
+                repaired = identity.Repair(chart);
+            }
+
             if (repaired.Refusal is not null)
             {
                 return Refuse(
@@ -477,7 +521,11 @@ public sealed class GanttRefreshOrchestrator(
         // repair does — so validation sees the corrected values.
         if (_typeChangeNormaliser is { } normaliser)
         {
-            GanttTypeChangeNormaliseOutcome normalised = normaliser.Normalise(config.Styles);
+            GanttTypeChangeNormaliseOutcome normalised;
+            using (EnterStage("refresh.read"))
+            {
+                normalised = normaliser.Normalise(config.Styles);
+            }
 
             // Same rule as identity repair: re-read only when cells were written. The
             // normaliser walks every row to decide, so a no-op is the common case and
@@ -508,7 +556,12 @@ public sealed class GanttRefreshOrchestrator(
         // (a warning) rather than passing through unexamined. The registry
         // comes from the same read at step 2, so no second sheet read is
         // introduced.
-        GanttValidationOutcome validation = GanttRowValidator.Validate(rows.Rows, config.Styles);
+        GanttValidationOutcome validation;
+        using (EnterStage("refresh.validate"))
+        {
+            validation = GanttRowValidator.Validate(rows.Rows, config.Styles);
+        }
+
         long validationCompleted = Stopwatch.GetTimestamp();
 
         // R5.25. Resolve the duration display mode and the workbook calendar once, from
@@ -556,7 +609,12 @@ public sealed class GanttRefreshOrchestrator(
         // leave the sheet showing the previous report while the chart stayed put.
         // Nothing has been mutated on the sheet at this point, so this refusal reports
         // zero worksheet writes.
-        GanttValidationReportOutcome reported = ReportValidation(validation.Issues, chart);
+        GanttValidationReportOutcome reported;
+        using (EnterStage("refresh.validate"))
+        {
+            reported = ReportValidation(validation.Issues, chart);
+        }
+
         if (!reported.Succeeded)
         {
             return Refuse(
@@ -619,9 +677,14 @@ public sealed class GanttRefreshOrchestrator(
         // `validation.Events`, which made the plan legitimately contain no group for it and the
         // reset pass clear the rows the insert had just grouped. Validation decides what may be
         // RENDERED; the outline is presentation of the `ParentId` column and follows the column.
-        OutlineGroupOutcome outline = _outlineWriter.Apply(
-            HierarchyProjection.FromRows(rows.Rows),
-            chart: chart);
+        OutlineGroupOutcome outline;
+        using (EnterStage("refresh.scene"))
+        {
+            outline = _outlineWriter.Apply(
+                HierarchyProjection.FromRows(rows.Rows),
+                chart: chart);
+        }
+
         if (!outline.Succeeded)
         {
             return Refuse(GanttRefreshRefusal.OutlineRefused, "The row outline groups could not be updated.");
@@ -632,7 +695,12 @@ public sealed class GanttRefreshOrchestrator(
         // Step 7. Duration. Calculated in Core and written in one bulk pass; an
         // already-correct column produces no write at all. The plan was computed before
         // the validation report so its zero-working-day warnings joined that pass.
-        DurationWriteOutcome duration = _durationWriter.Write(durationPlan, chart);
+        DurationWriteOutcome duration;
+        using (EnterStage("refresh.scene"))
+        {
+            duration = _durationWriter.Write(durationPlan, chart);
+        }
+
         if (!duration.Succeeded)
         {
             return Refuse(GanttRefreshRefusal.DurationWriteRefused, "The Duration column could not be written.");
@@ -655,7 +723,12 @@ public sealed class GanttRefreshOrchestrator(
         int styleCellsWritten = 0;
         if (_styleKeyWriter is { } styleWriter)
         {
-            StyleKeyWriteOutcome style = styleWriter.Write(stylePlan, chart);
+            StyleKeyWriteOutcome style;
+            using (EnterStage("refresh.scene"))
+            {
+                style = styleWriter.Write(stylePlan, chart);
+            }
+
             if (!style.Succeeded)
             {
                 return RefuseAfterWrites(
@@ -683,40 +756,45 @@ public sealed class GanttRefreshOrchestrator(
         // them over rather than making the measurement read every body row again.
         IReadOnlyList<double> measuredBodyHeights;
         {
-            RowHeightNormalisationOutcome heights = _rowHeightNormaliser.Normalise(
-                ThemedMetric(config.Metrics, "GanttRowHeightPt"),
-                ThemedMetric(config.Metrics, "SplitterHeightPt"),
-                ThemedMetric(config.Metrics, "SpacerHeightPt"),
+            RowHeightNormalisationOutcome heights;
+            using (EnterStage("refresh.scene"))
+            {
+                heights = _rowHeightNormaliser.Normalise(
+                    ThemedMetric(config.Metrics, "GanttRowHeightPt"),
+                    ThemedMetric(config.Metrics, "SplitterHeightPt"),
+                    ThemedMetric(config.Metrics, "SpacerHeightPt"),
 
-                // ADR-0030 D4/D5: the header row IS the period band's row, so its
-                // height is what makes the period band's bottom coincide with the first
-                // body row's top; the reserved row above it carries the table title and
-                // the year band. Both come from the workbook's metrics for the same
-                // reason the three above do -- a literal here is a second authority
-                // that can drift from the value the user retunes.
-                ThemedMetric(config.Metrics, "PeriodBandHeightPt"),
-                ThemedMetric(config.Metrics, "YearBandHeightPt"),
+                    // ADR-0030 D4/D5: the header row IS the period band's row, so its
+                    // height is what makes the period band's bottom coincide with the first
+                    // body row's top; the reserved row above it carries the table title and
+                    // the year band. Both come from the workbook's metrics for the same
+                    // reason the three above do -- a literal here is a second authority
+                    // that can drift from the value the user retunes.
+                    ThemedMetric(config.Metrics, "PeriodBandHeightPt"),
+                    ThemedMetric(config.Metrics, "YearBandHeightPt"),
 
-                // ADR-0031 D2: the chart's top and bottom margins are worksheet rows, so
-                // they are normalised to their own token rather than borrowing a band's
-                // height. It is the LAST argument because it is the newest row, and the
-                // workbook's metric -- not a literal -- is the authority for how tall
-                // it is.
-                ThemedMetric(config.Metrics, "ChartPaddingRowHeightPt"),
+                    // ADR-0031 D2: the chart's top and bottom margins are worksheet rows, so
+                    // they are normalised to their own token rather than borrowing a band's
+                    // height. It is the LAST argument because it is the newest row, and the
+                    // workbook's metric -- not a literal -- is the authority for how tall
+                    // it is.
+                    ThemedMetric(config.Metrics, "ChartPaddingRowHeightPt"),
 
-                // ADR-0038 D1: the reserved anchor row below the body, which the
-                // plot-spanning shapes paint through so Excel resolves their bottom cell
-                // anchor below the insert point. A THIRD reserved-row token, not the
-                // padding height: this row is the sub-row anchor, and a margin-height row
-                // here would be a visible strip of sheet rather than an anchor.
-                ThemedMetric(config.Metrics, "ChartAnchorRowHeightPt"),
+                    // ADR-0038 D1: the reserved anchor row below the body, which the
+                    // plot-spanning shapes paint through so Excel resolves their bottom cell
+                    // anchor below the insert point. A THIRD reserved-row token, not the
+                    // padding height: this row is the sub-row anchor, and a margin-height row
+                    // here would be a visible strip of sheet rather than an anchor.
+                    ThemedMetric(config.Metrics, "ChartAnchorRowHeightPt"),
 
-                // The Type column was read in step 1's single bulk Value2 call, so the
-                // normaliser is handed that column rather than reading one cell per body
-                // row through COM to decide the same heights. Same data, same refresh,
-                // same decision.
-                ProjectTypeTexts(rows.Rows),
-                chart);
+                    // The Type column was read in step 1's single bulk Value2 call, so the
+                    // normaliser is handed that column rather than reading one cell per body
+                    // row through COM to decide the same heights. Same data, same refresh,
+                    // same decision.
+                    ProjectTypeTexts(rows.Rows),
+                    chart);
+            }
+
             if (!heights.Succeeded)
             {
                 // The Duration column has already been written at this point, so the
@@ -748,10 +826,15 @@ public sealed class GanttRefreshOrchestrator(
         // every Refresh after a hide into "The worksheet columns could not be measured."
         // Excluding it also moves the plot left by that column's width.
         IReadOnlyList<string> measuredColumns = ExcelSceneBuildRequestFactory.MeasuredColumnsFor(settings);
-        PanelGridOutcome grid = _panelMeasurement.Measure(
-            measuredColumns,
-            measuredBodyHeights,
-            chart);
+        PanelGridOutcome grid;
+        using (EnterStage("refresh.scene"))
+        {
+            grid = _panelMeasurement.Measure(
+                measuredColumns,
+                measuredBodyHeights,
+                chart);
+        }
+
         if (!grid.Succeeded)
         {
             // The refusal record named only its enum, so the owner's "cannot measure the width"
@@ -987,13 +1070,17 @@ public sealed class GanttRefreshOrchestrator(
         // describing a partially changed shape collection.
         _shapeDeltaCache?.Invalidate();
         long reconcileStarted = Stopwatch.GetTimestamp();
-        ShapeReconcileOutcome reconcile = ShapeReconciler.Reconcile(
-            _shapeWriter,
-            new ShapeReconcileRequest(desired, HasBlockingErrors: false)
-            {
-                PreviousSnapshot = previousSnapshot,
-                SkipLiveGeometryCheck = layoutUnchanged,
-            });
+        ShapeReconcileOutcome reconcile;
+        using (EnterStage("refresh.shapes"))
+        {
+            reconcile = ShapeReconciler.Reconcile(
+                _shapeWriter,
+                new ShapeReconcileRequest(desired, HasBlockingErrors: false)
+                {
+                    PreviousSnapshot = previousSnapshot,
+                    SkipLiveGeometryCheck = layoutUnchanged,
+                });
+        }
 
         long written = Stopwatch.GetTimestamp();
 

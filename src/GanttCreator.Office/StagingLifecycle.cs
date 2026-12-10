@@ -163,6 +163,28 @@ public sealed record StagingLifecycleOutcome(
     public bool Succeeded => Refusal is null;
 }
 
+/// <summary>The lifecycle operation a caller may wrap in a diagnostic stage (R9.2).</summary>
+/// <remarks>
+/// The names are the caller's to map onto the closed stage table: Copy Editable emits
+/// <c>copy.compose</c>/<c>copy.group</c>/<c>copy.clipboard</c> and Send to PowerPoint emits
+/// <c>send.compose</c>/<c>send.group</c>/<c>send.clipboard</c>/<c>send.powerpoint</c>. The
+/// lifecycle itself never formats a stage token.
+/// </remarks>
+public enum StagingLifecycleStage
+{
+    /// <summary>The editable scene is staged as temporary shapes.</summary>
+    Compose = 0,
+
+    /// <summary>The staged children are grouped.</summary>
+    Group = 1,
+
+    /// <summary>The verified copy places the group on the clipboard.</summary>
+    Copy = 2,
+
+    /// <summary>The optional transfer pastes the verified group into PowerPoint.</summary>
+    Transfer = 3,
+}
+
 /// <summary>The inputs one staging lifecycle run consumes.</summary>
 /// <param name="StateScope">
 /// The application-state scope that suppresses screen updating, events and alerts,
@@ -194,6 +216,11 @@ public sealed record StagingLifecycleOutcome(
 /// and before the <c>finally</c> cleanup, so the clipboard is live and the staged shapes
 /// still exist. Appended last so every existing R6 caller is source-compatible.
 /// </param>
+/// <param name="StageScope">
+/// The optional R9.2 diagnostic-scope factory. It is invoked around each real lifecycle
+/// operation and the returned scope is disposed with <c>using</c>; null keeps the run
+/// stage-free, exactly as before. The AddIn maps each member to its closed-table token.
+/// </param>
 public sealed record StagingLifecycleRequest(
     IApplicationStateScope? StateScope,
     IShapeWritePort? StagingPort,
@@ -201,7 +228,8 @@ public sealed record StagingLifecycleRequest(
     ExportBoundsOutcome? Resolution,
     Func<StagedGroupOutcome, StagingCopyResult>? Copy = null,
     Action<string>? TechnicalRecord = null,
-    Func<StagedGroupOutcome, StagingCopyResult, StagingTransferResult>? Transfer = null);
+    Func<StagedGroupOutcome, StagingCopyResult, StagingTransferResult>? Transfer = null,
+    Func<StagingLifecycleStage, IDisposable>? StageScope = null);
 
 /// <summary>
 /// R6.5: owns the editable-export staging operation from birth to removal — compose,
@@ -325,7 +353,11 @@ public static class StagingLifecycle
             scope.SetStatusBarText(StatusText);
             scope.CaptureSelection();
 
-            composition = EditablePanelStagingComposer.ComposeFullScene(request.Resolution, port);
+            using (request.StageScope?.Invoke(StagingLifecycleStage.Compose))
+            {
+                composition = EditablePanelStagingComposer.ComposeFullScene(request.Resolution, port);
+            }
+
             composedAt = Stopwatch.GetTimestamp();
             if (!composition.Succeeded)
             {
@@ -336,7 +368,11 @@ public static class StagingLifecycle
                 // D1: the composer's staged list is the birth record, in creation order.
                 registry.AddRange(composition.StagedPrimitiveIds);
 
-                group = StagedShapeGrouper.Group(composition, request.GroupingPort);
+                using (request.StageScope?.Invoke(StagingLifecycleStage.Group))
+                {
+                    group = StagedShapeGrouper.Group(composition, request.GroupingPort);
+                }
+
                 groupedAt = Stopwatch.GetTimestamp();
                 if (!group.Succeeded)
                 {
@@ -348,7 +384,11 @@ public static class StagingLifecycle
                     // colon-free, so the staging scheme maps it to the group's live name.
                     groupPrimitiveId = ShapeStagingTag.GroupPrimitiveId;
 
-                    copy = request.Copy?.Invoke(group);
+                    using (request.StageScope?.Invoke(StagingLifecycleStage.Copy))
+                    {
+                        copy = request.Copy?.Invoke(group);
+                    }
+
                     copiedAt = Stopwatch.GetTimestamp();
                     if (copy is not null && !copy.Succeeded)
                     {
@@ -360,7 +400,11 @@ public static class StagingLifecycle
                         // copy and before the finally — the clipboard is live and the staged
                         // shapes exist. A copy refusal never reaches here, and the seam never
                         // owns Excel cleanup; the finally below remains its one authority.
-                        transfer = transferSeam(group, copy);
+                        using (request.StageScope?.Invoke(StagingLifecycleStage.Transfer))
+                        {
+                            transfer = transferSeam(group, copy);
+                        }
+
                         transferredAt = Stopwatch.GetTimestamp();
                         if (!transfer.Succeeded)
                         {

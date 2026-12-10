@@ -28,9 +28,16 @@ public class ExcelConfigRepairer(
     IWorksheetProtectionPort? protectionPort = null,
     IGanttChartIdentityRepairer? chartIdentityRepairer = null,
     IOrphanChartSettingsPruner? orphanSettingsPruner = null,
-    GanttChartRef? chart = null
+    GanttChartRef? chart = null,
+    Func<string, IDisposable>? stageScope = null
 ) : IConfigRepairer
 {
+    /// <summary>
+    /// The optional R9.2 diagnostic-scope factory, invoked around each real repair operation;
+    /// null keeps every operation stage-free. The tokens are the closed-table
+    /// <c>repair.config</c> and <c>repair.shapes</c>.
+    /// </summary>
+    private readonly Func<string, IDisposable>? _stageScope = stageScope;
     /// <summary>
     /// The chart whose table/anchor/identity this repair may touch, or <see langword="null"/> for
     /// the first-match default.
@@ -173,7 +180,12 @@ public class ExcelConfigRepairer(
                 or ConfigIntegrityFindingKind.UserStyleQuarantined));
         if (additiveRepair)
         {
-            ConfigWriteOutcome additiveOutcome = _catalogueWriter.UpgradeAdditiveSchema();
+            ConfigWriteOutcome additiveOutcome;
+            using (EnterStage("repair.config"))
+            {
+                additiveOutcome = _catalogueWriter.UpgradeAdditiveSchema();
+            }
+
             if (!additiveOutcome.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.CatalogueWriteRefused);
@@ -199,7 +211,12 @@ public class ExcelConfigRepairer(
             );
         if (catalogueRepair)
         {
-            ConfigWriteOutcome catalogueOutcome = _catalogueWriter.Write();
+            ConfigWriteOutcome catalogueOutcome;
+            using (EnterStage("repair.config"))
+            {
+                catalogueOutcome = _catalogueWriter.Write();
+            }
+
             if (!catalogueOutcome.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.CatalogueWriteRefused);
@@ -210,7 +227,12 @@ public class ExcelConfigRepairer(
 
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.WrongVisibility))
         {
-            ConfigSheetVisibilityRepairOutcome visibility = _visibilityRepairer.Repair();
+            ConfigSheetVisibilityRepairOutcome visibility;
+            using (EnterStage("repair.config"))
+            {
+                visibility = _visibilityRepairer.Repair();
+            }
+
             if (!visibility.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.VisibilityRepairFailed);
@@ -219,9 +241,17 @@ public class ExcelConfigRepairer(
             repaired++;
         }
 
+        // R9.2: the sheet-side repairs after the configuration writes are repair.shapes. The
+        // split is the configuration sheet's own contents (repair.config) versus the chart
+        // sheet's table/anchor/identity and chart-scoped settings (repair.shapes).
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.PlotAnchorDisagreement))
         {
-            PlotAnchorRepairOutcome anchor = _plotAnchorRepairer.Repair(_chart);
+            PlotAnchorRepairOutcome anchor;
+            using (EnterStage("repair.shapes"))
+            {
+                anchor = _plotAnchorRepairer.Repair(_chart);
+            }
+
             if (!anchor.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.PlotAnchorRepairFailed);
@@ -232,7 +262,12 @@ public class ExcelConfigRepairer(
 
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.IdentityDamage))
         {
-            GanttRowIdentityRepairOutcome identity = _identityRepairer.Repair(_chart);
+            GanttRowIdentityRepairOutcome identity;
+            using (EnterStage("repair.shapes"))
+            {
+                identity = _identityRepairer.Repair(_chart);
+            }
+
             if (identity.Refusal is not null)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.IdentityRepairFailed);
@@ -243,7 +278,12 @@ public class ExcelConfigRepairer(
 
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.ChartIdAmbiguous))
         {
-            GanttChartIdentityRepairOutcome chartIdentity = _chartIdentityRepairer.Repair();
+            GanttChartIdentityRepairOutcome chartIdentity;
+            using (EnterStage("repair.shapes"))
+            {
+                chartIdentity = _chartIdentityRepairer.Repair();
+            }
+
             if (!chartIdentity.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.ChartIdentityRepairFailed);
@@ -257,7 +297,12 @@ public class ExcelConfigRepairer(
         // between detection and pruning.
         if (plan.Findings.Any(finding => finding.Kind == ConfigIntegrityFindingKind.OrphanChartSettings))
         {
-            OrphanChartSettingsPruneOutcome prune = _orphanSettingsPruner.Prune();
+            OrphanChartSettingsPruneOutcome prune;
+            using (EnterStage("repair.shapes"))
+            {
+                prune = _orphanSettingsPruner.Prune();
+            }
+
             if (!prune.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.OrphanChartSettingsPruneFailed);
@@ -270,8 +315,14 @@ public class ExcelConfigRepairer(
         {
             // The repair path owns the catalogue rewrite that can leave the
             // TypeOptions name pointing at the previous range, so it is the one
-            // caller allowed to replace that stale target.
-            TypeOptionsMaterialiseOutcome typeOptions = _typeOptionsMaterialiser.MaterialiseForRepair();
+            // caller allowed to replace that stale target. It stays last in the order
+            // and writes configuration, so it refines the stage back to repair.config.
+            TypeOptionsMaterialiseOutcome typeOptions;
+            using (EnterStage("repair.config"))
+            {
+                typeOptions = _typeOptionsMaterialiser.MaterialiseForRepair();
+            }
+
             if (!typeOptions.Succeeded)
             {
                 return ConfigRepairOutcome.Refused(ConfigRepairRefusalReason.TypeOptionsUnavailable);
@@ -280,6 +331,11 @@ public class ExcelConfigRepairer(
 
         return ConfigRepairOutcome.Ok(repaired, 0, plan.QuarantinedFindings.Count);
     }
+
+    /// <summary>Enters one closed-table repair stage, or returns null when no sink is wired.</summary>
+    /// <param name="stage">The code-owned stage token.</param>
+    /// <returns>The scope to dispose with <c>using</c>, or null.</returns>
+    private IDisposable? EnterStage(string stage) => _stageScope?.Invoke(stage);
 
     /// <summary>
     /// Reads the protection state of the chart this repair acts on.

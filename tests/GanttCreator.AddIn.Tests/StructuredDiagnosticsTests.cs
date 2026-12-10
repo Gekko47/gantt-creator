@@ -1,6 +1,10 @@
 using System.Runtime.InteropServices;
+using GanttCreator.Core;
+using GanttCreator.Core.ConfigIntegrity;
 using GanttCreator.Core.Logging;
+using GanttCreator.Core.Scene;
 using GanttCreator.Office;
+using GanttCreator.Raster;
 using Moq;
 
 // CA2201: the probe-failure test constructs a COMException because that is the
@@ -98,6 +102,183 @@ public sealed class StructuredDiagnosticsTests
             });
 
         Assert.Contains("stage=export.render", fixture.SingleRecordBody(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_failure_in_the_second_export_chunk_records_that_chunks_stage()
+    {
+        using Fixture fixture = new();
+        RecordingContinuation continuation = new();
+        RecordingProgressView view = new();
+        ExportPngOutcome? outcome = null;
+        int writes = 0;
+
+        ExportPngCommand.RunChunked(
+            ExportRequest(
+                RectScene(130),
+                onRenderChunk: chunk =>
+                {
+                    if (chunk == 2)
+                    {
+                        throw new InvalidOperationException("chunk 2 failed");
+                    }
+                },
+                writeBudgeted: (_, _, _) =>
+                {
+                    writes++;
+                    return OkWrite();
+                }),
+            continuation,
+            result => outcome = result,
+            () => view,
+            fixture.Boundary);
+
+        continuation.Drain();
+
+        Assert.NotNull(outcome);
+        Assert.Equal(ExportPngRefusal.UnexpectedFailure, outcome!.Refusal);
+        Assert.Empty(outcome.Message);
+        Assert.Equal(0, writes);
+        Assert.Equal(1, view.Shows);
+        Assert.Equal(1, view.Closes);
+        Assert.Single(fixture.Presented);
+        Assert.Contains(
+            "stage=export.render",
+            fixture.SingleRecordBody(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_synchronous_render_failure_records_the_render_stage()
+    {
+        using Fixture fixture = new();
+
+        fixture.Boundary.Run(
+            "btnExportPng",
+            () => ExportPngCommand.Run(
+                ExportRequest(
+                    RectScene(1),
+                    render: (_, _, _) => throw new InvalidOperationException("render failed")),
+                _ => { },
+                _ => { },
+                fixture.Boundary));
+
+        Assert.Contains(
+            "stage=export.render",
+            fixture.SingleRecordBody(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_copy_preflight_failure_records_the_compose_stage()
+    {
+        using Fixture fixture = new();
+        CopyEditableRequest request = new(
+            new ChartScopedTableReader(new ThrowingTableReader(), GanttChartContract.DefaultChart),
+            ConfigReader: new StubConfigReader(),
+            GridMeasurement: new StubMeasurement(),
+            ExportRequestFactory: (_, _, _, _, _) => throw new InvalidOperationException("unreachable"),
+            BoundsResolver: (_, _, _) => throw new InvalidOperationException("unreachable"),
+            Lifecycle: _ => throw new InvalidOperationException("the lifecycle must not run"),
+            StateScope: new Mock<IApplicationStateScope>().Object,
+            StagingWriter: new Mock<IShapeWritePort>().Object,
+            GroupingPort: new Mock<IShapeGroupingPort>().Object,
+            CopyPort: new Mock<IShapeCopyPort>().Object,
+            ClipboardReader: new Mock<IClipboardFormatReader>().Object);
+
+        fixture.Boundary.Run(
+            "btnCopyEditable",
+            () => CopyEditableCommand.Run(request, _ => { }, _ => { }, fixture.Boundary));
+
+        Assert.Contains(
+            "stage=copy.compose",
+            fixture.SingleRecordBody(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_send_preflight_failure_records_the_compose_stage()
+    {
+        using Fixture fixture = new();
+        SendToPowerPointRequest request = new(
+            new ChartScopedTableReader(new ThrowingTableReader(), GanttChartContract.DefaultChart),
+            ConfigReader: new StubConfigReader(),
+            GridMeasurement: new StubMeasurement(),
+            ExportRequestFactory: (_, _, _, _, _) => throw new InvalidOperationException("unreachable"),
+            BoundsResolver: (_, _, _) => throw new InvalidOperationException("unreachable"),
+            Lifecycle: _ => throw new InvalidOperationException("the lifecycle must not run"),
+            StateScope: new Mock<IApplicationStateScope>().Object,
+            StagingWriter: new Mock<IShapeWritePort>().Object,
+            GroupingPort: new Mock<IShapeGroupingPort>().Object,
+            CopyPort: new Mock<IShapeCopyPort>().Object,
+            ClipboardReader: new Mock<IClipboardFormatReader>().Object,
+            PowerPointApplication: new Mock<IPowerPointApplicationPort>().Object,
+            PowerPointPaste: new Mock<IPowerPointPastePort>().Object);
+
+        fixture.Boundary.Run(
+            "btnSendToPowerPoint",
+            () => SendToPowerPointCommand.Run(request, _ => { }, _ => { }, fixture.Boundary));
+
+        Assert.Contains(
+            "stage=send.compose",
+            fixture.SingleRecordBody(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_repair_check_failure_records_the_check_stage()
+    {
+        using Fixture fixture = new();
+        Mock<IConfigIntegrityChecker> checker = new();
+        checker
+            .Setup(c => c.Check())
+            .Throws(new InvalidOperationException("check failed"));
+
+        fixture.Boundary.Run(
+            "btnRepairConfig",
+            () => RepairConfigCommand.Run(
+                checker.Object,
+                new Mock<IConfigRepairer>().Object,
+                _ => true,
+                _ => { },
+                boundary: fixture.Boundary));
+
+        Assert.Contains(
+            "stage=repair.check",
+            fixture.SingleRecordBody(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_refresh_read_failure_records_the_read_stage()
+    {
+        using Fixture fixture = new();
+        Mock<IGanttTableReader> table = new();
+        table
+            .Setup(reader => reader.Read(It.IsAny<GanttChartRef?>()))
+            .Throws(new InvalidOperationException("read failed"));
+        GanttRefreshOrchestrator orchestrator = new(
+            new GanttRefreshDependencies(
+                table.Object,
+                new Mock<IConfigCatalogueReader>().Object,
+                new Mock<IWorksheetProtectionGuard>().Object,
+                new Mock<IPanelGridMeasurementPort>().Object,
+                new Mock<IDurationWritePort>().Object,
+                new Mock<IRowHeightNormalisationPort>().Object,
+                new Mock<IOutlineGroupPort>().Object,
+                new Mock<ISceneBuildRequestFactory>().Object,
+                new Mock<IShapeWritePort>().Object),
+            new GanttRefreshOptions(
+                StageScope: stage => fixture.Boundary.EnterStage(stage)));
+
+        fixture.Boundary.Run(
+            "btnRefreshSheet",
+            () => orchestrator.Refresh(ChartContext.Create(GanttChartContract.DefaultChart)));
+
+        Assert.Contains(
+            "stage=refresh.read",
+            fixture.SingleRecordBody(),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -221,6 +402,65 @@ public sealed class StructuredDiagnosticsTests
         Assert.Throws<ObjectDisposedException>(scope.Dispose);
     }
 
+    private static readonly RectD _exportBounds = new(0, 0, 100, 50);
+
+    private static ExportPngRequest ExportRequest(
+        GanttScene scene,
+        Action<int>? onRenderChunk = null,
+        PngWriteBudgeted? writeBudgeted = null,
+        PngRender? render = null) =>
+        new(
+            new EditableExportPreflightRequest(
+                new ChartScopedTableReader(new StubTableReader(), GanttChartContract.DefaultChart),
+                new StubConfigReader(),
+                new StubMeasurement(),
+                (_, _, _, _, _) => SceneBuildRequestOutcome.Ok(new SceneBuildRequest()),
+                (_, _, _) => new ExportBoundsOutcome(
+                    new ExportBounds(_exportBounds),
+                    null,
+                    null,
+                    scene)),
+            PngExportTarget.File,
+            ChartRenderCurrent: true,
+            EnsureCurrent: null,
+            new StubDialog("out.png"),
+            Clipboard: null,
+            InitialDirectory: null,
+            PersistFolder: null,
+            render ?? ((s, dimensions, background) =>
+                SceneRasterRenderer.Render(s, dimensions, background)),
+            Encode: static result => PngExportEncoder.Encode(result),
+            Write: static (_, _) => OkWrite(),
+            TechnicalRecord: null,
+            FontResolver: null,
+            EncodeBudgeted: static (result, budget) => PngExportEncoder.Encode(result, budget),
+            WriteBudgeted: writeBudgeted ?? (static (_, _, _) => OkWrite()),
+            OnRenderChunk: onRenderChunk);
+
+    private static PngWriteOutcome OkWrite() => new(true, null, "written", "record");
+
+    private static GanttScene RectScene(int primitiveCount)
+    {
+        List<ScenePrimitive> primitives = [];
+        for (int index = 0; index < primitiveCount; index++)
+        {
+            primitives.Add(new SceneRect(
+                $"rect-{index}",
+                SceneOwnerId.Chart,
+                ZLayer.ActivityBody,
+                new RectD(index % 90, index % 45, 5, 3),
+                new SceneStyle("Fixture", fillColour: ColourHex.Parse("#3366CC"))));
+        }
+
+        SceneCreationOutcome outcome = GanttScene.TryCreate(
+            _exportBounds,
+            _exportBounds,
+            primitives,
+            []);
+        Assert.True(outcome.Succeeded);
+        return outcome.Scene!;
+    }
+
     /// <summary>
     /// Reads the active log while the rolling writer still holds it open. The
     /// writer uses <see cref="FileShare.ReadWrite"/>, so the reader must allow
@@ -297,6 +537,82 @@ public sealed class StructuredDiagnosticsTests
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class RecordingContinuation : IExportContinuation
+    {
+        private readonly Queue<Action> _posted = new();
+
+        public void Post(Action continuation) => _posted.Enqueue(continuation);
+
+        public void Drain()
+        {
+            while (_posted.Count > 0)
+            {
+                _posted.Dequeue()();
+            }
+        }
+    }
+
+    private sealed class RecordingProgressView : IExportProgressView
+    {
+        public int Shows { get; private set; }
+
+        public int Closes { get; private set; }
+
+        public bool CancelRequested => false;
+
+        public void Show() => Shows++;
+
+        public void Close() => Closes++;
+    }
+
+    private sealed class StubDialog(string? path) : ISaveFileDialogPort
+    {
+        public string? PickPath(string suggestedFileName, string? initialDirectory) => path;
+    }
+
+    private sealed class StubTableReader : IGanttTableReader
+    {
+        public GanttTableReadOutcome Read(GanttChartRef? chart) => GanttTableReadOutcome.Ok([]);
+
+        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) =>
+            GanttTableReadOutcome.Ok([]);
+    }
+
+    /// <summary>The table read every compose/read stage test makes fail.</summary>
+    private sealed class ThrowingTableReader : IGanttTableReader
+    {
+        public GanttTableReadOutcome Read(GanttChartRef? chart) =>
+            throw new InvalidOperationException("table read failed");
+
+        public GanttTableReadOutcome Read(GanttChartRef? chart, IReadOnlyList<int> rowNumbers) =>
+            throw new InvalidOperationException("table read failed");
+    }
+
+    private sealed class StubConfigReader : IConfigCatalogueReader
+    {
+        public ConfigSchemaObservation? ObserveSchema() => null;
+
+        public ConfigReadOutcome Read() => ConfigReadOutcome.Ok(
+            "wb-id",
+            new Dictionary<string, string>(),
+            GanttStyleRegistry.Empty,
+            new Dictionary<string, double>());
+    }
+
+    private sealed class StubMeasurement : IPanelGridMeasurementPort
+    {
+        public PanelGridOutcome Measure(
+            IReadOnlyList<string> includedColumns,
+            IReadOnlyList<double>? rowHeights = null,
+            GanttChartRef? chart = null) =>
+            PanelGridOutcome.Ok(
+                PanelCellGrid.TryCreate(
+                    [new PanelColumn("Type", 60.0)],
+                    [15.0],
+                    15.0,
+                    null).Grid!);
     }
 
     private sealed class Fixture : IDisposable

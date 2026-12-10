@@ -356,13 +356,19 @@ internal static class RefreshSheetCommand
             }
         }
 
-        FinishRefresh(
-            RibbonStateService.Instance,
-            outcome,
-            commandStarted,
-            refreshCompleted,
-            policy.Automatic ? RibbonStatusBar.Warn : CommandErrorDialog.Show,
-            automatic: policy.Automatic);
+        // R9.2: the post-pipeline sequence (ribbon writes, presentation, snapshot
+        // republish and tab restore) is the command's final stage. The pipeline's own
+        // stages have unwound by now; this scope names the phase that remains.
+        using (CommandBoundary.Instance.EnterStage("refresh.post"))
+        {
+            FinishRefresh(
+                RibbonStateService.Instance,
+                outcome,
+                commandStarted,
+                refreshCompleted,
+                policy.Automatic ? RibbonStatusBar.Warn : CommandErrorDialog.Show,
+                automatic: policy.Automatic);
+        }
     }
 
     /// <summary>
@@ -615,8 +621,17 @@ internal static class RefreshSheetCommand
                     shapeWriter,
                     _protectionArming,
                     trace),
-                RepairColumnClassification: repairColumnClassification));
+                RepairColumnClassification: repairColumnClassification,
+                // R9.2: the live pass names its read/validate/scene/shapes phases on the same
+                // boundary whose ribbon-callback stage wraps the command.
+                StageScope: EnterStage));
     }
+
+    /// <summary>Enters one closed-table refresh stage on the session boundary (R9.2).</summary>
+    /// <param name="stage">The code-owned stage token.</param>
+    /// <returns>The scope to dispose with <c>using</c>.</returns>
+    private static IDisposable EnterStage(string stage) =>
+        CommandBoundary.Instance.EnterStage(stage);
 #pragma warning restore CA2000
 
     /// <summary>

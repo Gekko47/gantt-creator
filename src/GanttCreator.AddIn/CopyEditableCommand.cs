@@ -285,7 +285,7 @@ internal static class CopyEditableCommand
                 new WindowsClipboardFormatReader(),
                 trace);
 
-            _ = Run(request, successPresenter, CommandErrorDialog.Show);
+            _ = Run(request, successPresenter, CommandErrorDialog.Show, CommandBoundary.Instance);
         }
 
         // Both the scope's dispose and the window's close restore the selection with
@@ -299,6 +299,10 @@ internal static class CopyEditableCommand
     /// <param name="request">The run's inputs; see <see cref="CopyEditableRequest"/>.</param>
     /// <param name="successPresenter">Receives the success sentence.</param>
     /// <param name="failurePresenter">Receives the refusal sentence.</param>
+    /// <param name="boundary">
+    /// The boundary that owns the R9.2 stage scopes, or null for the host-free path.
+    /// Production passes <see cref="CommandBoundary.Instance"/>.
+    /// </param>
     /// <returns>The typed outcome; the presenters are the only side effect.</returns>
     /// <remarks>
     /// Exactly one presenter runs, exactly once. The stage order is the pipeline order and the
@@ -308,7 +312,8 @@ internal static class CopyEditableCommand
     internal static CopyEditableOutcome Run(
         CopyEditableRequest? request,
         Action<string> successPresenter,
-        Action<string> failurePresenter)
+        Action<string> failurePresenter,
+        CommandBoundary? boundary = null)
     {
         ArgumentNullException.ThrowIfNull(successPresenter);
         ArgumentNullException.ThrowIfNull(failurePresenter);
@@ -356,13 +361,21 @@ internal static class CopyEditableCommand
         // export request → selection → bounds, plus the post-resolution guard (R7.6 D4). Its
         // typed refusal is translated here, so every Copy Editable line stays byte-identical
         // and never names another command (the R7.6 review's F1 finding).
-        EditableExportPreflightOutcome preflight = EditableExportPreflight.Run(new(
-            request.TableReader,
-            request.ConfigReader,
-            request.GridMeasurement,
-            request.ExportRequestFactory,
-            request.BoundsResolver,
-            request.TechnicalRecord));
+        //
+        // R9.2: the whole pre-flight is the compose stage, so an unexpected host failure here
+        // records copy.compose rather than ribbon-callback.
+        EditableExportPreflightOutcome preflight;
+        using (boundary?.EnterStage("copy.compose"))
+        {
+            preflight = EditableExportPreflight.Run(new(
+                request.TableReader,
+                request.ConfigReader,
+                request.GridMeasurement,
+                request.ExportRequestFactory,
+                request.BoundsResolver,
+                request.TechnicalRecord));
+        }
+
         if (!preflight.Succeeded)
         {
             return RefusePreflight(preflight, failurePresenter);
@@ -379,7 +392,10 @@ internal static class CopyEditableCommand
             groupingPort,
             preparation.Resolution,
             group => StagedShapeCopier.Copy(group, copyPort, clipboardReader),
-            request.TechnicalRecord);
+            request.TechnicalRecord,
+            StageScope: boundary is null
+                ? null
+                : stage => boundary.EnterStage(StageToken(stage)));
         StagingLifecycleOutcome lifecycle = lifecycleRun(lifecycleRequest);
         if (!lifecycle.Succeeded)
         {
@@ -652,6 +668,22 @@ internal static class CopyEditableCommand
             or ShapeWriteRefusal.NullRequest => "Excel refused to create the copy.",
         null => "Excel refused to create the copy.",
         _ => "Excel refused to create the copy.",
+    };
+
+    /// <summary>Maps one lifecycle operation to its closed-table stage token (R9.2).</summary>
+    /// <param name="stage">The lifecycle operation being entered.</param>
+    /// <returns>The command's code-owned stage token.</returns>
+    /// <remarks>
+    /// Copy Editable supplies no transfer seam, so <see cref="StagingLifecycleStage.Transfer"/>
+    /// can never be entered here; it maps to the copy stage rather than inventing a token.
+    /// </remarks>
+    private static string StageToken(StagingLifecycleStage stage) => stage switch
+    {
+        StagingLifecycleStage.Compose => "copy.compose",
+        StagingLifecycleStage.Group => "copy.group",
+        StagingLifecycleStage.Copy => "copy.clipboard",
+        StagingLifecycleStage.Transfer => "copy.clipboard",
+        _ => "copy.clipboard",
     };
 
     /// <summary>Maps the stored inclusion setting to the export selection.</summary>

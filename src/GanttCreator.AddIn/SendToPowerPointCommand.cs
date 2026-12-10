@@ -259,7 +259,7 @@ internal static class SendToPowerPointCommand
                 adapter,
                 trace);
 
-            _ = Run(request, successPresenter, CommandErrorDialog.Show);
+            _ = Run(request, successPresenter, CommandErrorDialog.Show, CommandBoundary.Instance);
         }
 
         RibbonStateService.Instance.ActivateGanttTab();
@@ -269,11 +269,16 @@ internal static class SendToPowerPointCommand
     /// <param name="request">The run's inputs; see <see cref="SendToPowerPointRequest"/>.</param>
     /// <param name="successPresenter">Receives the success sentence.</param>
     /// <param name="failurePresenter">Receives the refusal sentence.</param>
+    /// <param name="boundary">
+    /// The boundary that owns the R9.2 stage scopes, or null for the host-free path.
+    /// Production passes <see cref="CommandBoundary.Instance"/>.
+    /// </param>
     /// <returns>The typed outcome; the presenters are the only side effect.</returns>
     internal static SendToPowerPointOutcome Run(
         SendToPowerPointRequest? request,
         Action<string> successPresenter,
-        Action<string> failurePresenter)
+        Action<string> failurePresenter,
+        CommandBoundary? boundary = null)
     {
         ArgumentNullException.ThrowIfNull(successPresenter);
         ArgumentNullException.ThrowIfNull(failurePresenter);
@@ -327,13 +332,20 @@ internal static class SendToPowerPointCommand
         }
 
         // The shared pre-flight owns the export chain and the post-resolution guard.
-        EditableExportPreflightOutcome preflight = EditableExportPreflight.Run(new(
-            request.TableReader,
-            request.ConfigReader,
-            request.GridMeasurement,
-            request.ExportRequestFactory,
-            request.BoundsResolver,
-            request.TechnicalRecord));
+        // R9.2: it is the send's compose stage, so an unexpected host failure here records
+        // send.compose rather than ribbon-callback.
+        EditableExportPreflightOutcome preflight;
+        using (boundary?.EnterStage("send.compose"))
+        {
+            preflight = EditableExportPreflight.Run(new(
+                request.TableReader,
+                request.ConfigReader,
+                request.GridMeasurement,
+                request.ExportRequestFactory,
+                request.BoundsResolver,
+                request.TechnicalRecord));
+        }
+
         if (!preflight.Succeeded)
         {
             return RefusePreflight(preflight, failurePresenter);
@@ -359,7 +371,10 @@ internal static class SendToPowerPointCommand
                 powerPointPaste,
                 clipboardReader,
                 request.TechnicalRecord,
-                () => presentationCreated = true));
+                () => presentationCreated = true),
+            StageScope: boundary is null
+                ? null
+                : stage => boundary.EnterStage(StageToken(stage)));
 
         StagingLifecycleOutcome lifecycle = lifecycleRun(lifecycleRequest);
         if (!lifecycle.Succeeded)
@@ -778,6 +793,18 @@ internal static class SendToPowerPointCommand
                 CultureInfo.InvariantCulture,
                 $"{droppedRows} row(s) with errors were not sent — fix them and send again.");
     }
+
+    /// <summary>Maps one lifecycle operation to its closed-table stage token (R9.2).</summary>
+    /// <param name="stage">The lifecycle operation being entered.</param>
+    /// <returns>The command's code-owned stage token.</returns>
+    private static string StageToken(StagingLifecycleStage stage) => stage switch
+    {
+        StagingLifecycleStage.Compose => "send.compose",
+        StagingLifecycleStage.Group => "send.group",
+        StagingLifecycleStage.Copy => "send.clipboard",
+        StagingLifecycleStage.Transfer => "send.powerpoint",
+        _ => "send.compose",
+    };
 
     /// <summary>Presents a refusal and returns its typed outcome.</summary>
     /// <param name="refusal">The command-level refusal.</param>
