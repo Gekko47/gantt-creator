@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using GanttCreator.Core;
+using GanttCreator.Core.Operations;
 using GanttCreator.Core.Scene;
 using GanttCreator.Office;
 using GanttCreator.Raster;
@@ -27,6 +29,72 @@ internal delegate PngExportBytes PngEncode(RasterRenderResult result);
 /// <param name="targetPath">The chosen file path.</param>
 /// <returns>The write outcome; success only after the writer re-read and validated the file.</returns>
 internal delegate PngWriteOutcome PngWrite(PngExportBytes png, string targetPath);
+
+/// <summary>Encodes under the export's cancellation/deadline budget (R9.1).</summary>
+/// <param name="result">The rendered pixel result.</param>
+/// <param name="budget">The export's budget.</param>
+/// <returns>The encoded bytes with their dimensions.</returns>
+internal delegate PngExportBytes PngEncodeBudgeted(RasterRenderResult result, OperationBudget budget);
+
+/// <summary>Writes under the export's cancellation/deadline budget (R9.1).</summary>
+/// <param name="png">The encoded bytes.</param>
+/// <param name="targetPath">The chosen file path.</param>
+/// <param name="budget">The export's budget.</param>
+/// <returns>The write outcome.</returns>
+internal delegate PngWriteOutcome PngWriteBudgeted(
+    PngExportBytes png,
+    string targetPath,
+    OperationBudget budget);
+
+/// <summary>
+/// The one host-thread hop the chunked export uses to return to Excel's message
+/// loop between chunks (R9.1).
+/// </summary>
+internal interface IExportContinuation
+{
+    /// <summary>Runs or posts the next continuation.</summary>
+    /// <param name="continuation">The next chunk or the terminal stage.</param>
+    void Post(Action continuation);
+}
+
+/// <summary>Runs every continuation immediately, for the synchronous test path (R9.1).</summary>
+internal sealed class InlineContinuation : IExportContinuation
+{
+    /// <inheritdoc />
+    public void Post(Action continuation)
+    {
+        ArgumentNullException.ThrowIfNull(continuation);
+        continuation();
+    }
+}
+
+/// <summary>Posts every continuation to Excel's main STA (R9.1).</summary>
+internal sealed class HostMacroContinuation : IExportContinuation
+{
+    /// <inheritdoc />
+    public void Post(Action continuation)
+    {
+        ArgumentNullException.ThrowIfNull(continuation);
+        ExcelDna.Integration.ExcelAsyncUtil.QueueAsMacro(
+            new ExcelDna.Integration.ExcelAction(continuation));
+    }
+}
+
+/// <summary>
+/// The modeless progress affordance a chunked export shows: one Cancel flag and
+/// a show/close lifecycle (R9.1).
+/// </summary>
+internal interface IExportProgressView
+{
+    /// <summary>Gets whether the user pressed Cancel.</summary>
+    bool CancelRequested { get; }
+
+    /// <summary>Shows the affordance without blocking the caller.</summary>
+    void Show();
+
+    /// <summary>Closes the affordance; safe on every terminal arm.</summary>
+    void Close();
+}
 
 /// <summary>Why the PNG export produced no image (R8.8).</summary>
 /// <remarks>
@@ -84,6 +152,12 @@ internal enum ExportPngRefusal
 
     /// <summary>The clipboard placement or its format verification refused.</summary>
     ClipboardRefused = 15,
+
+    /// <summary>
+    /// An unexpected exception in a posted continuation was contained by the command
+    /// boundary; the boundary already presented the one dialog.
+    /// </summary>
+    UnexpectedFailure = 16,
 }
 
 /// <summary>The typed result of one PNG export run (R8.8).</summary>
@@ -108,6 +182,12 @@ internal sealed record ExportPngOutcome(
     ExportPngRefusal? Refusal,
     string Message)
 {
+    /// <summary>
+    /// Gets whether the export stopped because its deadline passed. Never set together with
+    /// <see cref="Cancelled"/> or <see cref="Succeeded"/>.
+    /// </summary>
+    public bool TimedOut { get; init; }
+
     /// <summary>Creates the clipboard success outcome.</summary>
     /// <param name="dimensions">The exported pixel dimensions.</param>
     /// <param name="droppedRows">The blocking-error row count left out of the export.</param>
@@ -137,6 +217,23 @@ internal sealed record ExportPngOutcome(
     /// <returns>The cancellation outcome.</returns>
     internal static ExportPngOutcome CancelledOutcome(int droppedRows) =>
         new(false, true, false, null, default, droppedRows, null, string.Empty);
+
+    /// <summary>Creates the deadline outcome: nothing was written, and the deadline line is presented.</summary>
+    /// <param name="droppedRows">The blocking-error row count the pre-flight had already counted.</param>
+    /// <returns>The timed-out outcome.</returns>
+    internal static ExportPngOutcome TimedOutOutcome(int droppedRows) =>
+        new(
+            false,
+            false,
+            false,
+            null,
+            default,
+            droppedRows,
+            null,
+            "The export took too long and stopped before anything was saved.")
+        {
+            TimedOut = true,
+        };
 
     /// <summary>Creates a refusal outcome.</summary>
     /// <param name="refusal">The typed refusal.</param>
@@ -180,6 +277,14 @@ internal sealed record ExportPngOutcome(
 /// The pinned-font resolver the compatibility gate consumes (R8.8 D10), or null for the
 /// production pinned source. Injectable so a test drives every font arm host-free.
 /// </param>
+/// <param name="EncodeBudgeted">
+/// The budget-aware encode entry used by the chunked path; null selects
+/// <see cref="PngExportEncoder.Encode(RasterRenderResult, OperationBudget?)"/>.
+/// </param>
+/// <param name="WriteBudgeted">
+/// The budget-aware write entry used by the chunked path; null selects
+/// <see cref="AtomicPngFileWriter.Write(PngExportBytes, string, PngWriteSeam?, OperationBudget?)"/>.
+/// </param>
 internal sealed record ExportPngRequest(
     EditableExportPreflightRequest? Preflight,
     PngExportTarget Target,
@@ -193,7 +298,9 @@ internal sealed record ExportPngRequest(
     PngEncode? Encode,
     PngWrite? Write,
     Action<string>? TechnicalRecord = null,
-    PngFontGate.FamilyResolver? FontResolver = null);
+    PngFontGate.FamilyResolver? FontResolver = null,
+    PngEncodeBudgeted? EncodeBudgeted = null,
+    PngWriteBudgeted? WriteBudgeted = null);
 
 /// <summary>
 /// R8.8: the Export PNG click. Ensures chart freshness when required, runs the shared
@@ -204,8 +311,10 @@ internal sealed record ExportPngRequest(
 /// <remarks>
 /// <para>
 /// <b>The order is the contract.</b> The freshness step precedes the pre-flight; every
-/// input-dependent refusal (pre-flight, dimension budget) precedes the dialog; the render
-/// precedes the write or the clipboard placement, and each delivery verifies its own result.
+/// input-dependent refusal (pre-flight, dimension budget) precedes the dialog; the dialog
+/// precedes the render; the render precedes the write or the clipboard placement, and each
+/// delivery verifies its own result. One stage machine (<c>RunCore</c>) owns that order for
+/// both the synchronous test entry and the chunked live entry.
 /// </para>
 /// <para>
 /// <b>The image is the chart's own size (owner ruling 2026-11-23).</b> The pixel dimensions
@@ -236,9 +345,15 @@ internal static class ExportPngCommand
     /// <summary>The file name the save dialog is pre-filled with.</summary>
     internal const string SuggestedFileName = "gantt.png";
 
+    /// <summary>The number of scene primitives one posted continuation paints (R9.1).</summary>
+    internal const int PngChunkPrimitives = 64;
+
+    /// <summary>The per-export deadline for the chunked render, encode, and write (R9.1).</summary>
+    internal static readonly TimeSpan ExportPngDeadline = TimeSpan.FromMinutes(5);
+
     /// <summary>
     /// Runs the live PNG export in the current Excel session: wires the production seams for
-    /// the persisted target, runs once, and restores the add-in tab.
+    /// the persisted target, starts the chunked driver, and restores the add-in tab.
     /// </summary>
     internal static void RunForExcel()
     {
@@ -292,12 +407,15 @@ internal static class ExportPngCommand
             WriteLive,
             trace);
 
-        _ = Run(request, successPresenter, CommandErrorDialog.Show);
+        RunChunked(
+            request,
+            new HostMacroContinuation(),
+            outcome => PresentOutcome(outcome, successPresenter, CommandErrorDialog.Show));
 
         RibbonStateService.Instance.ActivateGanttTab();
     }
 
-    /// <summary>Runs one PNG export pipeline and presents its one-line result.</summary>
+    /// <summary>Runs one PNG export pipeline synchronously and presents its one-line result.</summary>
     /// <param name="request">The run's inputs; see <see cref="ExportPngRequest"/>.</param>
     /// <param name="successPresenter">Receives the success sentence.</param>
     /// <param name="failurePresenter">Receives the refusal sentence.</param>
@@ -310,50 +428,158 @@ internal static class ExportPngCommand
         ArgumentNullException.ThrowIfNull(successPresenter);
         ArgumentNullException.ThrowIfNull(failurePresenter);
 
+        ExportPngOutcome? outcome = null;
+        RunCore(
+            request,
+            new InlineContinuation(),
+            result =>
+            {
+                outcome = result;
+                PresentOutcome(result, successPresenter, failurePresenter);
+            },
+            progressViewFactory: null,
+            chunked: false,
+            boundary: null,
+            timeProvider: null);
+        return outcome!;
+    }
+
+    /// <summary>
+    /// Runs one PNG export as a chain of host-posted continuations (R9.1): the pre-flight and
+    /// the dialog stay synchronous, then each continuation paints one chunk and posts the next,
+    /// so Excel's message loop runs between chunks and the modeless Cancel stays responsive.
+    /// </summary>
+    /// <param name="request">The run's inputs; see <see cref="ExportPngRequest"/>.</param>
+    /// <param name="continuation">The host hop; <see cref="InlineContinuation"/> for tests.</param>
+    /// <param name="completed">Receives the one typed outcome on every terminal arm.</param>
+    /// <param name="progressViewFactory">
+    /// Creates the modeless progress view; null selects <see cref="ExportProgressForm"/>. A test
+    /// injects a recording view so the shown/closed lifecycle is asserted host-free.
+    /// </param>
+    /// <param name="boundary">
+    /// The command boundary that receives an unexpected continuation exception exactly once;
+    /// null selects <see cref="CommandBoundary.Instance"/>. Injectable for the same reason.
+    /// </param>
+    /// <param name="clock">
+    /// The clock the export budget reads; null selects <see cref="TimeProvider.System"/>.
+    /// Injectable so the deadline arm is proved without waiting five minutes.
+    /// </param>
+    internal static void RunChunked(
+        ExportPngRequest? request,
+        IExportContinuation continuation,
+        Action<ExportPngOutcome> completed,
+        Func<IExportProgressView>? progressViewFactory = null,
+        CommandBoundary? boundary = null,
+        TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(continuation);
+        ArgumentNullException.ThrowIfNull(completed);
+
+        RunCore(
+            request,
+            continuation,
+            completed,
+            progressViewFactory ?? (static () => new ExportProgressForm()),
+            chunked: true,
+            boundary ?? CommandBoundary.Instance,
+            timeProvider: clock);
+    }
+
+    /// <summary>
+    /// The one stage machine. Every entry point runs this order exactly once; the render stage
+    /// is either the injected synchronous seams (<paramref name="chunked"/> false) or the
+    /// resumable session (<paramref name="chunked"/> true).
+    /// </summary>
+    private static void RunCore(
+        ExportPngRequest? request,
+        IExportContinuation continuation,
+        Action<ExportPngOutcome> completed,
+        Func<IExportProgressView>? progressViewFactory,
+        bool chunked,
+        CommandBoundary? boundary,
+        TimeProvider? timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(continuation);
+        ArgumentNullException.ThrowIfNull(completed);
+
+        IExportProgressView? progressView = null;
+        int droppedRows = 0;
+
+        void Complete(ExportPngOutcome outcome)
+        {
+            if (progressView is not null)
+            {
+                try
+                {
+                    progressView.Close();
+                }
+                catch (InvalidOperationException)
+                {
+                    // The host already tore or disposed the window down; the outcome stands.
+                }
+            }
+
+            completed(outcome);
+        }
+
+        void Fail(ExportPngOutcome outcome)
+        {
+            Complete(outcome with { DroppedRowCount = droppedRows });
+        }
+
         if (request is null)
         {
-            return Refuse(ExportPngRefusal.NullRequest, ConstructionMessage, failurePresenter);
+            Complete(ExportPngOutcome.Refuse(ExportPngRefusal.NullRequest, ConstructionMessage));
+            return;
         }
+
+        ExportPngRequest runRequest = request;
 
         // Construction members first, so a missing dependency is reported, never dereferenced.
-        if (request.Preflight is not { } preflightRequest)
+        if (runRequest.Preflight is not { } preflightRequest)
         {
-            return Refuse(ExportPngRefusal.MissingPreflight, ConstructionMessage, failurePresenter);
+            Complete(ExportPngOutcome.Refuse(ExportPngRefusal.MissingPreflight, ConstructionMessage));
+            return;
         }
 
-        if (request.Render is not { } render)
+        if (runRequest.Render is not { } render)
         {
-            return Refuse(ExportPngRefusal.MissingRender, ConstructionMessage, failurePresenter);
+            Complete(ExportPngOutcome.Refuse(ExportPngRefusal.MissingRender, ConstructionMessage));
+            return;
         }
 
-        if (request.Encode is not { } encode)
+        if (runRequest.Encode is not { } encode)
         {
-            return Refuse(ExportPngRefusal.MissingEncode, ConstructionMessage, failurePresenter);
+            Complete(ExportPngOutcome.Refuse(ExportPngRefusal.MissingEncode, ConstructionMessage));
+            return;
         }
 
-        if (request.Write is not { } write)
+        if (runRequest.Write is not { } write)
         {
-            return Refuse(ExportPngRefusal.MissingWrite, ConstructionMessage, failurePresenter);
+            Complete(ExportPngOutcome.Refuse(ExportPngRefusal.MissingWrite, ConstructionMessage));
+            return;
         }
 
-        ISaveFileDialogPort? fileDialog = request.Dialog;
-        if (request.Target == PngExportTarget.File && fileDialog is null)
+        ISaveFileDialogPort? fileDialog = runRequest.Dialog;
+        if (runRequest.Target == PngExportTarget.File && fileDialog is null)
         {
-            return Refuse(ExportPngRefusal.MissingDialog, ConstructionMessage, failurePresenter);
+            Complete(ExportPngOutcome.Refuse(ExportPngRefusal.MissingDialog, ConstructionMessage));
+            return;
         }
 
-        PngClipboardPlace? clipboard = request.Clipboard;
-        if (request.Target == PngExportTarget.Clipboard && clipboard is null)
+        PngClipboardPlace? clipboard = runRequest.Clipboard;
+        if (runRequest.Target == PngExportTarget.Clipboard && clipboard is null)
         {
-            return Refuse(ExportPngRefusal.MissingClipboard, ConstructionMessage, failurePresenter);
+            Complete(ExportPngOutcome.Refuse(ExportPngRefusal.MissingClipboard, ConstructionMessage));
+            return;
         }
 
         long started = Stopwatch.GetTimestamp();
 
         // Stage 0 — freshness (D10): only when the workbook has not rendered since it opened.
-        if (!request.ChartRenderCurrent)
+        if (!runRequest.ChartRenderCurrent)
         {
-            request.EnsureCurrent?.Invoke();
+            runRequest.EnsureCurrent?.Invoke();
         }
 
         // Stage 1 — the shared pre-flight, unchanged (D5).
@@ -365,28 +591,30 @@ internal static class ExportPngCommand
             // rather than only from the refresh line that preceded it (live 2026-11-24).
             if (preflight.ConfigRefusal is { } configRefusal)
             {
-                request.TechnicalRecord?.Invoke(string.Create(
+                runRequest.TechnicalRecord?.Invoke(string.Create(
                     CultureInfo.InvariantCulture,
                     $"gantt.export config refused={configRefusal}"));
             }
 
-            return Refuse(
+            Complete(ExportPngOutcome.Refuse(
                 TranslatePreflightRefusal(preflight.Refusal),
                 DescribePreflightRefusal(preflight),
-                failurePresenter,
-                preflight.DroppedRowCount);
+                preflight.DroppedRowCount));
+            return;
         }
+
+        droppedRows = preflight.DroppedRowCount;
 
         ExportBoundsOutcome resolution = preparation.Resolution;
         if (resolution.Scene is not { } scene || resolution.Bounds is not { } bounds)
         {
             // The pre-flight's guard already refused this state, so the arm is unreachable;
             // it is still named rather than dereferenced.
-            return Refuse(
+            Complete(ExportPngOutcome.Refuse(
                 ExportPngRefusal.BoundsRefused,
                 "The chart could not be measured for export, so no PNG was produced.",
-                failurePresenter,
-                preflight.DroppedRowCount);
+                droppedRows));
+            return;
         }
 
         // Stage 2 — pixel dimensions from the FRESH composition bounds at 300 DPI (D7).
@@ -397,24 +625,24 @@ internal static class ExportPngCommand
         }
         catch (ArgumentOutOfRangeException ex)
         {
-            return Refuse(
+            Complete(ExportPngOutcome.Refuse(
                 ExportPngRefusal.DimensionsRefused,
                 $"{TrimParameterSuffix(ex.Message)} Reduce the chart's size and export again.",
-                failurePresenter,
-                preflight.DroppedRowCount);
+                droppedRows));
+            return;
         }
 
         // Diagnosis hook (live defect 2026-11-23): the raster renderer refuses a text
         // primitive whose style names no font family. The trace names the style keys and
         // families BEFORE the refusal, so a live export says which family the scene is
         // missing instead of only that one is missing.
-        TraceTextFamilies(scene, request.TechnicalRecord);
+        TraceTextFamilies(scene, runRequest.TechnicalRecord);
 
         // Stage 3 — font compatibility, identified before any target action (D10). A family
         // the engine cannot resolve is substituted with the pinned label family and the
         // substitution is reported; a missing pinned set leaves the scene untouched and the
         // renderer's typed refusal stands.
-        PngFontGate.FamilyResolver fontResolver = request.FontResolver
+        PngFontGate.FamilyResolver fontResolver = runRequest.FontResolver
             ?? (static (family, bold) => PinnedFontSource.Default.Resolve(family, bold));
         PngFontGateResult gate = PngFontGate.Apply(scene, fontResolver, GanttCatalogues.LabelFontFamily);
         scene = gate.Scene;
@@ -425,114 +653,293 @@ internal static class ExportPngCommand
             : string.Empty;
         if (gate.Substituted)
         {
-            request.TechnicalRecord?.Invoke(string.Create(
+            runRequest.TechnicalRecord?.Invoke(string.Create(
                 CultureInfo.InvariantCulture,
                 $"gantt.export font-fallback families={string.Join(",", gate.SubstitutedFamilies)} substituted={GanttCatalogues.LabelFontFamily}"));
         }
 
-        // The render and encode are shared by both targets; only the delivery differs.
-        PngExportBytes RenderPng()
+        // Stage 3 — the dialog is the last gate before the expensive render, and a cancel
+        // is silent: nothing is written and nothing is presented.
+        string? path = null;
+        if (runRequest.Target == PngExportTarget.File)
         {
-            using RasterRenderResult rendered = render(
-                scene,
-                dimensions,
-                ChartBackground(preparation.Settings));
-            return encode(rendered);
-        }
-
-        if (request.Target == PngExportTarget.File)
-        {
-            // Stage 3 — the dialog is the last gate before the expensive render, and a cancel
-            // is silent: nothing is written and nothing is presented.
-            string? path = fileDialog!.PickPath(SuggestedFileName, request.InitialDirectory);
+            path = fileDialog!.PickPath(SuggestedFileName, runRequest.InitialDirectory);
             if (string.IsNullOrWhiteSpace(path))
             {
-                return ExportPngOutcome.CancelledOutcome(preflight.DroppedRowCount);
+                Complete(ExportPngOutcome.CancelledOutcome(droppedRows));
+                return;
             }
-
-            PngExportBytes png;
-            try
-            {
-                png = RenderPng();
-            }
-            catch (PinnedFontException ex)
-            {
-                return Refuse(
-                    ExportPngRefusal.RenderRefused,
-                    ex.Message,
-                    failurePresenter,
-                    preflight.DroppedRowCount);
-            }
-
-            // Stage 4 — write, and validate from disk before success (R8.6 D2).
-            PngWriteOutcome written = write(png, path);
-            if (!string.IsNullOrWhiteSpace(written.TechnicalRecord))
-            {
-                request.TechnicalRecord?.Invoke(written.TechnicalRecord);
-            }
-
-            if (!written.Succeeded)
-            {
-                return Refuse(
-                    ExportPngRefusal.WriteRefused,
-                    written.ActionableMessage,
-                    failurePresenter,
-                    preflight.DroppedRowCount);
-            }
-
-            // D9: remember the folder only after a successful, validated write.
-            request.PersistFolder?.Invoke(Path.GetDirectoryName(path));
-
-            string fileMessage = string.Create(
-                CultureInfo.InvariantCulture,
-                $"Exported {dimensions.PixelWidth} \u00d7 {dimensions.PixelHeight} px to {path}.")
-                + substitutionNote;
-            successPresenter(fileMessage);
-
-            request.TechnicalRecord?.Invoke(string.Create(
-                CultureInfo.InvariantCulture,
-                $"gantt.export png target=file path={path} width={dimensions.PixelWidth} height={dimensions.PixelHeight} rows-dropped={preflight.DroppedRowCount} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
-
-            return ExportPngOutcome.OkFile(path, dimensions, preflight.DroppedRowCount, fileMessage);
         }
 
-        // Clipboard target (D8): render, place, and verify the formats read back.
-        PngExportBytes clipboardPng;
+        // The chunked path shows the modeless progress affordance; the synchronous test path
+        // has no factory and shows nothing.
+        if (progressViewFactory is not null)
+        {
+            IExportProgressView candidate = progressViewFactory();
+            try
+            {
+                candidate.Show();
+                progressView = candidate;
+            }
+            catch (InvalidOperationException ex)
+            {
+                // No STA or no window host: the export proceeds without the affordance
+                // rather than refusing the image the user asked for.
+                RecordProgressUnavailable(runRequest.TechnicalRecord, ex);
+            }
+        }
+
+        IExportProgressView? view = progressView;
+        OperationBudget budget = new(
+            ExportPngDeadline,
+            timeProvider,
+            cancelRequested: view is null ? null : () => view.CancelRequested);
+
+        PngEncodeBudgeted encodeBudgeted = runRequest.EncodeBudgeted
+            ?? (static (result, operationBudget) => PngExportEncoder.Encode(result, operationBudget));
+        PngWriteBudgeted writeBudgeted = runRequest.WriteBudgeted
+            ?? (static (png, targetPath, operationBudget) =>
+                AtomicPngFileWriter.Write(png, targetPath, budget: operationBudget));
+
+        // Stage 4 — deliver the complete encode, then verify the delivery's own result.
+        void Deliver(PngExportBytes png)
+        {
+            if (runRequest.Target == PngExportTarget.File)
+            {
+                PngWriteOutcome written = chunked
+                    ? writeBudgeted(png, path!, budget)
+                    : write(png, path!);
+                if (!string.IsNullOrWhiteSpace(written.TechnicalRecord))
+                {
+                    runRequest.TechnicalRecord?.Invoke(written.TechnicalRecord);
+                }
+
+                if (!written.Succeeded)
+                {
+                    if (written.Refusal == PngWriteRefusal.Cancelled)
+                    {
+                        Complete(ExportPngOutcome.CancelledOutcome(droppedRows));
+                        return;
+                    }
+
+                    if (written.Refusal == PngWriteRefusal.DeadlineExceeded)
+                    {
+                        Complete(ExportPngOutcome.TimedOutOutcome(droppedRows));
+                        return;
+                    }
+
+                    Complete(ExportPngOutcome.Refuse(
+                        ExportPngRefusal.WriteRefused,
+                        written.ActionableMessage,
+                        droppedRows));
+                    return;
+                }
+
+                // D9: remember the folder only after a successful, validated write.
+                runRequest.PersistFolder?.Invoke(Path.GetDirectoryName(path));
+
+                string fileMessage = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Exported {dimensions.PixelWidth} \u00d7 {dimensions.PixelHeight} px to {path}.")
+                    + substitutionNote;
+                runRequest.TechnicalRecord?.Invoke(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"gantt.export png target=file path={path} width={dimensions.PixelWidth} height={dimensions.PixelHeight} rows-dropped={droppedRows} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
+
+                Complete(ExportPngOutcome.OkFile(path!, dimensions, droppedRows, fileMessage));
+                return;
+            }
+
+            // Clipboard target (D8): place the complete encode and verify the formats read back.
+            PngClipboardOutcome placed = clipboard!(png);
+            if (!placed.Succeeded)
+            {
+                Complete(ExportPngOutcome.Refuse(
+                    ExportPngRefusal.ClipboardRefused,
+                    placed.Failure ?? "The PNG could not be copied to the clipboard.",
+                    droppedRows));
+                return;
+            }
+
+            string clipboardMessage = string.Create(
+                CultureInfo.InvariantCulture,
+                $"PNG copied to the clipboard ({dimensions.PixelWidth} \u00d7 {dimensions.PixelHeight} px).")
+                + substitutionNote;
+            runRequest.TechnicalRecord?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.export png target=clipboard width={dimensions.PixelWidth} height={dimensions.PixelHeight} rows-dropped={droppedRows} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
+
+            Complete(ExportPngOutcome.OkClipboard(dimensions, droppedRows, clipboardMessage));
+        }
+
+        RasterBackground background = ChartBackground(preparation.Settings);
+        if (chunked)
+        {
+            StartChunkedRender(
+                scene,
+                dimensions,
+                background,
+                continuation,
+                budget,
+                encodeBudgeted,
+                onEncoded: Deliver,
+                onFailed: Fail,
+                boundary: boundary ?? CommandBoundary.Instance);
+            return;
+        }
+
+        StartSynchronousRender(
+            scene,
+            dimensions,
+            background,
+            render,
+            encode,
+            onEncoded: Deliver,
+            onFailed: Fail);
+    }
+
+    /// <summary>Runs the injected render and encode seams in one synchronous call.</summary>
+    private static void StartSynchronousRender(
+        GanttScene scene,
+        PixelDimensions dimensions,
+        RasterBackground background,
+        PngRender render,
+        PngEncode encode,
+        Action<PngExportBytes> onEncoded,
+        Action<ExportPngOutcome> onFailed)
+    {
+        PngExportBytes png;
         try
         {
-            clipboardPng = RenderPng();
+            using RasterRenderResult rendered = render(scene, dimensions, background);
+            png = encode(rendered);
         }
         catch (PinnedFontException ex)
         {
-            return Refuse(
-                ExportPngRefusal.RenderRefused,
-                ex.Message,
-                failurePresenter,
-                preflight.DroppedRowCount);
+            onFailed(ExportPngOutcome.Refuse(ExportPngRefusal.RenderRefused, ex.Message));
+            return;
         }
 
-        PngClipboardOutcome placed = clipboard!(clipboardPng);
-        if (!placed.Succeeded)
-        {
-            return Refuse(
-                ExportPngRefusal.ClipboardRefused,
-                placed.Failure ?? "The PNG could not be copied to the clipboard.",
-                failurePresenter,
-                preflight.DroppedRowCount);
-        }
-
-        string clipboardMessage = string.Create(
-            CultureInfo.InvariantCulture,
-            $"PNG copied to the clipboard ({dimensions.PixelWidth} \u00d7 {dimensions.PixelHeight} px).")
-            + substitutionNote;
-        successPresenter(clipboardMessage);
-
-        request.TechnicalRecord?.Invoke(string.Create(
-            CultureInfo.InvariantCulture,
-            $"gantt.export png target=clipboard width={dimensions.PixelWidth} height={dimensions.PixelHeight} rows-dropped={preflight.DroppedRowCount} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
-
-        return ExportPngOutcome.OkClipboard(dimensions, preflight.DroppedRowCount, clipboardMessage);
+        onEncoded(png);
     }
+
+    /// <summary>
+    /// Starts the resumable render: one continuation per 64-primitive chunk, each posted
+    /// through the host so Excel's message loop runs between chunks (R9.1).
+    /// </summary>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "The session is owned by the continuation chain and disposed on completion, abort, deadline, and unexpected failure.")]
+    private static void StartChunkedRender(
+        GanttScene scene,
+        PixelDimensions dimensions,
+        RasterBackground background,
+        IExportContinuation continuation,
+        OperationBudget budget,
+        PngEncodeBudgeted encode,
+        Action<PngExportBytes> onEncoded,
+        Action<ExportPngOutcome> onFailed,
+        CommandBoundary boundary)
+    {
+        RasterRenderSession session;
+        try
+        {
+            session = CreateSession(scene, dimensions, background);
+        }
+        catch (PinnedFontException ex)
+        {
+            onFailed(ExportPngOutcome.Refuse(ExportPngRefusal.RenderRefused, ex.Message));
+            return;
+        }
+
+        void Fail(ExportPngOutcome outcome)
+        {
+            session.Dispose();
+            onFailed(outcome);
+        }
+
+        void RenderChunk()
+        {
+            try
+            {
+                RenderChunkResult chunk = session.RenderNext(PngChunkPrimitives, budget);
+                if (!chunk.Complete)
+                {
+                    continuation.Post(RenderChunk);
+                    return;
+                }
+
+                PngExportBytes png;
+                try
+                {
+                    png = encode(chunk.Result!, budget);
+                }
+                finally
+                {
+                    chunk.Result!.Dispose();
+                }
+
+                session.Dispose();
+                onEncoded(png);
+            }
+            catch (OperationAbortedException ex)
+            {
+                Fail(AbortedOutcome(ex));
+            }
+            // CA1031: this posted continuation has no command boundary above it. An
+            // unexpected exception must become one boundary record and one dialog rather
+            // than escape into Excel's posted-callback machinery (R9.1).
+#pragma warning disable CA1031
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                boundary.ReportFailure("OnExportPngClick", ex);
+                Fail(ExportPngOutcome.Refuse(ExportPngRefusal.UnexpectedFailure, string.Empty));
+            }
+        }
+
+        continuation.Post(RenderChunk);
+    }
+
+    /// <summary>
+    /// Creates the render session that the continuation chain owns. Returning it from this
+    /// method keeps the single `new` out of the continuation body, where CA2000 cannot see
+    /// the disposal that happens on every terminal arm.
+    /// </summary>
+    private static RasterRenderSession CreateSession(
+        GanttScene scene,
+        PixelDimensions dimensions,
+        RasterBackground background) =>
+        new(scene, dimensions, background);
+
+    /// <summary>Maps a typed abort to the silent cancel or the deadline outcome.</summary>
+    private static ExportPngOutcome AbortedOutcome(OperationAbortedException exception) =>
+        exception.Decision == OperationCheckpointDecision.Cancelled
+            ? ExportPngOutcome.CancelledOutcome(0)
+            : ExportPngOutcome.TimedOutOutcome(0);
+
+    /// <summary>Presents the one sentence the outcome carries, if any.</summary>
+    private static void PresentOutcome(
+        ExportPngOutcome outcome,
+        Action<string> successPresenter,
+        Action<string> failurePresenter)
+    {
+        if (outcome.Succeeded)
+        {
+            successPresenter(outcome.Message);
+        }
+        else if (!outcome.Cancelled && !string.IsNullOrWhiteSpace(outcome.Message))
+        {
+            failurePresenter(outcome.Message);
+        }
+    }
+
+    /// <summary>Records why the progress affordance could not be shown; the export continues.</summary>
+    private static void RecordProgressUnavailable(Action<string>? trace, Exception exception) =>
+        trace?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"gantt.export progress unavailable exception={exception.GetType().Name}"));
 
     /// <summary>The canvas background: the workbook's chart background, token fallback (R8.8 D1).</summary>
     /// <param name="settings">The workbook's effective settings map.</param>
@@ -562,7 +969,7 @@ internal static class ExportPngCommand
     /// <summary>
     /// Records the distinct style/family pairs among the scene's text primitives, so a
     /// font-refusal is diagnosable from the log. Counts and style keys only; a family-less
-    /// style is named <c>&lt;none&gt;</c>, which is exactly the state the raster
+    /// style is named <c>none</c>, which is exactly the state the raster
     /// renderer refuses.
     /// </summary>
     /// <param name="scene">The export scene about to be rendered.</param>
@@ -658,22 +1065,6 @@ internal static class ExportPngCommand
     {
         int suffix = message.IndexOf(" (Parameter '", StringComparison.Ordinal);
         return suffix >= 0 ? message[..suffix] : message;
-    }
-
-    /// <summary>Presents one refusal and returns it.</summary>
-    /// <param name="refusal">The typed refusal.</param>
-    /// <param name="message">The one actionable line.</param>
-    /// <param name="failurePresenter">The presenter that receives the line.</param>
-    /// <param name="droppedRows">The blocking-error row count, when known.</param>
-    /// <returns>The refusal outcome.</returns>
-    private static ExportPngOutcome Refuse(
-        ExportPngRefusal refusal,
-        string message,
-        Action<string> failurePresenter,
-        int droppedRows = 0)
-    {
-        failurePresenter(message);
-        return ExportPngOutcome.Refuse(refusal, message, droppedRows);
     }
 
     /// <summary>Renders through the production R8.4 entry.</summary>

@@ -308,6 +308,22 @@ toggles. Tests: `PngFontGateTests`, `ExportPngCommandTests`,
 `ExportPngWrittenFileTests`, and `GanttPngExportTests`, with the independent
 `PngFileInspection` reader proving the written file's dimensions and density.
 
+**R9.1 entry points (2026-12-10).** `src/GanttCreator.Core/Operations/OperationBudget.cs`
+is the per-operation deadline/cancel contract (`Checkpoint`, `ShouldAbort`, monotonic
+`TimeProvider` elapsed), and `OperationAbortedException` carries the checkpoint result.
+`src/GanttCreator.Raster/RasterRenderSession.cs` is the resumable render: pinned faces
+resolved once, `RenderNext(maxPrimitives, budget)` in scene order, and one owned
+`RasterRenderResult` transferred on the final chunk; `SceneRasterRenderer.Render`
+delegates to it. `PngExportEncoder.Encode(result, budget)` checks
+`png.encode.before`/`png.encode.after`; `AtomicPngFileWriter.Write(..., budget)` checks
+`png.write.before`, `png.write.temp-written`, `png.write.validated` and
+`png.write.before-replace` and returns `PngWriteRefusal.Cancelled`/`DeadlineExceeded`.
+`src/GanttCreator.AddIn/ExportPngCommand.cs` exposes `Run` (injected seams, inline) and
+`RunChunked` (the session in 64-primitive chunks posted through
+`ExcelAsyncUtil.QueueAsMacro`), with `ExportProgressForm` as the modeless Cancel view.
+Tests: `OperationBudgetTests`, `RasterRenderSessionTests`, `PngEncodeCancellationTests`,
+the extended `AtomicPngFileWriterTests`, and `ExportPngChunkedTests`.
+
 **R8.9a entry points (2026-11-26).** `src/GanttCreator.Core/ConfigIntegrity/AdditiveSchemaUpgrade.cs` is the pure gate for a one-step, settings-only schema bump: a stored version exactly one behind whose key list is an exact prefix of `GanttCatalogues.Settings` plans the appended rows, and every other shape is refused (ADR-0073). `IConfigCatalogueReader.ObserveSchema`/`ExcelConfigCatalogueReader.ObserveSchema` read the stored version and settings keys without validating the catalogue, and `ExcelConfigIntegrityChecker` turns a successful plan into `SchemaVersionOlderAdditive` (AutoRepair); structural damage stays `SchemaVersionOlder`/`CatalogueHashMismatch`. `IConfigCatalogueWriter.UpgradeAdditiveSchema`/`ExcelConfigCatalogueWriter.UpgradeAdditiveSchema` append the defaults and rewrite only `tblGanttSettings` and `tblGanttConfig` under one guard, preserving `tblGanttMetrics`, `tblGanttStyles`, present values and the workbook ID; `ExcelConfigRepairer` routes the additive finding there instead of the full catalogue write. `SchemaVersionMismatchMessage` names Repair, not Initialise. Tests: `AdditiveSchemaUpgradeTests`, the additive fact in `ConfigIntegrityCheckerTests`, the narrow-writer routing fact in `ConfigRepairerTests`, the preservation and idempotence fact in `ConfigCatalogueWriterTests`, and the updated `GanttSchemaVersionTests`, `GanttConfigCatalogueTests` and `SchemaVersionMismatchMessageTests`.
 
 Read the [implementation-guide manifest](work-items/IMPLEMENTATION-PLAN.md), the current [work item](work-items/), and [STATUS](STATUS.md); use scoped live symbol queries, narrowing truncated results. A symbol outline is only a locator, treat it as navigation aid, not as compiler or reference evidence — verify any finding against current source.

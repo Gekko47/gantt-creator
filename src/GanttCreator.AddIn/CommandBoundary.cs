@@ -193,7 +193,12 @@ public sealed class CommandBoundary
     /// </summary>
     /// <param name="commandName">The command identifier that failed.</param>
     /// <param name="ex">The caught exception.</param>
-    private void ReportFailure(string commandName, Exception ex)
+    /// <remarks>
+    /// Internal so a posted continuation with no boundary above it (the R9.1 chunked
+    /// export) can route its one unexpected exception through the same record/dialog path
+    /// instead of escaping into Excel's posted-callback machinery.
+    /// </remarks>
+    internal void ReportFailure(string commandName, Exception ex)
     {
         string operationId = NextOperationId();
         WriteErrorRecord(commandName, ex, operationId);
