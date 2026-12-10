@@ -1,4 +1,5 @@
 using System.Globalization;
+using GanttCreator.Core.Operations;
 
 namespace GanttCreator.Raster;
 
@@ -24,15 +25,27 @@ public static class AtomicPngFileWriter
 {
     private const int _sharingViolation = unchecked((int)0x80070020);
     private const int _lockViolation = unchecked((int)0x80070021);
+    private const string _beforeCheckpoint = "png.write.before";
+    private const string _tempWrittenCheckpoint = "png.write.temp-written";
+    private const string _validatedCheckpoint = "png.write.validated";
+    private const string _beforeReplaceCheckpoint = "png.write.before-replace";
 
     /// <summary>Writes <paramref name="png"/> to <paramref name="targetPath"/> atomically and verifies it.</summary>
     /// <param name="png">The encoded bytes and their declared dimensions.</param>
     /// <param name="targetPath">The user-chosen target path.</param>
     /// <param name="seam">The file-system seam; null selects the real operations.</param>
+    /// <param name="budget">
+    /// The optional cancellation/deadline budget; an abort returns a typed refusal and
+    /// never leaves a partial target or a temporary file.
+    /// </param>
     /// <returns>A success outcome, or one typed refusal with message and record.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="png"/> or <paramref name="targetPath"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the path is empty or whitespace, or the bytes are empty.</exception>
-    public static PngWriteOutcome Write(PngExportBytes png, string targetPath, PngWriteSeam? seam = null)
+    public static PngWriteOutcome Write(
+        PngExportBytes png,
+        string targetPath,
+        PngWriteSeam? seam = null,
+        OperationBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(png);
         ArgumentNullException.ThrowIfNull(targetPath);
@@ -47,6 +60,11 @@ public static class AtomicPngFileWriter
         }
 
         seam ??= new PngWriteSeam();
+
+        if (AbortIfRequested(budget, _beforeCheckpoint, targetPath) is { } beforeAbort)
+        {
+            return beforeAbort;
+        }
 
         string fullTarget;
         try
@@ -93,6 +111,11 @@ public static class AtomicPngFileWriter
                 }
             }
 
+            if (AbortIfRequested(budget, _tempWrittenCheckpoint, targetPath) is { } tempAbort)
+            {
+                return tempAbort;
+            }
+
             PngValidationResult validation = PngFileValidator.Validate(tempPath, png.Dimensions);
             if (!validation.IsValid)
             {
@@ -101,6 +124,16 @@ public static class AtomicPngFileWriter
                     PngWriteRefusal.ValidationFailed,
                     "The PNG was written but failed verification, so it was not saved. Try exporting again.",
                     Record("validate", targetPath, validation.Failure));
+            }
+
+            if (AbortIfRequested(budget, _validatedCheckpoint, targetPath) is { } validatedAbort)
+            {
+                return validatedAbort;
+            }
+
+            if (AbortIfRequested(budget, _beforeReplaceCheckpoint, targetPath) is { } replaceAbort)
+            {
+                return replaceAbort;
             }
 
             seam.ReplaceTarget(tempPath, fullTarget);
@@ -191,6 +224,39 @@ public static class AtomicPngFileWriter
 
     private static bool IsSharingViolation(IOException exception) =>
         exception.HResult is _sharingViolation or _lockViolation;
+
+    private static PngWriteOutcome? AbortIfRequested(
+        OperationBudget? budget,
+        string checkpointName,
+        string targetPath)
+    {
+        if (budget is null)
+        {
+            return null;
+        }
+
+        OperationCheckpointResult checkpoint = budget.Checkpoint(checkpointName);
+        return checkpoint.ShouldAbort ? Aborted(checkpoint, targetPath) : null;
+    }
+
+    private static PngWriteOutcome Aborted(OperationCheckpointResult checkpoint, string targetPath)
+    {
+        string detail = checkpoint.Decision == OperationCheckpointDecision.Cancelled
+            ? "cancelled"
+            : "deadline-exceeded";
+
+        return checkpoint.Decision == OperationCheckpointDecision.Cancelled
+            ? new PngWriteOutcome(
+                false,
+                PngWriteRefusal.Cancelled,
+                "The export was cancelled before the file was saved.",
+                Record(checkpoint.Name, targetPath, detail))
+            : new PngWriteOutcome(
+                false,
+                PngWriteRefusal.DeadlineExceeded,
+                "The export took too long and stopped before the file was saved.",
+                Record(checkpoint.Name, targetPath, detail));
+    }
 
     private static PngWriteOutcome UnwritablePath(string targetPath, Exception exception) =>
         new(

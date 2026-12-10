@@ -1,3 +1,4 @@
+using GanttCreator.Core.Operations;
 using SkiaSharp;
 
 namespace GanttCreator.Raster;
@@ -32,16 +33,23 @@ public static class PngExportEncoder
 
     private const int _pngQuality = 100;
     private const int _densityChunkLength = 21;
+    private const string _beforeCheckpoint = "png.encode.before";
+    private const string _afterCheckpoint = "png.encode.after";
 
     /// <summary>Encodes <paramref name="result"/> as a PNG with the 300-DPI <c>pHYs</c> chunk.</summary>
     /// <param name="result">The owned render result to encode.</param>
+    /// <param name="budget">The optional cancellation/deadline budget.</param>
     /// <returns>The encoded bytes and the dimensions they declare.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="result"/> is null.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the Skia encoder produces no bytes.</exception>
     /// <exception cref="InvalidDataException">Thrown when the encoder output is not a well-formed PNG or its dimensions disagree with the render.</exception>
-    public static PngExportBytes Encode(RasterRenderResult result)
+    /// <exception cref="OperationAbortedException">
+    /// A budget checkpoint refused the encode; no bytes are returned and nothing is written.
+    /// </exception>
+    public static PngExportBytes Encode(RasterRenderResult result, OperationBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(result);
+        CheckBudget(budget, _beforeCheckpoint);
 
         using SKData? encoded = result.Bitmap.Encode(SKEncodedImageFormat.Png, _pngQuality);
         if (encoded is null || encoded.Size == 0)
@@ -51,7 +59,22 @@ public static class PngExportEncoder
 
         PixelDimensions dimensions = new(result.PixelWidth, result.PixelHeight);
         byte[] patched = ApplyDensity(encoded.ToArray(), dimensions);
+        CheckBudget(budget, _afterCheckpoint);
         return new PngExportBytes(patched, dimensions);
+    }
+
+    private static void CheckBudget(OperationBudget? budget, string checkpointName)
+    {
+        if (budget is null)
+        {
+            return;
+        }
+
+        OperationCheckpointResult checkpoint = budget.Checkpoint(checkpointName);
+        if (checkpoint.ShouldAbort)
+        {
+            throw new OperationAbortedException(checkpoint);
+        }
     }
 
     /// <summary>

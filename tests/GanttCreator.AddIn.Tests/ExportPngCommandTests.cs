@@ -93,7 +93,7 @@ public sealed class ExportPngCommandTests
                 onRender?.Invoke();
                 return SceneRasterRenderer.Render(scene, dimensions, background);
             },
-            PngExportEncoder.Encode,
+            static result => PngExportEncoder.Encode(result),
             write ?? ((png, path) => new PngWriteOutcome(true, null, "written", "record")),
             technicalRecord,
             fontResolver ?? Resolves);

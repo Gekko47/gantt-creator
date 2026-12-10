@@ -1,4 +1,5 @@
 using GanttCreator.Core;
+using GanttCreator.Core.Operations;
 
 namespace GanttCreator.Raster.Tests;
 
@@ -213,6 +214,139 @@ public class AtomicPngFileWriterTests
         Assert.Throws<ArgumentNullException>(() => AtomicPngFileWriter.Write(png, null!));
         Assert.Throws<ArgumentException>(() => AtomicPngFileWriter.Write(png, "   "));
         Assert.Throws<ArgumentException>(() => AtomicPngFileWriter.Write(empty, "export.png"));
+    }
+
+    [Fact]
+    public void A_cancel_at_the_before_checkpoint_leaves_an_existing_target_unchanged_and_no_temp()
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+        byte[] original = [1, 2, 3, 4];
+        File.WriteAllBytes(target, original);
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(
+            png,
+            target,
+            budget: CancellingBudget());
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(PngWriteRefusal.Cancelled, outcome.Refusal);
+        Assert.Contains("cancelled", outcome.ActionableMessage, StringComparison.Ordinal);
+        Assert.Contains("png.write.before", outcome.TechnicalRecord, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(target));
+        Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+    }
+
+    [Fact]
+    public void A_cancel_after_the_temp_is_written_deletes_the_temp_and_leaves_the_target()
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+        byte[] original = [5, 6, 7];
+        File.WriteAllBytes(target, original);
+        int checkpoints = 0;
+        OperationBudget budget = new(
+            TimeSpan.FromMinutes(1),
+            cancelRequested: () => ++checkpoints >= 2);
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(png, target, budget: budget);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(PngWriteRefusal.Cancelled, outcome.Refusal);
+        Assert.Contains("png.write.temp-written", outcome.TechnicalRecord, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(target));
+        Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+    }
+
+    [Fact]
+    public void A_cancel_after_validation_still_leaves_the_target_untouched()
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+        byte[] original = [8, 9, 10];
+        File.WriteAllBytes(target, original);
+        int checkpoints = 0;
+        OperationBudget budget = new(
+            TimeSpan.FromMinutes(1),
+            cancelRequested: () => ++checkpoints >= 3);
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(png, target, budget: budget);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(PngWriteRefusal.Cancelled, outcome.Refusal);
+        Assert.Contains("png.write.validated", outcome.TechnicalRecord, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(target));
+        Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+    }
+
+    [Fact]
+    public void A_deadline_before_replace_leaves_the_target_unchanged()
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+        byte[] original = [11, 12, 13];
+        File.WriteAllBytes(target, original);
+        OperationBudget budget = new(
+            TimeSpan.FromSeconds(1),
+            new SequenceTimeProvider([0, 0, 0, 0, 2_000]));
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(png, target, budget: budget);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(PngWriteRefusal.DeadlineExceeded, outcome.Refusal);
+        Assert.Contains("png.write.before-replace", outcome.TechnicalRecord, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(target));
+        Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+    }
+
+    [Theory]
+    [InlineData(PngWriteRefusal.Cancelled)]
+    [InlineData(PngWriteRefusal.DeadlineExceeded)]
+    public void Every_new_refusal_has_a_positive_control(PngWriteRefusal expectedRefusal)
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+        byte[] original = [14, 15, 16];
+        File.WriteAllBytes(target, original);
+        OperationBudget budget = expectedRefusal == PngWriteRefusal.Cancelled
+            ? CancellingBudget()
+            : new OperationBudget(TimeSpan.FromSeconds(1), new SequenceTimeProvider([0, 2_000]));
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(png, target, budget: budget);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(expectedRefusal, outcome.Refusal);
+        Assert.False(string.IsNullOrWhiteSpace(outcome.ActionableMessage));
+        Assert.False(string.IsNullOrWhiteSpace(outcome.TechnicalRecord));
+        Assert.Equal(original, File.ReadAllBytes(target));
+        Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+    }
+
+    private static OperationBudget CancellingBudget() =>
+        new(TimeSpan.FromMinutes(1), cancelRequested: static () => true);
+
+    /// <summary>
+    /// A clock whose timestamp reads are scripted in call order. The budget
+    /// constructor consumes the first value, then each checkpoint consumes one
+    /// more; the final value repeats. One thousand ticks per second makes each
+    /// tick exactly one millisecond.
+    /// </summary>
+    private sealed class SequenceTimeProvider : TimeProvider
+    {
+        private readonly long[] _timestamps;
+        private int _index;
+
+        public SequenceTimeProvider(long[] timestamps) => _timestamps = timestamps;
+
+        public override long TimestampFrequency => 1_000;
+
+        public override long GetTimestamp() =>
+            _index < _timestamps.Length ? _timestamps[_index++] : _timestamps[^1];
     }
 
     private sealed class DeleteFailingSeam : PngWriteSeam

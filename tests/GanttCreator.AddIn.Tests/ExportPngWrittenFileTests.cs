@@ -123,7 +123,7 @@ public sealed class ExportPngWrittenFileTests
             InitialDirectory: null,
             PersistFolder: null,
             (s, dimensions, background) => SceneRasterRenderer.Render(s, dimensions, background),
-            PngExportEncoder.Encode,
+            static result => PngExportEncoder.Encode(result),
             (png, targetPath) => AtomicPngFileWriter.Write(png, targetPath),
             null);
     }

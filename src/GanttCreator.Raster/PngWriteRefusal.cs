@@ -18,5 +18,11 @@ public enum PngWriteRefusal
     WriteFailed,
 
     /// <summary>The written temporary file failed the post-write verification.</summary>
-    ValidationFailed
+    ValidationFailed,
+
+    /// <summary>The caller cancelled the export before the target was replaced.</summary>
+    Cancelled,
+
+    /// <summary>The export exceeded its deadline before the target was replaced.</summary>
+    DeadlineExceeded
 }
