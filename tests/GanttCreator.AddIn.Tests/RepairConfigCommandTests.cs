@@ -365,6 +365,151 @@ public sealed class RepairConfigCommandTests
         Assert.False(released);
     }
 
+    /// <summary>
+    /// R9.3: a healthy workbook schedules no refresh, so Fix cannot rebuild a chart the
+    /// user did not change.
+    /// </summary>
+    [Fact]
+    public void The_command_schedules_no_refresh_when_nothing_changed()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(Check());
+        var repairer = new Mock<IConfigRepairer>(MockBehavior.Strict);
+        int refreshes = 0;
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => true,
+            _ => { },
+            onChanged: () => refreshes++);
+
+        Assert.Equal(0, refreshes);
+        repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>
+    /// R9.3: one repair schedules exactly one coalesced refresh, never one per finding.
+    /// </summary>
+    [Fact]
+    public void The_command_schedules_exactly_one_refresh_after_a_change()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(Check(
+            new ConfigIntegrityFinding(ConfigIntegrityFindingKind.IdentityDamage, "identity")));
+        var repairer = new Mock<IConfigRepairer>();
+        _ = repairer.Setup(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), true))
+            .Returns(ConfigRepairOutcome.Ok(1, 0, 0));
+        int refreshes = 0;
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => true,
+            _ => { },
+            onChanged: () => refreshes++);
+
+        Assert.Equal(1, refreshes);
+    }
+
+    /// <summary>
+    /// R9.3 refused-fixture control: a newer schema stops before the repairer and
+    /// schedules no refresh, so the snapshot cannot change.
+    /// </summary>
+    [Fact]
+    public void A_refused_fixture_performs_zero_repairer_calls_and_schedules_no_refresh()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(Check(
+            new ConfigIntegrityFinding(ConfigIntegrityFindingKind.SchemaVersionNewer, "version 99")));
+        var repairer = new Mock<IConfigRepairer>(MockBehavior.Strict);
+        var messages = new List<string>();
+        int refreshes = 0;
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => true,
+            messages.Add,
+            onChanged: () => refreshes++);
+
+        repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), It.IsAny<bool>()), Times.Never);
+        Assert.Equal(0, refreshes);
+        Assert.Contains("1 refused", Assert.Single(messages), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// R9.3 declined-confirmation control: the repairer is told the confirmation was
+    /// declined, repairs nothing, and no refresh is scheduled. Declining means "do not
+    /// touch my user rows", not "abandon the auto-repairable findings", which is why the
+    /// call still happens with <c>confirmed: false</c>.
+    /// </summary>
+    [Fact]
+    public void A_declined_confirmation_calls_the_repairer_unconfirmed_and_schedules_no_refresh()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(Check(
+            new ConfigIntegrityFinding(ConfigIntegrityFindingKind.IdentityDamage, "identity")));
+        var repairer = new Mock<IConfigRepairer>();
+        _ = repairer.Setup(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), false))
+            .Returns(ConfigRepairOutcome.Ok(0, 1, 0));
+        var messages = new List<string>();
+        int refreshes = 0;
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => false,
+            messages.Add,
+            onChanged: () => refreshes++);
+
+        repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), false), Times.Once);
+        Assert.Equal(0, refreshes);
+        Assert.Contains("0 repaired", Assert.Single(messages), StringComparison.Ordinal);
+        Assert.Contains("1 skipped", messages[0], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// R9.3 failed-recovery control: a refused inspection presents the typed sentence
+    /// and never reaches the checker, the repairer, or the refresh scheduler.
+    /// </summary>
+    [Fact]
+    public void A_failed_recovery_reports_its_typed_refusal_and_changes_nothing()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>(MockBehavior.Strict);
+        var repairer = new Mock<IConfigRepairer>(MockBehavior.Strict);
+        var recovery = new Mock<IWorkbookRecovery>();
+        var inspection = new WorkbookRecoveryInspection(
+            TableReadable: false,
+            TablePresent: false,
+            ConfigurationPresent: false,
+            NeedsRecovery: false,
+            TargetSheetName: null,
+            BodyRowCount: 0,
+            HeaderPlan: null,
+            StructurePlan: null,
+            RequiresConfirmation: false,
+            ConfirmationMessage: null,
+            Refusal: WorkbookRecoveryRefusalReason.TargetProtected);
+        _ = recovery.Setup(r => r.Inspect()).Returns(inspection);
+        var messages = new List<string>();
+        int refreshes = 0;
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => true,
+            messages.Add,
+            recovery.Object,
+            () => refreshes++);
+
+        recovery.Verify(r => r.Recover(It.IsAny<WorkbookRecoveryInspection>(), It.IsAny<bool>()), Times.Never);
+        checker.Verify(c => c.Check(), Times.Never);
+        repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), It.IsAny<bool>()), Times.Never);
+        Assert.Equal(0, refreshes);
+        Assert.Contains("protected", Assert.Single(messages), StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class FlagScope(Action onDispose) : IDisposable
     {
         public void Dispose() => onDispose();
