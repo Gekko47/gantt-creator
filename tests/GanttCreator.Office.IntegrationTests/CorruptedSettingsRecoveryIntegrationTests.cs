@@ -1,0 +1,305 @@
+using System.Globalization;
+using System.Linq;
+using Excel = Microsoft.Office.Interop.Excel;
+using GanttCreator.Core;
+using GanttCreator.Core.ConfigIntegrity;
+using GanttCreator.Office;
+using Xunit.Abstractions;
+
+namespace GanttCreator.Office.IntegrationTests;
+
+/// <summary>
+/// Live-Excel proof for the R9.3 recovery matrix: a refusal changes nothing, and a
+/// repair changes only the configuration worksheet.
+/// </summary>
+/// <remarks>
+/// Every case captures the whole workbook before and after the operation. The refusal
+/// cases compare the full snapshot; the repair cases compare every visible worksheet and
+/// deliberately ignore the configuration worksheet's catalogue cells, defined names and
+/// visibility, which are the only things a repair may touch.
+/// </remarks>
+public class CorruptedSettingsRecoveryIntegrationTests(ITestOutputHelper output)
+{
+    private readonly ITestOutputHelper _output = output;
+
+    private static string XllPath => OfficeFixtureTests.ResolvePackedXllPath();
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task A_corrupt_catalogue_is_repaired_without_touching_visible_data()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
+            Excel.ListObject types = config.ListObjects[GanttCatalogues.TypesTableName];
+            types.ListColumns[1].Name = "RenamedTypeColumn";
+            WorksheetSnapshot damaged = harness.Capture();
+
+            ConfigIntegrityPlan plan = harness.Check();
+            _output.WriteLine($"Findings: {Describe(plan)}");
+            Assert.Contains(
+                plan.Findings,
+                finding => finding.Kind == ConfigIntegrityFindingKind.CatalogueTableCorrupt
+                    && string.Equals(finding.TableName, GanttCatalogues.TypesTableName, StringComparison.Ordinal));
+            Assert.Empty(plan.RefusedFindings);
+
+            ConfigRepairOutcome outcome = harness.Repair(plan, confirmed: true);
+            Assert.Null(outcome.Refusal);
+            Assert.True(new ExcelConfigCatalogueReader(harness.Excel).Read().Succeeded);
+            WorksheetSnapshotReader.AssertVisibleDataEqual(damaged, harness.Capture());
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task A_newer_schema_refuses_with_zero_mutations_and_an_identical_snapshot()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
+            SetConfigValue(
+                config.ListObjects[GanttCatalogues.ConfigTableName],
+                GanttCatalogues.ConfigSchemaVersionKey,
+                (GanttSchemaVersion.CurrentSchemaVersion + 1).ToString(CultureInfo.InvariantCulture));
+            WorksheetSnapshot damaged = harness.Capture();
+
+            ConfigIntegrityPlan plan = harness.Check();
+            _output.WriteLine($"Findings: {Describe(plan)}");
+            Assert.Contains(plan.RefusedFindings, finding => finding.Kind == ConfigIntegrityFindingKind.SchemaVersionNewer);
+
+            ConfigRepairOutcome outcome = harness.Repair(plan, confirmed: true);
+            Assert.Equal(ConfigRepairRefusalReason.PlanRefused, outcome.Refusal);
+            WorksheetSnapshotReader.AssertEqual(damaged, harness.Capture());
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task Schedule_data_on_the_config_sheet_refuses_with_zero_mutations()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
+            Excel.Range strayRange = config.Range["Z1:AA2"];
+            strayRange.Cells[1, 1].Value2 = "Stray";
+            strayRange.Cells[1, 2].Value2 = "Data";
+            strayRange.Cells[2, 1].Value2 = "a";
+            strayRange.Cells[2, 2].Value2 = "b";
+            Excel.ListObject stray = config.ListObjects.Add(
+                Excel.XlListObjectSourceType.xlSrcRange,
+                strayRange,
+                Type.Missing,
+                Excel.XlYesNoGuess.xlYes);
+            stray.Name = "tblSchedule";
+            WorksheetSnapshot damaged = harness.Capture();
+
+            ConfigIntegrityPlan plan = harness.Check();
+            _output.WriteLine($"Findings: {Describe(plan)}");
+            Assert.Contains(
+                plan.RefusedFindings,
+                finding => finding.Kind == ConfigIntegrityFindingKind.ScheduleDataOnConfig
+                    && string.Equals(finding.TableName, "tblSchedule", StringComparison.Ordinal));
+
+            ConfigRepairOutcome outcome = harness.Repair(plan, confirmed: true);
+            Assert.Equal(ConfigRepairRefusalReason.PlanRefused, outcome.Refusal);
+            WorksheetSnapshotReader.AssertEqual(damaged, harness.Capture());
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task An_older_structural_schema_repairs_only_after_confirmation()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
+            Excel.ListObject settings = config.ListObjects[GanttCatalogues.SettingsTableName];
+            // Remove a MIDDLE row, so the stored keys are not a prefix of the catalogue and
+            // the narrow additive upgrade cannot claim the change.
+            settings.ListRows[2].Delete();
+            SetConfigValue(
+                config.ListObjects[GanttCatalogues.ConfigTableName],
+                GanttCatalogues.ConfigSchemaVersionKey,
+                (GanttSchemaVersion.CurrentSchemaVersion - 1).ToString(CultureInfo.InvariantCulture));
+            WorksheetSnapshot damaged = harness.Capture();
+
+            ConfigIntegrityPlan plan = harness.Check();
+            _output.WriteLine($"Findings: {Describe(plan)}");
+            Assert.Contains(plan.Findings, finding => finding.Kind == ConfigIntegrityFindingKind.SchemaVersionOlder);
+            Assert.Empty(plan.RefusedFindings);
+
+            ConfigRepairOutcome declined = harness.Repair(plan, confirmed: false);
+            Assert.Null(declined.Refusal);
+            Assert.Equal(1, declined.ConfirmationSkippedCount);
+            WorksheetSnapshotReader.AssertEqual(damaged, harness.Capture());
+
+            ConfigRepairOutcome repaired = harness.Repair(plan, confirmed: true);
+            Assert.Null(repaired.Refusal);
+            Assert.True(new ExcelConfigCatalogueReader(harness.Excel).Read().Succeeded);
+            WorksheetSnapshotReader.AssertVisibleDataEqual(damaged, harness.Capture());
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task An_additive_schema_upgrade_changes_only_the_settings_rows()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
+            Excel.ListObject settings = config.ListObjects[GanttCatalogues.SettingsTableName];
+            settings.ListRows[settings.ListRows.Count].Delete();
+            settings.ListRows[settings.ListRows.Count].Delete();
+            SetConfigValue(
+                config.ListObjects[GanttCatalogues.ConfigTableName],
+                GanttCatalogues.ConfigSchemaVersionKey,
+                (GanttSchemaVersion.CurrentSchemaVersion - 1).ToString(CultureInfo.InvariantCulture));
+            WorksheetSnapshot damaged = harness.Capture();
+
+            ConfigIntegrityPlan plan = harness.Check();
+            _output.WriteLine($"Findings: {Describe(plan)}");
+            Assert.Contains(plan.Findings, finding => finding.Kind == ConfigIntegrityFindingKind.SchemaVersionOlderAdditive);
+            Assert.Empty(plan.RefusedFindings);
+
+            ConfigRepairOutcome repaired = harness.Repair(plan, confirmed: true);
+            Assert.Null(repaired.Refusal);
+            Assert.True(new ExcelConfigCatalogueReader(harness.Excel).Read().Succeeded);
+            WorksheetSnapshotReader.AssertVisibleDataEqual(damaged, harness.Capture());
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task A_second_run_after_a_successful_repair_performs_no_mutation()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
+            config.ListObjects[GanttCatalogues.TypesTableName].ListColumns[1].Name = "RenamedTypeColumn";
+            ConfigIntegrityPlan first = harness.Check();
+            Assert.Null(harness.Repair(first, confirmed: true).Refusal);
+
+            ConfigIntegrityPlan second = harness.Check();
+            _output.WriteLine($"Second-run findings: {Describe(second)}");
+            Assert.Empty(second.Findings);
+            WorksheetSnapshot beforeSecond = harness.Capture();
+
+            ConfigRepairOutcome secondOutcome = harness.Repair(second, confirmed: true);
+            Assert.Null(secondOutcome.Refusal);
+            WorksheetSnapshotReader.AssertEqual(beforeSecond, harness.Capture());
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    private static string Describe(ConfigIntegrityPlan plan) =>
+        string.Join(
+            ", ",
+            plan.Findings.Select(finding => finding.TableName is null
+                ? finding.Kind.ToString()
+                : finding.Kind + "(" + finding.TableName + ")"));
+
+    private static Excel.Worksheet FindSheet(Excel.Workbook workbook, string name) =>
+        workbook.Sheets
+            .Cast<Excel.Worksheet>()
+            .First(sheet => string.Equals(sheet.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Writes one key's value in the config metadata table, addressed by key text.</summary>
+    private static void SetConfigValue(Excel.ListObject table, string key, string value)
+    {
+        Excel.Range body = table.DataBodyRange;
+        int rowCount = body.Rows.Count;
+        for (int row = 1; row <= rowCount; row++)
+        {
+            Excel.Range keyCell = body.Cells[row, 1];
+            if (string.Equals(
+                    Convert.ToString(keyCell.Value2, CultureInfo.InvariantCulture),
+                    key,
+                    StringComparison.Ordinal))
+            {
+                body.Cells[row, 2].Value2 = value;
+                return;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Config key '{key}' was not found in {GanttCatalogues.ConfigTableName}.");
+    }
+
+    private sealed class Harness : IAsyncDisposable
+    {
+        private readonly OfficeFixture _fixture = new();
+
+        internal OfficeFixture.ComScope Scope { get; } = new();
+
+        internal Excel.Application Excel => _fixture.Excel;
+
+        internal Excel.Workbook Workbook { get; private set; } = null!;
+
+        internal async Task StartAsync()
+        {
+            await _fixture.InitializeAsync().ConfigureAwait(true);
+            Assert.True(
+                _fixture.RegisterXll(XllPath),
+                $"Application.RegisterXLL returned false for '{XllPath}'.");
+            Workbook = _fixture.CreateWorkbook();
+            WorkbookInitialiseOutcome initialised = new ExcelWorkbookInitialiser(_fixture.Excel).Initialise();
+            Assert.True(initialised.Succeeded, $"Initialise refused: {initialised.Refusal}");
+            OfficeFixture.DisableChartProtection(Workbook);
+        }
+
+        internal WorksheetSnapshot Capture() => WorksheetSnapshotReader.Capture(Workbook, Scope);
+
+        internal ConfigIntegrityPlan Check() =>
+            ConfigIntegrityPlan.Build(new ExcelConfigIntegrityChecker(_fixture.Excel).Check().Findings);
+
+        internal ConfigRepairOutcome Repair(ConfigIntegrityPlan plan, bool confirmed) =>
+            new ExcelConfigRepairer(_fixture.Excel).Repair(plan, confirmed);
+
+        public async ValueTask DisposeAsync()
+        {
+            Scope.Dispose();
+            await _fixture.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+}
