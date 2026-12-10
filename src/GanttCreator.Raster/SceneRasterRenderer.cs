@@ -81,98 +81,104 @@ public static class SceneRasterRenderer
         RasterBackground background,
         PinnedFontSource? fontSource = null)
     {
-        ArgumentNullException.ThrowIfNull(scene);
-        ArgumentNullException.ThrowIfNull(background);
+        using RasterRenderSession session = new(scene, dimensions, background, fontSource);
+        return session.RenderAll();
+    }
 
-        RasterTransform transform = RasterTransform.Create(scene.ChartBounds, dimensions);
-
-        // R8.3 D3: collect the text work first and resolve every face it needs
-        // before the result (and therefore any pixel) exists.
-        List<SceneText> textPrimitives = [];
-        foreach (ScenePrimitive primitive in scene.Primitives)
+    /// <summary>
+    /// Draws one scene primitive onto <paramref name="canvas"/> in the scene's
+    /// contract order.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="RasterRenderSession"/> calls this once per primitive, so a
+    /// chunk boundary can never change the paint order or the canvas state.
+    /// </remarks>
+    /// <param name="canvas">The canvas created and clipped for the session.</param>
+    /// <param name="transform">The session's points-to-pixels mapping.</param>
+    /// <param name="primitive">The primitive to paint.</param>
+    /// <param name="hatchPitchPx">The catalogue hatch pitch in device pixels.</param>
+    /// <param name="hatchLinePx">The catalogue hatch line width in device pixels.</param>
+    /// <param name="fonts">The session's resolved pinned faces.</param>
+    internal static void DrawPrimitive(
+        SKCanvas canvas,
+        RasterTransform transform,
+        ScenePrimitive primitive,
+        float hatchPitchPx,
+        float hatchLinePx,
+        Dictionary<(string Family, bool Bold), PinnedFontResolution> fonts)
+    {
+        switch (primitive)
         {
-            if (primitive is SceneText text)
-            {
-                textPrimitives.Add(text);
-            }
-        }
-
-        Dictionary<(string Family, bool Bold), PinnedFontResolution> fonts = [];
-        RasterDeterminism determinism = RasterDeterminism.Pinned;
-        if (textPrimitives.Count > 0)
-        {
-            PinnedFontSource source = fontSource ?? PinnedFontSource.Default;
-            fonts = ResolveFonts(textPrimitives, source);
-            determinism = RasterDeterminism.Pinned with { FontIdentity = BuildFontIdentity(fonts) };
-        }
-
-        RasterRenderResult result = new(dimensions, determinism);
-        try
-        {
-            using (SKCanvas canvas = new(result.Bitmap))
-            {
-                SKColor clearColour = background.Fill is { } fill
-                    ? ToSkColor(fill)
-                    : SKColors.Transparent;
-                canvas.Clear(clearColour);
-
-                // The canvas is exactly the mapped scene bounds, so the clip is
-                // stated once here rather than per primitive (D3).
-                canvas.ClipRect(new SKRect(0, 0, dimensions.PixelWidth, dimensions.PixelHeight));
-
-                // The hatch pitch and stroke width are chart metrics, not
-                // per-entity scene values (ADR-0007 D7), so they are read from
-                // the code-owned catalogue once per render.
-                //
-                // They are converted to device pixels at the 96-dpi baseline, not
-                // through the export transform: the host's pattern tile is a fixed
-                // bitmap, so a hatch that scaled with the export DPI would come out
-                // several times coarser than the plot (the live 2026-11-28 report).
-                // The line is floored at one pixel because the host's tile draws a
-                // one-pixel line whatever the token says.
-                float hatchPitchPx =
-                    (float)(GanttCatalogues.MetricDefault("HatchPitchPt") * _baselinePixelsPerPoint);
-                float hatchLinePx = Math.Max(
-                    1f,
-                    (float)(GanttCatalogues.MetricDefault("HatchLinePt") * _baselinePixelsPerPoint));
-
-                foreach (ScenePrimitive primitive in scene.Primitives)
-                {
-                    switch (primitive)
-                    {
-                        case SceneRect rect:
-                            DrawRect(canvas, transform, rect, hatchPitchPx, hatchLinePx);
-                            break;
-                        case SceneLine line:
-                            DrawLine(canvas, transform, line);
-                            break;
-                        case ScenePolygon polygon:
-                            DrawPolygon(canvas, transform, polygon, hatchPitchPx, hatchLinePx);
-                            break;
-                        case SceneText text:
-                            DrawText(canvas, transform, text, fonts);
-                            break;
-                        case SceneGroup:
-                            // A group carries identity but no geometry.
-                            break;
-                        default:
-                            // The scene's primitive set is closed; an unknown
-                            // kind paints nothing rather than being guessed at.
-                            break;
-                    }
-                }
-            }
-
-            return result;
-        }
-        catch
-        {
-            result.Dispose();
-            throw;
+            case SceneRect rect:
+                DrawRect(canvas, transform, rect, hatchPitchPx, hatchLinePx);
+                break;
+            case SceneLine line:
+                DrawLine(canvas, transform, line);
+                break;
+            case ScenePolygon polygon:
+                DrawPolygon(canvas, transform, polygon, hatchPitchPx, hatchLinePx);
+                break;
+            case SceneText text:
+                DrawText(canvas, transform, text, fonts);
+                break;
+            case SceneGroup:
+                // A group carries identity but no geometry.
+                break;
+            default:
+                // The scene's primitive set is closed; an unknown kind paints
+                // nothing rather than being guessed at.
+                break;
         }
     }
 
-    private static Dictionary<(string Family, bool Bold), PinnedFontResolution> ResolveFonts(
+    /// <summary>
+    /// Clears the canvas with the explicit background and clips it to the mapped
+    /// scene bounds.
+    /// </summary>
+    /// <param name="canvas">The canvas created for the session.</param>
+    /// <param name="dimensions">The validated pixel dimensions of the canvas.</param>
+    /// <param name="background">The explicit canvas background.</param>
+    internal static void PrepareCanvas(
+        SKCanvas canvas,
+        PixelDimensions dimensions,
+        RasterBackground background)
+    {
+        SKColor clearColour = background.Fill is { } fill
+            ? ToSkColor(fill)
+            : SKColors.Transparent;
+        canvas.Clear(clearColour);
+
+        // The canvas is exactly the mapped scene bounds, so the clip is stated
+        // once here rather than per primitive (D3).
+        canvas.ClipRect(new SKRect(0, 0, dimensions.PixelWidth, dimensions.PixelHeight));
+    }
+
+    /// <summary>
+    /// Resolves the catalogue's hatch pitch and line width to device pixels at
+    /// the fixed 96-dpi baseline.
+    /// </summary>
+    /// <returns>The hatch pitch and the floored hatch line width, in pixels.</returns>
+    internal static (float HatchPitchPx, float HatchLinePx) ResolveHatchMetrics()
+    {
+        // The hatch pitch and stroke width are chart metrics, not per-entity
+        // scene values (ADR-0007 D7), so they are read from the code-owned
+        // catalogue once per render.
+        //
+        // They are converted to device pixels at the 96-dpi baseline, not
+        // through the export transform: the host's pattern tile is a fixed
+        // bitmap, so a hatch that scaled with the export DPI would come out
+        // several times coarser than the plot (the live 2026-11-28 report).
+        // The line is floored at one pixel because the host's tile draws a
+        // one-pixel line whatever the token says.
+        float hatchPitchPx =
+            (float)(GanttCatalogues.MetricDefault("HatchPitchPt") * _baselinePixelsPerPoint);
+        float hatchLinePx = Math.Max(
+            1f,
+            (float)(GanttCatalogues.MetricDefault("HatchLinePt") * _baselinePixelsPerPoint));
+        return (hatchPitchPx, hatchLinePx);
+    }
+
+    internal static Dictionary<(string Family, bool Bold), PinnedFontResolution> ResolveFonts(
         List<SceneText> textPrimitives,
         PinnedFontSource source)
     {
@@ -211,7 +217,7 @@ public static class SceneRasterRenderer
         return fonts;
     }
 
-    private static string BuildFontIdentity(
+    internal static string BuildFontIdentity(
         Dictionary<(string Family, bool Bold), PinnedFontResolution> fonts)
     {
         StringBuilder builder = new();
