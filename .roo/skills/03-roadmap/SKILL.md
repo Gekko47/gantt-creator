@@ -1,6 +1,6 @@
 ---
 name: 03-roadmap
-description: Work-item and phase map for the Gantt Creator repository (R0.x through R11.x, including letter-suffixed rows), with per-item automated and Office gates, the pre-Phase-9 Tier-A guide gate (R9.0; both halves upgraded 2026-12-09, gate open on OPEN DECISIONS 1–5), the release-candidate checkpoint (R10.8), the final release (R11.4) after Phase 11, the cross-phase compatibility matrix, and the scope-change protocol. Part of the gantt-creator index. Trigger on which-work-item, which-phase, which-gate, next-safe-action, or scope-change questions.
+description: Work-item and phase map for the Gantt Creator repository (R0.x through R12.5, including letter-suffixed rows), with per-item automated and Office gates, the pre-Phase-9 Tier-A guide gate (R9.0; gate CLOSED 2026-12-09 on owner decisions OD1–OD5), the release-candidate checkpoint (R10.8), the final technical release (R11.4) after Phase 11, the post-R11.4 commercial track (Phase 12: MSI packaging, signing and distribution, contractual licensing, handover), the cross-phase compatibility matrix, and the scope-change protocol. Part of the gantt-creator index. Trigger on which-work-item, which-phase, which-gate, next-safe-action, or scope-change questions.
 ---
 
 # Roadmap and work items
@@ -25,11 +25,20 @@ any disagreement.
   (`docs/08-TEST-CHECKLIST.md` section I).
 - A phase exits only on its stated automated demonstration. A screenshot supports evidence; it
   never substitutes for it.
-- Phase 9/10 (revision 19, 2026-12-09): **R9.0** upgraded both halves — R9.1–R9.8 and
-  R10.1–R10.8 are Tier A except R9.5 (OPEN DECISION 3) and R10.4 (OPEN DECISION 4),
-  both Tier A pending; R10.7's full-schema validator is conditional OPEN DECISION 5.
-  The gate is **not closed**, so Phase 10 has not started. **R10.8** tags only the
-  release candidate, and **R11.4** owns the final release after Phase 11.
+- Phase 8/9/10 status (revision 21, 2026-12-09): Phase 8 is closed by
+  owner ruling; R9.0's gate is CLOSED on owner decisions OD1–OD5; all
+  sixteen Phase 9/10 guides are Tier A; Phase 9 may start and Phase 10
+  is unblocked. Release blockers stay separate: the public code-signing
+  certificate is deferred and no clean Windows 11 target machine exists
+  (owner-accepted). The Phase 10 exit demonstration still requires a
+  clean supported machine; R10.6/R10.8 exit and the release remain
+  blocked until one is available. **R10.8** tags only the release
+  candidate, and **R11.4** owns the final release after Phase 11.
+- Phase 12 status (revision 21, 2026-12-09): **planned, not started**. It
+  runs after R11.4 and is the **commercial** track; **R11.4 remains the
+  final technical release** and its artifact set remains the XLL. No MSI
+  exists, there is no Microsoft-signed MSI route, and no commercial
+  clean-machine gate has run.
 - A work-item file must exist before implementation. If it does not, stop and ask.
 - Letter-suffixed rows (e.g. `R5.6a`–`R5.6e`) normalise to their numeric row for `check-status`,
   so a missing row will not be caught for you — verify the ID exists in the roadmap.

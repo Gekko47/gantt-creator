@@ -1,11 +1,13 @@
 
-# Implementation roadmap — revision 19
+# Implementation roadmap — revision 21
 
 <!-- SKILL-SUMMARY:START -->
-Phase-by-phase work-item list (R0.x .. R11.4), the pre-Phase-9 Tier-A
+Phase-by-phase work-item list (R0.x .. R12.5), the pre-Phase-9 Tier-A
 guide gate (R9.0), the release-candidate checkpoint (R10.8), the final
-release (R11.4) after Phase 11, the cross-phase compatibility matrix,
-and the scope-change protocol.
+technical release (R11.4) after Phase 11, the post-R11.4 commercial
+track (Phase 12: MSI packaging, signing and distribution, contractual
+licensing, handover), the cross-phase compatibility matrix, and the
+scope-change protocol.
 
 Do not get wrong:
 - One roadmap row is normally one commit; split a row if the diff
@@ -16,11 +18,17 @@ Do not get wrong:
   (docs/08-TEST-CHECKLIST.md section I).
 - A phase exits only on its stated automated demonstration. A
   screenshot supports evidence; it never substitutes for it.
-- Phase 9/10 status (revision 19, 2026-12-09): both halves are upgraded
-  by R9.0. R9.1–R9.8 are Tier A except R9.5 (OPEN DECISION 3) and
-  R10.1–R10.8 are Tier A except R10.4 (OPEN DECISION 4), both Tier A
-  pending; R10.7's full-schema validator is conditional OPEN DECISION 5.
-  The gate is NOT closed, so Phase 10 has not started.
+- Phase 8/9/10 status (revision 21, 2026-12-09): Phase 8 is closed by
+  owner ruling; R9.0's gate is CLOSED on owner decisions OD1–OD5; all
+  sixteen Phase 9/10 guides are Tier A; Phase 9 may start and Phase 10
+  is unblocked. Release blockers stay separate: the public code-signing
+  certificate is deferred and no clean Windows 11 target machine exists
+  (owner-accepted).
+- Phase 12 status (revision 21, 2026-12-09): **planned, not started**. It
+  runs after R11.4 and is the **commercial** track; **R11.4 remains the
+  final technical release** and its artifact set remains the XLL. No MSI
+  exists, there is no Microsoft-signed MSI route, and no commercial
+  clean-machine gate has run.
 <!-- SKILL-SUMMARY:END -->
 
 <!-- SKILL-TOOLS:START -->
@@ -47,6 +55,10 @@ Do not get wrong:
 > **Revision 18 (9 December 2026) — Phase 9/10 plan correction.** This revision corrects the Phase 9/10 plan set after a code-review audit. It adds **R9.0**, the pre-Phase-9 Tier-A guide gate, which owns upgrading all 16 Phase 9/10 guides and resolving every deferred mechanism (R9.1 host-yield/cancellation contract, R9.6 document home, R10.1 matrix home, R10.2 determinism harness, R10.3 signing tool, R10.4 install mechanism, R10.7 SBOM tool). It removes the Phase-10 guide-upgrade clause from R9.8, makes the R10.1 supported matrix a Phase 9 prerequisite with an owner record, reorders Phase 10 so R10.7 precedes R10.5, renames Phase 10's outcome to the release-candidate checkpoint, and adds **R11.4**, the final release row after Phase 11. It also aligns R9.4 with the existing `OwnedShapeWithoutValidTag` → `Refuse` classification, corrects R9.6's schema facts to the 18-column `GanttTableSchema.Default`, and records the signing, clean-machine, SBOM, and release-install risks. **No row is removed or renumbered**; R9.8's obsolete Phase-10 upgrade clause is removed and R10.8 is reframed as the release-candidate checkpoint, and R9.0 and R11.4 are new IDs. The row count is not re-derived here; the phase tables remain the authority.
 >
 > **Revision 19 (9 December 2026) — R9.0 status closure.** Both halves of the pre-Phase-9 Tier-A gate are upgraded against landed code: **R9.1–R9.8 are Tier A except R9.5**, which is Tier A pending **OPEN DECISION 3** (the resource-backing rule for non-Ribbon error strings), and **R10.1–R10.8 are Tier A except R10.4**, which is Tier A pending **OPEN DECISION 4** (the production Excel add-in registration method); **R10.7's full-schema validator is conditional OPEN DECISION 5**. OPEN DECISIONS 1 (matrix approver identity and clean Windows 11 owner/date) and 2 (certificate owner/date, D-G5) also remain open. **The gate is not closed**, so Phase 10 has not started; R9.1–R9.8 may start once the human accepts the Phase 9 half. The R10.1 matrix home is [`docs/SUPPORTED-OFFICE-MATRIX.md`](SUPPORTED-OFFICE-MATRIX.md), linked from the R10.1 row and the Phase 10 note. Phase 10 remains the release-candidate checkpoint and R11.4 still owns the final release after Phase 11. **No row is added, removed, renumbered, or re-scoped**; only the R9.0/Phase 9/Phase 10 status text, the matrix link, and the revision heading change.
+
+> **Revision 20 (9 December 2026) — owner decisions and gate closure.** Revision 20 supersedes the revision 19 gate status. The release owner (Gekko) recorded five decisions on 2026-12-09. **OD1** approves the supported Office matrix (`release-owner` = Gekko) with **no clean Windows 11 target machine**, so `clean-win11` stays `untested` as an owner-accepted release limitation. **OD2** uses a **self-signed certificate** for the R10.3 hook and internal testing and **defers the public certificate**, which remains a release blocker. **OD3 option (a)** keeps the **RibbonX-only** resource rule, so R9.5's three `CommandBoundary.Dialog.cs` constants are intentional. **OD4 option (c)** supports **both registration routes**, with route (a), the user-opened stable `current\...xll`, as the default and route (b) gated on a named Microsoft primary source at implementation. **OD5 option (a)** accepts the **offline structural CycloneDX validator** with no full schema validator. The same ruling **closes Phase 8**: the owner verified the copy-to-file remembered export folder, and the R8.6 unwritable-path case was not separately evidenced and is closed by that ruling. **The R9.0 gate is closed; all sixteen Phase 9/10 guides are Tier A; Phase 10 is unblocked.** The public certificate and the absent clean Windows 11 machine are recorded as **release blockers**, not gate blockers; R9.4's future missing-tag repair policy remains a future ADR question. **No row is added, removed, renumbered, or re-scoped**; only status text, the Phase 8/9/10 notes, and the revision heading change.
+>
+> **Revision 21 (9 December 2026) — post-R11.4 commercial track.** This revision adds five rows, **R12.1–R12.5**, as **Phase 12**, which runs **after R11.4**. **R11.4 remains the final technical release** and its artifact set remains the packaged **XLL**. Phase 12 is the **commercial** track for the one-company sale: MSI feasibility spikes, WiX v6 per-machine MSI packaging, self-signed signing with customer-deployed trust, a contractual perpetual licence covering the purchased major version with no in-product enforcement, and a commercial handover. Decisions: [ADR-0084](adr/0084-msi-installer-and-packaging.md), [ADR-0085](adr/0085-contractual-enterprise-licensing.md), [ADR-0086](adr/0086-commercial-distribution-and-updates.md), [ADR-0087](adr/0087-commercial-signing-route.md). **No existing row is removed, renumbered, or re-scoped, and no R10 fixed contract changes**: R10.2's two-clean-build determinism, R10.3's signing hook, R10.4's install routes, R10.5's suite, R10.7's SBOM and R10.8's candidate checkpoint stand for the technical release, and each of R10.2–R10.5, R10.7, R10.8 and R11.4 carries a one-paragraph cross-reference recording exactly that. Every Phase 12 spike and commercial evidence row is **planned/unknown**: **no MSI exists**, there is **no Microsoft-signed MSI programme** (the Store re-signs MSIX/AppX only, and AppSource/Microsoft Marketplace publishes Office web add-ins, not XLL/COM add-ins), and **no commercial clean-machine exit gate has run**. An agent must not describe the MSI, the signing or the handover as existing or passing.
 
 ## How to use this roadmap
 
@@ -566,6 +578,14 @@ Goal: export an exact-size PNG from the scene without depending on the Excel cli
 | R8.9a | Make a one-step, settings-only schema bump repair in place: add `SizeWidthCm`/`SizeHeightCm` (schema 29), detect the exact-prefix append, append defaults, preserve metrics/styles/settings/workbook ID, and name Repair rather than Initialise (ADR-0073) | Core planner refusals, checker additive finding, narrow-writer preservation and idempotence, repairer routing, and the updated mismatch-message test | Required: open a version-28 workbook and confirm it upgrades without Initialise and with the user metric edits intact |
 | R8.9b | Add the Custom width ribbon surface and the live readouts: width box, margin gate, current-width prefill, workable-minimum clamp, measured `SizeHeightCm` mirror, and centimetres-only readouts for presets and Custom; the withdrawn custom height and export canvas are removed (ADR-0072) | CustomSizeCm and clamp facts, factory width-only facts, ribbon XML/state/persistence facts, prefill and workable-minimum facts, height-mirror and readout facts | Required: select Custom from a 16:9 chart, type a narrow width, refresh, and verify the clamp, the live readouts for a preset and for Custom, and that no point value appears |
 
+> **Phase 8 closed by owner ruling (2026-12-09).** The owner verified the
+> copy-to-file remembered export folder and confirmed it works as intended.
+> The R8.6 unwritable-path case was **not separately evidenced** and is
+> closed by the same owner ruling — an owner closure, not a recorded test
+> result; no live test is claimed here. The exit demonstration below
+> remains the phase's contract, and its remembered-folder half is
+> owner-verified.
+
 > **Phase 8 notes (revision 13) — owner ruling 2026-11-23.** The PNG export is
 > revised to the chart's own contract: the image uses the chart's pre-existing
 > fonts and its own page size/width (the export composition's bounds at 300 DPI),
@@ -611,7 +631,7 @@ Goal: make normal failures safe and the transition from the macro tool understan
 
 | ID | Reviewable commit outcome | Automated gate | Visual Studio / Office gate |
 | --- | --- | --- | --- |
-| R9.0 | Upgrade all 16 Phase 9/10 work items to Tier A and resolve every deferred mechanism: R9.1 host-yield/cancellation contract, R9.6 document home, R10.1 matrix home and Phase 9 prerequisite owner, R10.2 determinism harness, R10.3 signing tool, R10.4 install mechanism, R10.7 SBOM tool | Every R9.1–R9.8/R10.1–R10.8 guide names exact files, types, seams, tests, and evidence commands; no "upgrade at Phase 8/9 exit" text remains; the R10.1 matrix artifact and its owner (or an OPEN DECISION) are recorded; **status 2026-12-09: both halves upgraded — R9.1–R9.8 Tier A except R9.5 (OPEN DECISION 3); R10.1–R10.8 Tier A except R10.4 (OPEN DECISION 4); R10.7 full-schema validator conditional OPEN DECISION 5; gate not closed** | None (documentation and design verification; no host behaviour changes) |
+| R9.0 | Upgrade all 16 Phase 9/10 work items to Tier A and resolve every deferred mechanism: R9.1 host-yield/cancellation contract, R9.6 document home, R10.1 matrix home and Phase 9 prerequisite owner, R10.2 determinism harness, R10.3 signing tool, R10.4 install mechanism, R10.7 SBOM tool | Every R9.1–R9.8/R10.1–R10.8 guide names exact files, types, seams, tests, and evidence commands; no "upgrade at Phase 8/9 exit" text remains; the R10.1 matrix approver is recorded; **status 2026-12-09: gate CLOSED by owner ruling — all 16 guides Tier A (OD1–OD5); Phase 8 closed; Phase 9 may start and Phase 10 is unblocked** | None (documentation and design verification; no host behaviour changes) |
 | R9.1 | Add cancellation/deadline model for long non-COM rendering operations | Cancellation/deadline tests leave no partial output | Required: cancel through Excel UI and confirm host remains responsive |
 | R9.2 | Add structured local diagnostics and log rotation/redaction | Privacy, redaction, rotation, and operation-ID tests | Required: provoke a live error and inspect the user message and local log |
 | R9.3 | Add corrupted-settings recovery without losing worksheet data | Missing/corrupt/version-mismatch recovery contract tests | Required: open a corrupted synthetic workbook and confirm data remains intact |
@@ -625,7 +645,7 @@ Goal: make normal failures safe and the transition from the macro tool understan
 > - **R9.0 is the pre-Phase-9 gate.** It upgrades every Phase 9/10 guide to Tier A against landed Phase 8 code and resolves the deferred mechanisms before R9.1 starts. The R10.1 supported Office matrix is a **Phase 9 prerequisite**, not a Phase 10 discovery; R9.0 records its home and owner. If the owner cannot be named, R9.0 records an OPEN DECISION and Phase 9 does not start.
 > - **R9.8 no longer owns the Phase-10 guide upgrade.** R9.0 does. R9.8 keeps the offline audit, the standing network-API guard, and the disconnected-machine acceptance run.
 > - **R9.4 consumes the existing `OwnedShapeWithoutValidTag` → `Refuse` classification** (`src/GanttCreator.Core/ConfigIntegrity/ConfigIntegrity.cs:254`). Missing or mismatched tags are detected and reported, never repaired; repair is limited to provably owned duplicates and orphaned tags.
-> - **Status (revision 19, 2026-12-09):** the Phase 9 half is upgraded against landed code. R9.1–R9.8 are Tier A except R9.5, which is Tier A pending **OPEN DECISION 3** (the resource-backing rule for non-Ribbon error strings). R9.4 is rewritten under Option C with the ADR-0019/ADR-0011 amendments. Phase 8's code has landed, but its live exit demonstration and the R8.6 unwritable-path case remain owed, so Phase 8 has **not** exited.
+> - **Status (revision 20, 2026-12-09):** the Phase 9 half is upgraded against landed code and the gate is closed. R9.1–R9.8 are all Tier A; R9.5 records **OD3 option (a)** — the RibbonX-only resource rule stands and the three `CommandBoundary.Dialog.cs` constants are intentional. R9.4 is rewritten under Option C with the ADR-0019/ADR-0011 amendments. **Phase 8 is closed by owner ruling 2026-12-09**: the owner verified the remembered export folder, and the R8.6 unwritable-path case was not separately evidenced and is closed by the same ruling.
 >
 > **Prior Phase 9 notes (revision 4):**
 > - **R9.2** is landed early in part: `RollingLog`, `Redactor`, and `IRollingLog` shipped in R0.8 with privacy tests. The row adds structured diagnostics for real command flows and verifies redaction against them; it does not re-create the abstractions.
@@ -637,7 +657,7 @@ Exit demonstration: forced failures at worksheet, clipboard, PowerPoint, and fil
 
 Goal: produce a signed, installable, reversible release candidate supported by evidence; the final release is R11.4 after Phase 11.
 
-> **Sequencing (revision 18).** **R10.1 runs first**, before R9.7 and R10.5: both consume the supported/evidence matrix, so defining it after them inverts the dependency. The matrix home and the Phase 9 prerequisite owner are fixed by R9.0. **R10.7 precedes R10.5**, because R10.5's gate list names the SBOM and security evidence R10.7 produces. **Phase 11 follows this phase and changes production/schema**, so R10.8 tags only a **release candidate**; the final tag and final evidence manifest are **R11.4**, after Phase 11 lands and its gates re-run.
+> **Sequencing (revision 18).** **R10.1 runs first**, before R9.7 and R10.5: both consume the supported/evidence matrix, so defining it after them inverts the dependency. The matrix home and the Phase 9 prerequisite owner are fixed by R9.0, and OD1 records the approver. **R10.7 precedes R10.5**, because R10.5's gate list names the SBOM and security evidence R10.7 produces. **Phase 11 follows this phase and changes production/schema**, so R10.8 tags only a **release candidate**; the final tag and final evidence manifest are **R11.4**, after Phase 11 lands and its gates re-run.
 
 | ID | Reviewable commit outcome | Automated gate | Visual Studio / Office gate |
 | --- | --- | --- | --- |
@@ -650,7 +670,7 @@ Goal: produce a signed, installable, reversible release candidate supported by e
 | R10.6 | Run exploratory user workflow from blank workbook to PowerPoint/PNG | Record issues and link every fix/defer decision; the Phase 10 exit demonstration is executed from the recorded procedure | Required: human end-to-end authoring, editable transfer, and PNG review |
 | R10.8 | Tag the **release candidate** only after human go/no-go review; the final release tag and final evidence manifest are R11.4 after Phase 11 | Verify commit, version, checksums, evidence links, and clean tree; record that Phase 11 rebaselines the candidate | Required: human accepts all gates and known limitations before tagging the candidate |
 
-> **Phase 10 note (revision 19):** Both halves are upgraded: **R10.1–R10.8 are Tier A except R10.4**, which is Tier A pending **OPEN DECISION 4** (the production Excel add-in registration method); **R10.7's full-schema validator is conditional OPEN DECISION 5**. The R10.1 matrix home is [`docs/SUPPORTED-OFFICE-MATRIX.md`](SUPPORTED-OFFICE-MATRIX.md). The revision-4 note said to start **R10.3**'s code-signing certificate procurement no later than Phase 8; **Phase 8's code has landed, but its live exit demonstration and the R8.6 unwritable-path case remain owed (`docs/STATUS.md`, 2026-11-24), and D-G5 (gate OPEN DECISION 2) is still open**, with no signing hook in `scripts/` or `.github/`. The certificate owner and date are **TBD (human decision required)**. **R10.1** finalises the supported Office/Windows matrix from the host-build records; ADR-0001 names one self-hosted runner and ADR-0005 records that a clean Windows 11 machine is still owed (gate OPEN DECISION 1), so "every reference machine" is not yet defined. The gate is not closed, so Phase 10 has not started.
+> **Phase 10 note (revision 20, 2026-12-09):** **The gate is closed and Phase 10 is unblocked.** All eight rows are **Tier A**: R10.1 under **OD1** (`release-owner` = Gekko; `clean-win11` stays `untested` as an owner-accepted limitation), R10.3 under **OD2** (self-signed certificate for the hook and internal testing; the public certificate is deferred), R10.4 under **OD4 option (c)** (both registration routes, route (a) the user-opened stable `current\...xll` as the default, route (b) gated on a named Microsoft primary source), and R10.7 under **OD5 option (a)** (offline structural validator, no full schema validator). The R10.1 matrix home is [`docs/SUPPORTED-OFFICE-MATRIX.md`](SUPPORTED-OFFICE-MATRIX.md) and its approver is recorded. **Release blockers, separate from this gate:** the **public code-signing certificate is deferred** (D-G5; R10.3 proves the hook and internal testing only, and no public Trust Center pass is claimed), and **no clean Windows 11 target machine exists** (owner-accepted; the `clean-win11` row is `untested` and R10.5 records the gap). R9.4's future missing-tag repair policy remains a future ADR question, not a blocker. R10.5 still follows R10.7. **Phase 10 implementation is unblocked by R9.0. The Phase 10 exit demonstration requires a clean supported machine; the owner ruling of 2026-12-09 retains that requirement. R10.6/R10.8 exit and the release remain blocked until one is available.**
 
 Exit demonstration: a non-developer installs the packaged release candidate on a clean supported machine, builds a Gantt, transfers editable shapes to PowerPoint, exports a verified 300-DPI PNG, and uninstalls without residual configuration. This is the **candidate checkpoint**; R11.4 repeats the final release evidence on the post-Phase-11 tree.
 
@@ -666,6 +686,53 @@ Exit demonstration: a non-developer installs the packaged release candidate on a
 | R11.4 | Final release after Phase 11: re-run the release gates on the Phase 11 tree, refresh the signed evidence manifest, verify checksums/SBOM/notices and the R10.1 matrix, and tag the final release only after human go/no-go | Full `verify.ps1`/`verify-office.ps1` on the post-Phase-11 tree; manifest/checksum/SBOM verification; the R10.4 install/update/rollback/uninstall rehearsal on the final artifact | Required: human accepts the final gates and known limitations before the final tag |
 
 > **Phase 11 note (revision 18):** Phase 11 changes production/schema (R11.1–R11.3, R2.12), so a candidate tagged at R10.8 is **not** the final release. R11.4 owns the final tag and final evidence manifest after Phase 11 lands; R10.8 is the candidate checkpoint that de-risks the release before the code-health work.
+
+## Phase 12 — commercial packaging and licensing (post-R11.4)
+
+> **Sequencing (revision 21, 2026-12-09).** Phase 12 is the **post-R11.4
+> commercial track** and runs **after R11.4**. **R11.4 remains the final
+> technical release**: its artifact set remains the packaged XLL, its tag is the
+> technical tag, and none of its gates move. Phase 12 extends the **commercial**
+> artifact set for a one-company sale — a signed per-machine MSI, a
+> customer-deployed trust anchor, an authenticated update channel, a contractual
+> licence record, and a commercial handover — and it changes **no** R10 fixed
+> contract: R10.2's determinism, R10.3's signing hook, R10.4's install routes,
+> R10.5's suite, R10.7's SBOM and R10.8's candidate checkpoint stand for the
+> technical release. Decisions: [ADR-0084](adr/0084-msi-installer-and-packaging.md),
+> [ADR-0085](adr/0085-contractual-enterprise-licensing.md),
+> [ADR-0086](adr/0086-commercial-distribution-and-updates.md),
+> [ADR-0087](adr/0087-commercial-signing-route.md). Every Phase 12 spike and
+> commercial evidence row is **planned/unknown**. Because Phase 12 runs after
+> R11.4, R11.4's own release blockers — L22 (public certificate) and L23 (no
+> clean Windows 11 target machine) — transitively gate Phase 12, and Phase 12
+> does not waive either.
+
+| ID | Reviewable commit outcome | Automated gate | Visual Studio / Office gate |
+| --- | --- | --- | --- |
+| R12.1 | Run and record the three go/no-go spikes: **S1** XLL registration and Trusted Location route against a Microsoft primary source, **S2** .NET 10 Desktop Runtime prerequisite versus self-contained, **S3** MSI byte determinism and `ProductCode` policy. Each spike has a question, a disposable host, a recorded result, and a stop condition | No production change; the recorded results name their host, observation, verdict and stop condition; the documentation gates pass | Required: the disposable host runs for each spike, with its Windows and Excel builds recorded |
+| R12.2 | Add WiX v6 per-machine MSI packaging: CI build, `%ProgramFiles%` layout, stable `UpgradeCode`, fixed `ProductCode` per release version, `MajorUpgrade` after `InstallExecute`, .NET 10 Desktop Runtime launch condition, migration from the R10.4 per-user layout, and an install/upgrade/uninstall rehearsal | The packaging job is green twice; MSI property pins; the runtime launch condition is proven present and absent; MSI and payload hashes are emitted; the MSI variance matches the R12.1/S3 record | Required: install, upgrade and uninstall on a disposable Windows host; the migration removal-then-install sequence is exercised |
+| R12.3 | Add self-signed XLL and MSI signing with timestamps, customer trust deployment (GPO/Intune/certutil), an authenticated update channel, and rollback | Both artifacts are signed, timestamped and verified; both SHA-256 hashes are recorded; an unsigned build still succeeds and is labelled; no secret is in the repository | Required: a customer-like host shows the untrusted and trusted states; the authenticated download is reachable; the rollback is rehearsed |
+| R12.4 | Record the contractual perpetual licence for the purchased major version: licence record template, optional `%ProgramData%` record file that is **not** an MSI component, About/Diagnostics licensee display, and the vendor issuance process; no in-product enforcement and no key generator | Template review with no prefilled values; if a record file lands, tests prove display-when-present, silence-when-absent, no network call, and survival of uninstall | Required: About/Diagnostics shows the licensee from a delivered record and shows nothing when it is removed |
+| R12.5 | Commercial release candidate and final handover: install/upgrade/uninstall on the customer host, licence record, update procedure, support and rollback notes, and a commercial tag distinct from R11.4 | Handover checklist: hashes recorded, the MSI component list carries no licence record, the documentation gates pass, and no product file changed, or — if R12.4's About/Diagnostics display landed — the affected product gates were re-run and recorded as passed | Required: the customer-host walkthrough, the licence-record survival, the channel access and the rollback are recorded |
+
+> **Phase 12 dependencies and stop rules.** R12.1 runs first and is go/no-go. A
+> `no-go` or `blocked` on **S1** falls back to R10.4's documented one-time user
+> open per user of the XLL — **no per-machine registration key is invented**; on **S2** it
+> proposes a Burn-bundle amendment to ADR-0084 D5 instead of building one; on
+> **S3** it records payload-only hashing as the R10.2 amendment. R12.2 depends on
+> all three S verdicts; R12.3 depends on R12.2; R12.4's document and template
+> slices may run in parallel with R12.2/R12.3, but its About/Diagnostics display
+> needs the commercial build; R12.5 is last and is the phase's only exit. **A
+> Phase 12 failure does not roll back R11.4**: the technical release stands and
+> the commercial track is reported as not completed.
+
+Exit demonstration: **planned, not run.** A customer-host install of the signed
+MSI loads the add-in; Diagnostics reports the expected version and, when a record
+was delivered, the licensee; an upgrade and a rollback are performed from the
+recorded channel; an uninstall removes the add-in and preserves the licence
+record; and the handover record links the hashes, the signer thumbprint, the
+licence reference and the accepted limitations. No part of this demonstration
+has been executed, and no clean-machine commercial gate is claimed.
 
 ## Cross-phase compatibility matrix
 
@@ -690,8 +757,8 @@ Phase-exit subsets: the phase-exit evidence records which matrix rows ran, and a
 - Phase 2 exit: workbook structure, workbook date system, locale, Gantt size (empty, 1 event, representative), failure (invalid row, protected-sheet read paths).
 - Phase 4 exit: adds Excel zoom, Windows display scale, Gantt size 1,000, failure (protected-sheet write paths).
 - Phase 6/7 exit: adds slide size and failure (clipboard unavailable, PowerPoint absent/busy).
-- Phase 8 exit: adds failure (unwritable PNG path) at the approved widths.
-- Phase 9 and R10.5: the complete matrix on every reference machine with the signed evidence manifest. The Phase 9 run uses the matrix established as the R9.0 prerequisite; R10.5 re-runs it on the candidate; R11.4 re-runs it on the final tree.
+- Phase 8 exit: adds failure (unwritable PNG path) at the approved widths — the R8.6 unwritable-path case was **not separately evidenced** and is closed by the owner ruling of 2026-12-09, not by a recorded run.
+- Phase 9 and R10.5: the complete matrix on every `supported` row with the signed evidence manifest; the `clean-win11` row stays `untested` and is carried into the manifest. The Phase 9 run uses the matrix established as the R9.0 prerequisite; R10.5 re-runs it on the candidate; R11.4 re-runs it on the final tree.
 
 ## Scope-change protocol
 
