@@ -228,6 +228,12 @@ public class ProtectionToggleCommandTests
 
         public ShapeWriteOutcome Delete(string primitiveId) => ShapeWriteOutcome.Ok();
 
+        public ShapeWriteOutcome DeleteDuplicateOwnedShape(
+            string shapeName,
+            string survivorName,
+            string expectedTag) =>
+            ShapeWriteOutcome.Ok();
+
         public IReadOnlyList<string> ListOwned() => owned;
 
         public bool GeometryMatches(OfficeShapeRequest request) => true;

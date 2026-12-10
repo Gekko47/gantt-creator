@@ -396,6 +396,40 @@ public interface IShapeWritePort
     /// </returns>
     ShapeWriteOutcome Delete(string primitiveId);
 
+    /// <summary>
+    /// Deletes one strictly proven duplicate copy of an owned shape (R9.4, Option C).
+    /// </summary>
+    /// <param name="shapeName">The live duplicate's exact, Excel-generated copy name.</param>
+    /// <param name="survivorName">
+    /// The name of the unique, provably owned original whose tag the duplicate carries.
+    /// </param>
+    /// <param name="expectedTag">The survivor's ownership tag, as the caller proved it.</param>
+    /// <returns>
+    /// The typed result. <see cref="ShapeWriteRefusal.NotFound"/> when the supplied tag is not
+    /// the survivor's tag, when the live shape is absent, or when the live shape's alternative
+    /// text is not exactly that tag; on a refusal nothing is deleted.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Delete"/> cannot serve here: it resolves <c>NameFor(primitiveId)</c> and
+    /// requires that name's own tag, while a copied duplicate carries a valid tag for the
+    /// original's name and an Excel-generated name of its own. This member is the narrow
+    /// exception the owner authorised: it never renames, re-tags, or moves anything, and it
+    /// deletes only when both proofs hold — the caller's survivor link (the recomputed tag
+    /// equals <paramref name="expectedTag"/>) and the live read (the shape still carries that
+    /// tag at the moment of deletion).
+    /// </para>
+    /// <para>
+    /// The staging scheme is unaffected: a staging writer refuses this member as
+    /// <see cref="ShapeWriteRefusal.NotFound"/>, because staging names carry the staging prefix
+    /// and a staged shape can never be a live duplicate.
+    /// </para>
+    /// </remarks>
+    ShapeWriteOutcome DeleteDuplicateOwnedShape(
+        string shapeName,
+        string survivorName,
+        string expectedTag);
+
     /// <summary>Lists the scene identifiers of every owned shape on the Gantt worksheet.</summary>
     /// <returns>
     /// The owned scene identifiers in ordinal order. A shape is owned only when

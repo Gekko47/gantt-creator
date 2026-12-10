@@ -950,6 +950,12 @@ public sealed class StagingLifecycleTests
     {
         public List<string> Deletes { get; } = [];
 
+        public ShapeWriteOutcome DeleteDuplicateOwnedShape(
+            string shapeName,
+            string survivorName,
+            string expectedTag) =>
+            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+
         public ShapeWriteOutcome Delete(string primitiveId)
         {
             ShapeWriteOutcome outcome = inner.Delete(primitiveId);
@@ -1002,6 +1008,12 @@ public sealed class StagingLifecycleTests
     private sealed class ThrowingListOwnedPort(IShapeWritePort inner) : IShapeWritePort
     {
         public ShapeWriteOutcome Delete(string primitiveId) => inner.Delete(primitiveId);
+
+        public ShapeWriteOutcome DeleteDuplicateOwnedShape(
+            string shapeName,
+            string survivorName,
+            string expectedTag) =>
+            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
 
         public ShapeWriteOutcome Create(OfficeShapeRequest request) => inner.Create(request);
 
@@ -1058,6 +1070,12 @@ public sealed class StagingLifecycleTests
         public ShapeWriteOutcome UpdateGeometry(OfficeShapeRequest request) => inner.UpdateGeometry(request);
 
         public ShapeWriteOutcome Delete(string primitiveId) => inner.Delete(primitiveId);
+
+        public ShapeWriteOutcome DeleteDuplicateOwnedShape(
+            string shapeName,
+            string survivorName,
+            string expectedTag) =>
+            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
 
         public IDisposable BeginBatch() => inner.BeginBatch();
 

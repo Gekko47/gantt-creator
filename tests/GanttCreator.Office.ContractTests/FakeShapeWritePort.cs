@@ -334,6 +334,58 @@ internal sealed class FakeShapeWritePort : IShapeWritePort
         return ShapeWriteOutcome.Ok();
     }
 
+    /// <summary>Every duplicate-delete attempt, with the survivor link and the outcome.</summary>
+    public List<(string ShapeName, string SurvivorName, ShapeWriteRefusal? Refusal)> DuplicateAttempts { get; } = [];
+
+    /// <summary>The duplicate names the fake deleted, in order.</summary>
+    public List<string> DuplicateDeletes { get; } = [];
+
+    /// <summary>The duplicate names the fake refused, in order.</summary>
+    public List<string> DuplicateRefusals { get; } = [];
+
+    /// <summary>
+    /// Models the narrowly scoped duplicate delete: the caller's survivor link and the live
+    /// shape's tag must both equal <paramref name="expectedTag"/>, or nothing is removed.
+    /// </summary>
+    /// <param name="shapeName">The duplicate's live name.</param>
+    /// <param name="survivorName">The proven survivor's name.</param>
+    /// <param name="expectedTag">The survivor's tag, as the caller proved it.</param>
+    /// <returns>The typed result.</returns>
+    public ShapeWriteOutcome DeleteDuplicateOwnedShape(
+        string shapeName,
+        string survivorName,
+        string expectedTag)
+    {
+        Calls.Add("DeleteDuplicateOwnedShape:" + shapeName);
+
+        if (RefusalFor("DeleteDuplicateOwnedShape", shapeName) is { } injected)
+        {
+            DuplicateAttempts.Add((shapeName, survivorName, injected));
+            DuplicateRefusals.Add(shapeName);
+            return ShapeWriteOutcome.Refused(injected);
+        }
+
+        bool proven =
+            string.Equals(
+                ShapeOwnershipTag.ForPrimitiveId(survivorName),
+                expectedTag,
+                StringComparison.Ordinal)
+            && _shapes.TryGetValue(shapeName, out FakeShape? duplicate)
+            && string.Equals(duplicate.AlternativeText, expectedTag, StringComparison.Ordinal);
+        if (!proven)
+        {
+            DuplicateAttempts.Add((shapeName, survivorName, ShapeWriteRefusal.NotFound));
+            DuplicateRefusals.Add(shapeName);
+            return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
+        }
+
+        _ = _shapes.Remove(shapeName);
+        _ = _owned.Remove(shapeName);
+        DuplicateAttempts.Add((shapeName, survivorName, null));
+        DuplicateDeletes.Add(shapeName);
+        return ShapeWriteOutcome.Ok();
+    }
+
     /// <summary>How many shape-write batches the caller opened.</summary>
     public int BatchesStarted { get; private set; }
 

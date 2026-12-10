@@ -52,6 +52,72 @@ public partial class ExcelShapeWriter
     }
 
     /// <inheritdoc />
+    public ShapeWriteOutcome DeleteDuplicateOwnedShape(
+        string shapeName,
+        string survivorName,
+        string expectedTag)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(shapeName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(survivorName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedTag);
+
+        // A staging writer writes prefixed names and a different tag family. A staged shape
+        // can never be a live duplicate, and resolving one through the live proof would be a
+        // caller defect; refuse as NotFound rather than touching the sheet.
+        if (_ownership.IsStaging)
+        {
+            return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
+        }
+
+        // Caller-drift guard: the tag the caller proved must be the survivor's tag as this
+        // adapter recomputes it. A disagreement means the caller's survivor link is not the
+        // one this writer would prove.
+        if (!string.Equals(
+                ShapeOwnershipTag.ForPrimitiveId(survivorName),
+                expectedTag,
+                StringComparison.Ordinal))
+        {
+            return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
+        }
+
+        if (!_batch.Active && RefusalFor(_protectionGuard.Query()) is { } guardRefusal)
+        {
+            return guardRefusal;
+        }
+
+        Excel.Shapes? shapes = ResolveShapes(out ShapeWriteOutcome? refusal);
+        if (shapes is null)
+        {
+            return refusal!;
+        }
+
+        Excel.Shape? duplicate = FindShapeByName(shapes, shapeName);
+        if (duplicate is null)
+        {
+            return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
+        }
+
+        // The live read is the second proof: the shape must still carry the survivor's tag at
+        // the moment of deletion. A user who re-tagged or re-used the copy is left alone.
+        if (!string.Equals(duplicate.AlternativeText, expectedTag, StringComparison.Ordinal))
+        {
+            return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
+        }
+
+        duplicate.Delete();
+
+        // A deleted name must not be served from the batch memo afterwards, exactly as Delete
+        // does for an owned shape.
+        if (_batch.Proxies is not null)
+        {
+            _ = _batch.Proxies.Remove(shapeName);
+            _ = _batch.Tags.Remove(shapeName);
+        }
+
+        return ShapeWriteOutcome.Ok();
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<string> ListOwned()
     {
         Excel.Shapes? shapes = ResolveShapes(out _);

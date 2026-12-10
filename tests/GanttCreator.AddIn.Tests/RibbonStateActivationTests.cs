@@ -51,6 +51,32 @@ public sealed class RibbonStateActivationTests : IDisposable
         Assert.Equal(1, adapter.WorkbookStateDisposeCount);
     }
 
+    /// <summary>
+    /// R9.4: the duplicate proof's scene authority is valid only while the render is current.
+    /// The refresh postlude publishes the identifiers after marking the render current, and the
+    /// workbook-change path clears both together, so the invariant holds in both directions.
+    /// </summary>
+    [Fact]
+    public void Chart_render_current_implies_the_scene_identifiers_are_published()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = true };
+        var service = Arm(adapter);
+
+        Assert.False(service.TryGetCurrentScenePrimitiveIds(out _));
+
+        service.SetCurrentScenePrimitiveIds(["1:Bar"]);
+        service.MarkChartRenderCurrent();
+
+        Assert.True(service.ChartRenderCurrent);
+        Assert.True(service.TryGetCurrentScenePrimitiveIds(out IReadOnlySet<string> ids));
+        Assert.Equal(["1:Bar"], ids);
+
+        adapter.RaiseWorkbookStateChanged();
+
+        Assert.False(service.ChartRenderCurrent);
+        Assert.False(service.TryGetCurrentScenePrimitiveIds(out _));
+    }
+
     [Fact]
     public void Activate_keeps_an_injected_adapter_even_when_the_host_application_is_live()
     {

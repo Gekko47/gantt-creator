@@ -1279,6 +1279,52 @@ internal partial class RibbonStateService
     internal void MarkChartRenderCurrent() => ChartRenderCurrent = true;
 
     /// <summary>
+    /// Publishes the primitive identifiers of the last accepted scene (R9.4).
+    /// </summary>
+    /// <param name="ids">
+    /// The accepted scene's identifiers in scene order, or <see langword="null"/> to clear them.
+    /// </param>
+    /// <remarks>
+    /// Called by the refresh postlude after <see cref="MarkChartRenderCurrent"/>, so a current
+    /// render always carries its identifier set. The set is cleared wherever
+    /// <see cref="ChartRenderCurrent"/> is cleared, which is what keeps the invariant
+    /// "render current implies identifiers present" true across a workbook change. The list is
+    /// copied into an ordinal set so a later mutation of the caller's list cannot change a proof.
+    /// </remarks>
+    internal void SetCurrentScenePrimitiveIds(IReadOnlyList<string>? ids)
+    {
+        _currentScenePrimitiveIds = ids is null
+            ? null
+            : new HashSet<string>(ids, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Retrieves the last accepted scene's primitive identifier set (R9.4).
+    /// </summary>
+    /// <param name="ids">The published set when one exists, otherwise an empty set.</param>
+    /// <returns>
+    /// <see langword="true"/> when a set was published; <see langword="false"/> when no render has
+    /// been accepted for this workbook, in which case the duplicate proof must defer.
+    /// </returns>
+    internal bool TryGetCurrentScenePrimitiveIds(out IReadOnlySet<string> ids)
+    {
+        if (_currentScenePrimitiveIds is { } current)
+        {
+            ids = current;
+            return true;
+        }
+
+        ids = _noScenePrimitiveIds;
+        return false;
+    }
+
+    private static readonly IReadOnlySet<string> _noScenePrimitiveIds =
+        new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>The last accepted scene's primitive identifiers, or null when none is current.</summary>
+    private IReadOnlySet<string>? _currentScenePrimitiveIds;
+
+    /// <summary>
     /// Selects the PNG-export target from the pressed menu toggle (R8.8), persists it in the
     /// workbook, and re-queries the two toggles and the main button's label.
     /// </summary>
@@ -2317,6 +2363,7 @@ internal partial class RibbonStateService
         // active, exactly as on any other workbook change.
         _seedPersistedSwitches = true;
         ChartRenderCurrent = false;
+        SetCurrentScenePrimitiveIds(null);
         _lastSuccessfulSceneWarnings = [];
         _currentValidationIssues = [];
         _lastSuccessfulRenderAtUtc = null;
@@ -2361,7 +2408,11 @@ internal partial class RibbonStateService
 
         // R8.8: the chart-current fact belongs to the workbook it was recorded for, so a
         // switch clears it until the new workbook's first completed refresh marks its own.
+        // R9.4: the scene identifiers are cleared with it, because a current render must always
+        // carry its identifier set and a stale set from the previous workbook would be a false
+        // authority for the duplicate proof.
         ChartRenderCurrent = false;
+        SetCurrentScenePrimitiveIds(null);
         _lastSuccessfulSceneWarnings = [];
         _currentValidationIssues = [];
         _lastSuccessfulRenderAtUtc = null;

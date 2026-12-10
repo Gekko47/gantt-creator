@@ -16,11 +16,26 @@ public sealed record ConfigIntegrityCheckOutcome(
 {
     private static readonly IReadOnlyList<ConfigIntegrityFinding> _empty = [];
 
+    /// <summary>
+    /// The shape observations the duplicate proof consumes, in the host's collection order.
+    /// </summary>
+    /// <remarks>
+    /// The observations include every shape whose alternative text carries the ownership prefix
+    /// and every shape whose name could be one the add-in owns, even when its alternative text is
+    /// blank, so the classifier can see both the valid survivor and the damaged member. A shape
+    /// whose alternative text is a user description without the prefix is omitted. Empty when no
+    /// chart worksheet was scanned or no active workbook exists.
+    /// </remarks>
+    public IReadOnlyList<ShapeOwnershipObservation> ShapeObservations { get; init; } = [];
+
     /// <summary>Creates a successful check result.</summary>
     /// <param name="findings">All findings in deterministic order.</param>
+    /// <param name="shapeObservations">The shape observations, in host collection order.</param>
     /// <returns>The successful result.</returns>
-    public static ConfigIntegrityCheckOutcome Ok(IReadOnlyList<ConfigIntegrityFinding> findings) =>
-        new(findings, null);
+    public static ConfigIntegrityCheckOutcome Ok(
+        IReadOnlyList<ConfigIntegrityFinding> findings,
+        IReadOnlyList<ShapeOwnershipObservation>? shapeObservations = null) =>
+        new(findings, null) { ShapeObservations = shapeObservations ?? [] };
 
     /// <summary>Creates a no-active-workbook refusal.</summary>
     /// <returns>The typed refusal.</returns>

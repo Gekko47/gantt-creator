@@ -908,6 +908,12 @@ public sealed class GanttRefreshOrchestrator(
                 duration.CellsWritten);
         }
 
+        // R9.4: the last accepted scene's primitive identifiers are the authority the duplicate
+        // proof uses to establish that a shape is not part of the chart. Captured in scene order
+        // immediately after the build succeeds, before any shape mutation.
+        IReadOnlyList<string> scenePrimitiveIds =
+            [.. scene.Result!.Scene.Primitives.Select(primitive => primitive.PrimitiveId)];
+
         // Scene warnings are the only record of a primitive the scene declined to
         // emit, and they reach the ribbon's Warnings panel only. The log carried
         // none of them, so "a date label vanished although there is space" could
@@ -1141,7 +1147,11 @@ public sealed class GanttRefreshOrchestrator(
                 styleCellsWritten,
                 scene.Result!.Scene.Warnings,
                 built.PlotStart,
-                built.PlotFinish);
+                built.PlotFinish
+            ) with
+            {
+                ScenePrimitiveIds = scenePrimitiveIds,
+            };
         }
 
 

@@ -153,6 +153,18 @@ public sealed record GanttRefreshOutcome(
     /// <summary>The inclusive plot finish the successful pass rendered, or null when unknown.</summary>
     public DateOnly? PlotFinish { get; init; }
 
+    /// <summary>
+    /// The primitive identifiers of the complete scene this successful pass built, in scene
+    /// order, or <see langword="null"/> when no scene was accepted (R9.4).
+    /// </summary>
+    /// <remarks>
+    /// The last accepted scene is the authority the duplicate proof uses to establish that a
+    /// candidate shape is not referenced by the chart. It is populated immediately after the
+    /// scene build succeeds and is published to the ribbon state only after the render-current
+    /// flag is set, so <c>ChartRenderCurrent == true</c> implies the identifiers are present.
+    /// </remarks>
+    public IReadOnlyList<string>? ScenePrimitiveIds { get; init; }
+
     /// <summary>Gets whether the refresh completed.</summary>
     public bool Succeeded => Refusal is null;
 

@@ -88,6 +88,19 @@ public enum ConfigIntegrityFindingKind
     /// created; the rename preserves every row.
     /// </remarks>
     ChartIdAmbiguous = 20,
+
+    /// <summary>
+    /// A shape is a strictly proven copy of a unique, provably owned survivor (ADR-0019
+    /// amendment 2026-12-09, Option C).
+    /// </summary>
+    /// <remarks>
+    /// Appended at 21 so the existing finding order is unchanged. This kind is distinct from
+    /// <see cref="OwnedShapeWithoutValidTag"/>: only the narrow cross-shape duplicate proof in
+    /// <see cref="ShapeOwnershipClassifier"/> produces it, a shape that cannot pass that proof
+    /// keeps the report-only finding, and the repair command deletes this kind through the
+    /// duplicate-deletion port after the R2.10 confirmation.
+    /// </remarks>
+    OwnedShapeDuplicate = 21,
 }
 
 /// <summary>The safe-repair classification for one integrity finding.</summary>
@@ -101,6 +114,19 @@ public enum ConfigRepairClassification
 
     /// <summary>The finding is unsafe, unsupported, or unknown and must not be changed.</summary>
     Refuse = 2,
+
+    /// <summary>
+    /// The finding is a strictly proven duplicate shape, repaired by a dedicated non-configuration
+    /// step after the same R2.10 confirmation (ADR-0011 amendment 2026-12-09).
+    /// </summary>
+    /// <remarks>
+    /// Appended, never renumbered. A <see cref="Repairable"/> finding does not block the
+    /// configuration repair and is not a configuration rewrite: the repairer ignores the kind and
+    /// the command deletes the duplicate through the shape-deletion port. It is deliberately not a
+    /// second <see cref="ConfirmRequired"/> member, because the step that repairs it is not the
+    /// configuration repairer.
+    /// </remarks>
+    Repairable = 3,
 }
 
 /// <summary>
@@ -153,11 +179,17 @@ public static class SchemaVersionMismatchMessage
 /// <param name="Detail">A non-sensitive diagnostic detail; it must not contain schedule content.</param>
 /// <param name="TableName">The affected configuration table, when applicable.</param>
 /// <param name="RowNumber">The affected visible-table row, when applicable.</param>
+/// <param name="ShapeName">
+/// The exact worksheet shape name the finding is about, when applicable. R9.4 compares this
+/// value ordinally to exclude a proven duplicate's report-only finding; parsing
+/// <paramref name="Detail"/> is never the exclusion rule.
+/// </param>
 public sealed record ConfigIntegrityFinding(
     ConfigIntegrityFindingKind Kind,
     string Detail,
     string? TableName = null,
-    int? RowNumber = null
+    int? RowNumber = null,
+    string? ShapeName = null
 );
 
 /// <summary>The immutable, deterministic repair plan derived from findings.</summary>
@@ -174,6 +206,10 @@ public sealed record ConfigIntegrityPlan(IReadOnlyList<ConfigIntegrityFinding> F
 
     /// <summary>Gets findings that must be refused.</summary>
     public IReadOnlyList<ConfigIntegrityFinding> RefusedFindings => Classify(ConfigRepairClassification.Refuse);
+
+    /// <summary>Gets findings a dedicated non-configuration step repairs (proven duplicate shapes).</summary>
+    public IReadOnlyList<ConfigIntegrityFinding> RepairableFindings =>
+        Classify(ConfigRepairClassification.Repairable);
 
     /// <summary>Gets findings representing user style rows that were quarantined.</summary>
     public IReadOnlyList<ConfigIntegrityFinding> QuarantinedFindings =>
@@ -249,6 +285,10 @@ public sealed record ConfigIntegrityPlan(IReadOnlyList<ConfigIntegrityFinding> F
             // but the user is told it may touch their own styles.
             ConfigIntegrityFindingKind.CatalogueTableCorrupt when finding.TableName is null =>
                 ConfigRepairClassification.ConfirmRequired,
+            // R9.4 Option C (ADR-0011 amendment 2026-12-09): a strictly proven duplicate is
+            // repaired by the shape-deletion step, not by the configuration repairer, and it
+            // must not refuse the plan. Every other ownership finding keeps the refuse arm below.
+            ConfigIntegrityFindingKind.OwnedShapeDuplicate => ConfigRepairClassification.Repairable,
             // IDE0072 requires every remaining enum member to be named here, so
             // this arm restates the default rather than being the only place the
             // rule is written. Mutation testing flags the alternatives that turn

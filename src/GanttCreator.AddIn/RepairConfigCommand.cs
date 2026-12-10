@@ -61,7 +61,20 @@ internal static class RepairConfigCommand
             // The scope names the chart, so the release covers the sheet the repair will read.
             // Without it Fix released the first chart's sheet and then refused the duplicate.
             () => WorkbookRepairProtectionScope.Open(application, trace, chart: chart),
-            CommandBoundary.Instance);
+            CommandBoundary.Instance,
+
+            // R9.4: the same live writer the refresh uses deletes a proven duplicate. The port
+            // carries the log sink, so a host refusal leaves a `gantt.repair shape refused=`
+            // record instead of disappearing into a typed result.
+            shapeWriter: RefreshSheetCommand.CreateLiveShapeWriter(application, trace, chart),
+
+            // The duplicate proof's scene authority: the last accepted refresh's identifiers,
+            // valid only while the render is current. A missing set defers the proof.
+            currentScenePrimitiveIds: () =>
+                RibbonStateService.Instance.TryGetCurrentScenePrimitiveIds(
+                    out IReadOnlySet<string> sceneIds)
+                    ? sceneIds
+                    : null);
     }
 
     /// <summary>Runs one injected inspect → recover → check → plan → confirmation → repair flow.</summary>
@@ -86,6 +99,15 @@ internal static class RepairConfigCommand
     /// The boundary that owns the R9.2 stage scopes, or null for the host-free path.
     /// Production passes <see cref="CommandBoundary.Instance"/>.
     /// </param>
+    /// <param name="shapeWriter">
+    /// The live shape port that deletes a strictly proven duplicate, or null when the caller has
+    /// none. A null port is legal only when the plan holds no duplicate; otherwise the command
+    /// throws before any mutation.
+    /// </param>
+    /// <param name="currentScenePrimitiveIds">
+    /// Returns the last accepted scene's primitive identifiers, or null when no render has been
+    /// accepted. Null defers the duplicate proof rather than fabricating a duplicate.
+    /// </param>
     internal static void Run(
         IConfigIntegrityChecker checker,
         IConfigRepairer repairer,
@@ -95,7 +117,9 @@ internal static class RepairConfigCommand
         Action? onChanged = null,
         Action<string>? trace = null,
         Func<IDisposable?>? openProtectionScope = null,
-        CommandBoundary? boundary = null
+        CommandBoundary? boundary = null,
+        IShapeWritePort? shapeWriter = null,
+        Func<IReadOnlySet<string>?>? currentScenePrimitiveIds = null
     )
     {
         ArgumentNullException.ThrowIfNull(checker);
@@ -104,7 +128,17 @@ internal static class RepairConfigCommand
         ArgumentNullException.ThrowIfNull(presenter);
 
         using IDisposable? protectionScope = openProtectionScope?.Invoke();
-        RunWithinScope(checker, repairer, confirm, presenter, recovery, onChanged, trace, boundary);
+        RunWithinScope(
+            checker,
+            repairer,
+            confirm,
+            presenter,
+            recovery,
+            onChanged,
+            trace,
+            boundary,
+            shapeWriter,
+            currentScenePrimitiveIds);
     }
 
     private static void RunWithinScope(
@@ -115,7 +149,9 @@ internal static class RepairConfigCommand
         IWorkbookRecovery? recovery,
         Action? onChanged,
         Action<string>? trace,
-        CommandBoundary? boundary
+        CommandBoundary? boundary,
+        IShapeWritePort? shapeWriter,
+        Func<IReadOnlySet<string>?>? currentScenePrimitiveIds
     )
     {
         WorkbookRecoveryInspection? inspection = null;
@@ -178,11 +214,27 @@ internal static class RepairConfigCommand
             return;
         }
 
-        ConfigIntegrityPlan plan;
+        ConfigIntegrityPlan rawPlan;
+        ShapeOwnershipAssessment assessment;
         using (boundary?.EnterStage("repair.plan"))
         {
-            plan = ConfigIntegrityPlan.Build(check.Findings);
+            rawPlan = ConfigIntegrityPlan.Build(check.Findings);
+
+            // R9.4 Option C: classify every shape observation against the last accepted scene
+            // BEFORE the refusal gate. A proven duplicate is Repairable, so it must not be
+            // refused; a candidate that cannot pass the strict proof keeps the existing
+            // OwnedShapeWithoutValidTag finding and its Refuse classification.
+            assessment = ShapeOwnershipClassifier.Classify(
+                check.ShapeObservations,
+                ShapeOwnershipTag.Prefix,
+                ShapeOwnershipTag.ForPrimitiveId,
+                GanttChartContract.CouldBeOwnedPrimitiveName,
+                currentScenePrimitiveIds?.Invoke());
         }
+
+        // The full integrity outcome: the raw findings with each proven duplicate's report-only
+        // finding removed by exact ShapeName, plus one OwnedShapeDuplicate finding per duplicate.
+        ConfigIntegrityPlan plan = BuildFullPlan(rawPlan, assessment);
 
         if (plan.Findings.Count == 0)
         {
@@ -193,14 +245,21 @@ internal static class RepairConfigCommand
         }
 
         int confirmCount = plan.ConfirmRequiredFindings.Count;
+        int duplicateCount = assessment.Duplicates.Count;
         if (plan.RefusedFindings.Count > 0)
         {
+            // Any Refuse finding performs ZERO mutations, duplicates included. When the proof
+            // was deferred because no render is current, the summary carries the owner-approved
+            // remedy so the user knows the one action that makes the duplicate provable.
             TraceOutcome(
                 trace,
                 repaired: 0,
                 skipped: 0,
                 refused: plan.RefusedFindings.Count,
                 quarantined: plan.QuarantinedFindings.Count);
+            string remedy = assessment.DeferredDuplicateChecks > 0
+                ? " " + DeferredDuplicateRemedy
+                : string.Empty;
             CommandBoundary.SafePresent(
                 presenter,
                 BuildSummaryWithRecovery(
@@ -209,14 +268,23 @@ internal static class RepairConfigCommand
                     0,
                     0,
                     plan.RefusedFindings.Count,
-                    plan.QuarantinedFindings.Count));
+                    plan.QuarantinedFindings.Count) + remedy);
             ScheduleRefreshIfChanged(onChanged, recoveryOutcome, repaired: 0);
             return;
         }
 
+        // A null port is legal only when the plan holds no duplicate. This guard runs before
+        // the confirmation and before any mutation, so a caller defect cannot repair half the
+        // workbook and then throw.
+        if (duplicateCount > 0)
+        {
+            ArgumentNullException.ThrowIfNull(shapeWriter, nameof(shapeWriter));
+        }
+
         bool confirmedRepair =
-            confirmCount == 0
-            || confirm(BuildConfirmation(confirmCount, plan.QuarantinedFindings.Count));
+            (confirmCount == 0 && duplicateCount == 0)
+            || confirm(
+                BuildConfirmation(confirmCount, plan.QuarantinedFindings.Count, duplicateCount));
         // R9.2: the live repairer refines this outer repair.config stage to repair.config or
         // repair.shapes as it enters each real operation; the outer scope is the default for a
         // failure raised before the first refinement (for example the protection guard).
@@ -234,6 +302,13 @@ internal static class RepairConfigCommand
             return;
         }
 
+        // Only after the repairer succeeds and the user confirmed: delete each proven duplicate
+        // in ordinal order through the narrowly scoped port. A refusal is traced and the next
+        // duplicate is still attempted; already deleted duplicates stay deleted (no rollback).
+        int duplicatesRemoved = confirmedRepair
+            ? DeleteProvenDuplicates(assessment, shapeWriter, trace)
+            : 0;
+
         TraceOutcome(
             trace,
             outcome.RepairedCount,
@@ -248,8 +323,94 @@ internal static class RepairConfigCommand
                 outcome.RepairedCount,
                 outcome.ConfirmationSkippedCount,
                 outcome.RefusedCount,
-                outcome.QuarantinedCount));
+                outcome.QuarantinedCount,
+                duplicatesRemoved));
+
+        // A duplicate delete schedules no refresh: it is not a configuration change, and the
+        // refresh reconciliation remains the sole orphan-delete authority. Only a configuration
+        // repair or a structural recovery changes what the chart should show.
         ScheduleRefreshIfChanged(onChanged, recoveryOutcome, outcome.RepairedCount);
+    }
+
+    /// <summary>The owner-approved remedy when the duplicate proof had no scene identifiers.</summary>
+    internal const string DeferredDuplicateRemedy =
+        "Refresh the chart, then run Fix again to repair a duplicated shape.";
+
+    /// <summary>
+    /// Builds the full integrity plan: raw findings minus the report-only finding of each proven
+    /// duplicate, plus one duplicate finding per proof.
+    /// </summary>
+    /// <param name="rawPlan">The plan built from the checker's findings.</param>
+    /// <param name="assessment">The strict duplicate-proof result.</param>
+    /// <returns>The plan the refusal gate, confirmation, repairer, and summary all consume.</returns>
+    private static ConfigIntegrityPlan BuildFullPlan(
+        ConfigIntegrityPlan rawPlan,
+        ShapeOwnershipAssessment assessment)
+    {
+        HashSet<string> provenDuplicates = new(StringComparer.Ordinal);
+        foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates)
+        {
+            _ = provenDuplicates.Add(duplicate.ShapeName);
+        }
+
+        List<ConfigIntegrityFinding> findings = [];
+        foreach (ConfigIntegrityFinding finding in rawPlan.Findings)
+        {
+            // Exact ordinal ShapeName equality, never parsing Detail text.
+            bool excluded = finding.Kind == ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag
+                && finding.ShapeName is { } shapeName
+                && provenDuplicates.Contains(shapeName);
+            if (!excluded)
+            {
+                findings.Add(finding);
+            }
+        }
+
+        foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates)
+        {
+            findings.Add(
+                new ConfigIntegrityFinding(
+                    ConfigIntegrityFindingKind.OwnedShapeDuplicate,
+                    $"The shape named '{duplicate.ShapeName}' is a copied duplicate of the owned shape '{duplicate.SurvivorName}' and can be removed by Fix.",
+                    ShapeName: duplicate.ShapeName));
+        }
+
+        return ConfigIntegrityPlan.Build(findings);
+    }
+
+    /// <summary>
+    /// Deletes every proven duplicate through the shape port, in the assessment's ordinal order.
+    /// </summary>
+    /// <param name="assessment">The proven duplicates.</param>
+    /// <param name="shapeWriter">The shape port; non-null because the caller guarded it.</param>
+    /// <param name="trace">Receives one refusal record per refused duplicate.</param>
+    /// <returns>How many duplicates were deleted.</returns>
+    private static int DeleteProvenDuplicates(
+        ShapeOwnershipAssessment assessment,
+        IShapeWritePort? shapeWriter,
+        Action<string>? trace)
+    {
+        int removed = 0;
+        foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates)
+        {
+            ShapeWriteOutcome outcome = shapeWriter!.DeleteDuplicateOwnedShape(
+                duplicate.ShapeName,
+                duplicate.SurvivorName,
+                duplicate.ExpectedTag);
+            if (outcome.Refusal is { } refusal)
+            {
+                Trace(
+                    trace,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"gantt.repair shape refused={duplicate.ShapeName} reason={refusal}"));
+                continue;
+            }
+
+            removed++;
+        }
+
+        return removed;
     }
 
     private static void Trace(Action<string>? trace, string record) => trace?.Invoke(record);
@@ -296,13 +457,23 @@ internal static class RepairConfigCommand
         int repaired,
         int skipped,
         int refused,
-        int quarantined)
+        int quarantined,
+        int duplicatesRemoved = 0)
     {
         string prefix = BuildRecoveryPrefix(inspection, recoveryOutcome);
-
-        return repaired == 0 && skipped == 0 && refused == 0 && quarantined == 0
+        string summary = repaired == 0 && skipped == 0 && refused == 0 && quarantined == 0
             ? prefix + "The configuration needed no repair."
             : prefix + BuildSummary(repaired, skipped, refused, quarantined);
+
+        // Only the non-zero part is appended, and orphan removal is never claimed: the refresh
+        // reconciliation is the sole orphan-delete authority.
+        return duplicatesRemoved == 0
+            ? summary
+            : summary
+                + " "
+                + string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{duplicatesRemoved} duplicate chart shape(s) removed.");
     }
 
     private static string BuildRecoveryPrefix(
@@ -347,13 +518,13 @@ internal static class RepairConfigCommand
         return parts.Count == 0 ? string.Empty : string.Join(" ", parts) + " ";
     }
 
-    private static string BuildConfirmation(int confirmCount, int quarantineCount)
+    private static string BuildConfirmation(int confirmCount, int quarantineCount, int duplicateCount)
     {
         string quarantine =
             quarantineCount == 0
                 ? string.Empty
                 : $" {quarantineCount} user style row(s) are quarantined and will not be discarded silently.";
-        return $"Repair configuration will change {confirmCount} add-in-owned or user-data item(s).{quarantine} Continue?";
+        return $"Repair configuration will change {confirmCount} add-in-owned or user-data item(s) and remove {duplicateCount} duplicated chart shape(s).{quarantine} Continue?";
     }
 
     private static string BuildSummary(int repaired, int skipped, int refused, int quarantined) =>

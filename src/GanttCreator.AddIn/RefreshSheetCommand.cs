@@ -408,6 +408,11 @@ internal static class RefreshSheetCommand
         {
             stateService.UpdateWarnings(outcome.Warnings);
             stateService.MarkChartRenderCurrent();
+
+            // R9.4: publish the accepted scene's identifiers AFTER the render-current flag, so a
+            // current render always carries its identifier set. The duplicate proof treats a
+            // missing set as unprovable and defers rather than fabricating a duplicate.
+            stateService.SetCurrentScenePrimitiveIds(outcome.ScenePrimitiveIds);
             RibbonStateService.ClearStatusBar();
         }
         else

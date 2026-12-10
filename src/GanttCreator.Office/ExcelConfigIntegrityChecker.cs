@@ -39,6 +39,7 @@ public class ExcelConfigIntegrityChecker(
         }
 
         List<ConfigIntegrityFinding> findings = [];
+        List<ShapeOwnershipObservation> shapeObservations = [];
         Excel.Sheets sheets = workbook.Sheets;
         Excel.Worksheet? config = FindConfigSheet(sheets);
         if (config is null)
@@ -183,13 +184,21 @@ public class ExcelConfigIntegrityChecker(
                 // cannot be proved owned, so deleting it because its name looks like
                 // ours would breach the unowned-content invariant. The repair matrix
                 // for ownership damage is R9.4's, and it consumes this finding rather
-                // than re-detecting the same state.
-                foreach (string orphanedShape in FindShapesThatCannotBeProvedOwned(gantt))
+                // than re-detecting the same state: the finding now carries the exact
+                // shape name so the command can exclude only a strictly proven copy.
+                //
+                // One scan produces both the damaged names and the observations the
+                // duplicate classifier consumes, so the two can never disagree about
+                // which shapes the host holds or in what order.
+                List<string> damagedShapes = [];
+                ScanShapes(gantt, damagedShapes, shapeObservations);
+                foreach (string orphanedShape in damagedShapes)
                 {
                     findings.Add(
                         new ConfigIntegrityFinding(
                             ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag,
-                            $"The shape named '{orphanedShape}' on worksheet '{gantt.Name}' is named like one the add-in creates, but its ownership tag is missing or does not match that name. A shape without a matching tag cannot be proved owned, so the add-in never deletes it; this state is reported and never repaired automatically."
+                            $"The shape named '{orphanedShape}' on worksheet '{gantt.Name}' is named like one the add-in creates, but its ownership tag is missing or does not match that name. A shape without a matching tag cannot be proved owned, so the add-in never deletes it; this state is reported and never repaired automatically.",
+                            ShapeName: orphanedShape
                         )
                     );
                 }
@@ -239,7 +248,9 @@ public class ExcelConfigIntegrityChecker(
             }
         }
 
-        return ConfigIntegrityCheckOutcome.Ok([.. ConfigIntegrityPlan.Build(findings).Findings]);
+        return ConfigIntegrityCheckOutcome.Ok(
+            [.. ConfigIntegrityPlan.Build(findings).Findings],
+            shapeObservations);
     }
 
     private void AddCatalogueFinding(
@@ -498,12 +509,12 @@ public class ExcelConfigIntegrityChecker(
     }
 
     /// <summary>
-    /// Names of the shapes on a worksheet that are named like add-in shapes but whose
-    /// ownership tag cannot prove it.
+    /// Produces the damaged shape names and the duplicate-proof observations from one
+    /// pass over the worksheet's shapes.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Two tests, and both are needed. The name test is
+    /// Two tests decide damage, and both are needed. The name test is
     /// <see cref="ExcelShapeWriter.CouldBeOwnedName"/>, reused rather than restated so
     /// this scan and the ownership scan cannot disagree about which names this writer
     /// can create; it is a name test, not an ownership proof.
@@ -517,45 +528,55 @@ public class ExcelConfigIntegrityChecker(
     /// made, and a colon in a shape name must not turn one into a finding: this is a
     /// finding that refuses the repair plan, so a false positive is not free.
     /// </para>
+    /// <para>
+    /// The observation set is wider than the damage set by exactly the contract's own
+    /// survivors: every prefix-tagged shape and every shape whose name could be owned
+    /// but whose alternative text is blank. A shape with an owned-looking name and a
+    /// user description is omitted, because the classifier must never consider it.
+    /// </para>
     /// </remarks>
     /// <param name="worksheet">The worksheet that carries the chart.</param>
-    /// <returns>The shape names in collection order, or an empty list.</returns>
-    private static List<string> FindShapesThatCannotBeProvedOwned(Excel.Worksheet worksheet)
+    /// <param name="damaged">Receives the damaged shape names in collection order.</param>
+    /// <param name="observations">Receives every duplicate-proof observation in collection order.</param>
+    private static void ScanShapes(
+        Excel.Worksheet worksheet,
+        List<string> damaged,
+        List<ShapeOwnershipObservation> observations)
     {
-        List<string> damaged = [];
         Excel.Shapes shapes = worksheet.Shapes;
         int count = shapes.Count;
         for (int index = 1; index <= count; index++)
         {
             Excel.Shape shape = shapes.Item(index);
             string name = shape.Name;
-            if (string.IsNullOrWhiteSpace(name) || !ExcelShapeWriter.CouldBeOwnedName(name))
+            if (string.IsNullOrWhiteSpace(name))
             {
                 continue;
             }
 
             string? alternativeText = shape.AlternativeText;
+            bool couldBeOwned = ExcelShapeWriter.CouldBeOwnedName(name);
+            bool carriesPrefix = ShapeOwnershipTag.HasOwnershipPrefix(alternativeText);
+            bool blankText = string.IsNullOrWhiteSpace(alternativeText);
+
             if (
-                string.Equals(
+                couldBeOwned
+                && !string.Equals(
                     alternativeText,
                     ShapeOwnershipTag.ForPrimitiveId(name),
                     StringComparison.Ordinal
                 )
-            )
-            {
-                continue;
-            }
-
-            if (
-                string.IsNullOrWhiteSpace(alternativeText)
-                || ShapeOwnershipTag.HasOwnershipPrefix(alternativeText)
+                && (blankText || carriesPrefix)
             )
             {
                 damaged.Add(name);
             }
-        }
 
-        return damaged;
+            if (carriesPrefix || (couldBeOwned && blankText))
+            {
+                observations.Add(new ShapeOwnershipObservation(name, alternativeText, index));
+            }
+        }
     }
 
     /// <summary>
