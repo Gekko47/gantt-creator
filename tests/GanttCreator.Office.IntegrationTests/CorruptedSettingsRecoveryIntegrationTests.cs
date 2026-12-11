@@ -269,6 +269,100 @@ public class CorruptedSettingsRecoveryIntegrationTests(ITestOutputHelper output)
         }
     }
 
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task Missing_config_is_refused_and_every_visible_cell_name_and_shape_is_unchanged()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            // This host refuses Delete() on a VeryHidden worksheet with 0x800A03EC, so the
+            // fixture steps the sheet down to Hidden first and then deletes it (measured
+            // 2026-12-11). The damaged state under test is the same: no configuration sheet.
+            Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
+            WorksheetSnapshot before = harness.Capture();
+            config.Visible = Excel.XlSheetVisibility.xlSheetHidden;
+            config.Delete();
+            WorksheetSnapshot damaged = harness.Capture();
+            Assert.DoesNotContain(
+                damaged.Sheets,
+                sheet => GanttWorkbookContract.IsConfigSheetName(sheet.Name));
+
+            ConfigIntegrityPlan plan = harness.Check();
+            _output.WriteLine($"Findings: {Describe(plan)}");
+            Assert.Contains(
+                plan.RefusedFindings,
+                finding => finding.Kind == ConfigIntegrityFindingKind.ConfigSheetMissing);
+
+            ConfigRepairOutcome outcome = harness.Repair(plan, confirmed: true);
+            Assert.Equal(ConfigRepairRefusalReason.PlanRefused, outcome.Refusal);
+
+            WorksheetSnapshot after = harness.Capture();
+
+            // The sheet list itself legitimately lost one entry to the fixture, so the
+            // pre-deletion capture is compared without the configuration sheet: every
+            // remaining cell, table, shape geometry, and sheet-scoped name must be identical.
+            WorksheetSnapshot visibleBefore = before with
+            {
+                Sheets = before.Sheets
+                    .Where(sheet => !GanttWorkbookContract.IsConfigSheetName(sheet.Name))
+                    .ToList(),
+            };
+            WorksheetSnapshotReader.AssertVisibleDataEqual(visibleBefore, after);
+
+            // The post-deletion capture also pins the workbook-scoped names, which the
+            // visible-data comparison deliberately ignores because a repair may recreate them.
+            WorksheetSnapshotReader.AssertEqual(damaged, after);
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Trait("Category", "OfficeIntegration")]
+    [Fact]
+    public async Task A_protected_target_refuses_with_zero_mutations()
+    {
+        var harness = new Harness();
+        try
+        {
+            await harness.StartAsync().ConfigureAwait(true);
+
+            // A password the add-in does not have is the protection the release window cannot
+            // release, which is the TargetProtected path (ADR-0011 amendment 2026-11-21).
+            const string Password = "r9.3-unknown-password";
+            Excel.Worksheet gantt = FindSheet(harness.Workbook, GanttWorkbookContract.GanttSheetLabel);
+            gantt.Activate();
+            gantt.Protect(Password, true, true);
+            Assert.True(gantt.ProtectContents);
+            WorksheetSnapshot protectedState = harness.Capture();
+
+            try
+            {
+                ConfigIntegrityPlan plan = harness.Check();
+                _output.WriteLine($"Findings: {Describe(plan)}");
+                Assert.Empty(plan.RefusedFindings);
+
+                ConfigRepairOutcome outcome = harness.Repair(plan, confirmed: true);
+                Assert.Equal(ConfigRepairRefusalReason.TargetProtected, outcome.Refusal);
+
+                Assert.True(gantt.ProtectContents);
+                WorksheetSnapshotReader.AssertEqual(protectedState, harness.Capture());
+            }
+            finally
+            {
+                gantt.Unprotect(Password);
+            }
+        }
+        finally
+        {
+            await harness.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
     private static string Describe(ConfigIntegrityPlan plan) =>
         string.Join(
             ", ",

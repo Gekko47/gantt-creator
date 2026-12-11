@@ -35,6 +35,10 @@ $workbook = $null
 $result = [ordered]@{
     excelVersion = ''
     excelBuild = ''
+    configVeryHiddenDeleteRefused = $false
+    configVeryHiddenHresult = ''
+    configVeryHiddenMessage = ''
+    configDeletePath = ''
     configDeleted = $false
     configHresult = ''
     configMessage = ''
@@ -64,17 +68,34 @@ try {
         [System.Reflection.Missing]::Value,
         [System.Reflection.Missing]::Value)
     $config.Name = '_GanttCreatorConfig'
-    # xlSheetVeryHidden
-    $config.Visible = -1
+    # xlSheetVeryHidden (= 2; -1 is xlSheetVisible and would measure the wrong state).
+    $config.Visible = 2
 
     try {
         $config.Delete()
         $result.configDeleted = $true
+        $result.configDeletePath = 'very-hidden'
     }
     catch {
         $failure = $_.Exception
-        $result.configHresult = '0x{0:X8}' -f $failure.HResult
-        $result.configMessage = $failure.Message
+        $result.configVeryHiddenDeleteRefused = $true
+        $result.configVeryHiddenHresult = '0x{0:X8}' -f $failure.HResult
+        $result.configVeryHiddenMessage = $failure.Message
+
+        # Measured on this host: Excel refuses deleting a VeryHidden worksheet. Step it
+        # down to Hidden (xlSheetHidden, still invisible to the user) and retry; the
+        # workbook then reaches the same missing-configuration state the fixture needs.
+        $config.Visible = 0
+        try {
+            $config.Delete()
+            $result.configDeleted = $true
+            $result.configDeletePath = 'hidden-then-delete'
+        }
+        catch {
+            $failure = $_.Exception
+            $result.configHresult = '0x{0:X8}' -f $failure.HResult
+            $result.configMessage = $failure.Message
+        }
     }
 
     $visible = $workbook.Worksheets.Item(1)
