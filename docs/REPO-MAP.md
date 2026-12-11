@@ -391,6 +391,25 @@ node-reuse path-map variance). Tests: `scripts/build-release.Tests.ps1`,
 `test-scripts.ps1`). The measured record and the open human-host load step
 are [`docs/evidence/R10.2-release-packaging-record.md`](evidence/R10.2-release-packaging-record.md).
 
+**R10.3 entry points (2026-12-11).** `scripts/sign-release.ps1` is the
+secret-free Authenticode signing hook: environment-injected certificate
+(`-CertificatePath`/`GANTTCREATOR_SIGNING_PFX_PATH`, password via
+`-CertificatePassword`/`GANTTCREATOR_SIGNING_PFX_PASSWORD`, never written
+to disk or evidence), `-AllowUnsigned` unsigned record (exit 0; exit 1
+without), unloadable certificate exit 2, release mode (no
+`-AllowUntrustedChain`) requiring a timestamp server (exit 1),
+sign/verify failure exit 3, and `signing.json` evidence (default
+`scripts/_artifacts/release-manifest/signing.json`) consumed by R10.5/R10.8;
+the final R10.2 `checksums.sha256` is written after signing. The tool is
+the built-in `Set-AuthenticodeSignature`/`Get-AuthenticodeSignature` pair
+(`signtool.exe` is not installed and not used); the `.xll` route is
+`direct` on the reference host (Step-0 probe, 2026-12-11) with the
+`.dll`-staging fallback retained. Tests:
+`scripts/sign-release.Tests.ps1` (7 facts, discovered by
+`test-scripts.ps1`). The probe record, the open human-host load step and
+the public Trust Center gate blocked on the deferred certificate
+(D-G5/L22) are [`docs/evidence/R10.3-signed-load.md`](evidence/R10.3-signed-load.md).
+
 **R8.9a entry points (2026-11-26).** `src/GanttCreator.Core/ConfigIntegrity/AdditiveSchemaUpgrade.cs` is the pure gate for a one-step, settings-only schema bump: a stored version exactly one behind whose key list is an exact prefix of `GanttCatalogues.Settings` plans the appended rows, and every other shape is refused (ADR-0073). `IConfigCatalogueReader.ObserveSchema`/`ExcelConfigCatalogueReader.ObserveSchema` read the stored version and settings keys without validating the catalogue, and `ExcelConfigIntegrityChecker` turns a successful plan into `SchemaVersionOlderAdditive` (AutoRepair); structural damage stays `SchemaVersionOlder`/`CatalogueHashMismatch`. `IConfigCatalogueWriter.UpgradeAdditiveSchema`/`ExcelConfigCatalogueWriter.UpgradeAdditiveSchema` append the defaults and rewrite only `tblGanttSettings` and `tblGanttConfig` under one guard, preserving `tblGanttMetrics`, `tblGanttStyles`, present values and the workbook ID; `ExcelConfigRepairer` routes the additive finding there instead of the full catalogue write. `SchemaVersionMismatchMessage` names Repair, not Initialise. Tests: `AdditiveSchemaUpgradeTests`, the additive fact in `ConfigIntegrityCheckerTests`, the narrow-writer routing fact in `ConfigRepairerTests`, the preservation and idempotence fact in `ConfigCatalogueWriterTests`, and the updated `GanttSchemaVersionTests`, `GanttConfigCatalogueTests` and `SchemaVersionMismatchMessageTests`.
 
 Read the [implementation-guide manifest](work-items/IMPLEMENTATION-PLAN.md), the current [work item](work-items/), and [STATUS](STATUS.md); use scoped live symbol queries, narrowing truncated results. A symbol outline is only a locator, treat it as navigation aid, not as compiler or reference evidence — verify any finding against current source.
