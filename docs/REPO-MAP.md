@@ -375,6 +375,22 @@ code reads the matrix. The record-step evidence record is
 [`docs/evidence/R10.1-supported-office-matrix-record.md`](evidence/R10.1-supported-office-matrix-record.md),
 where the human-host step stays `Not recorded — human host`.
 
+**R10.2 entry points (2026-12-11).** `scripts/build-release.ps1` and
+`scripts/publish-addin.ps1` accept `-Version` (the three version properties
+via `scripts/release-version.ps1`, which also owns the trailing-separator
+normalisation) and `-DryRun`; `build-release.ps1 -OutputPath` passes
+`ExcelDnaPublishPath` because Excel-DNA packs at build time.
+`scripts/compare-release-builds.ps1` is the two-clean-build determinism
+harness (clean-tree and `0.0.0` refusals, exact-path allowlist at
+`docs/evidence/R10.2-variance-allowlist.json`, manifest via
+`scripts/write-checksum-manifest.ps1`); it shuts the build servers down
+before arm A and invokes the build/publish scripts as subprocesses (measured
+node-reuse path-map variance). Tests: `scripts/build-release.Tests.ps1`,
+`scripts/publish-addin.Tests.ps1`, `scripts/write-checksum-manifest.Tests.ps1`,
+`scripts/compare-release-builds.Tests.ps1` (27 facts, discovered by
+`test-scripts.ps1`). The measured record and the open human-host load step
+are [`docs/evidence/R10.2-release-packaging-record.md`](evidence/R10.2-release-packaging-record.md).
+
 **R8.9a entry points (2026-11-26).** `src/GanttCreator.Core/ConfigIntegrity/AdditiveSchemaUpgrade.cs` is the pure gate for a one-step, settings-only schema bump: a stored version exactly one behind whose key list is an exact prefix of `GanttCatalogues.Settings` plans the appended rows, and every other shape is refused (ADR-0073). `IConfigCatalogueReader.ObserveSchema`/`ExcelConfigCatalogueReader.ObserveSchema` read the stored version and settings keys without validating the catalogue, and `ExcelConfigIntegrityChecker` turns a successful plan into `SchemaVersionOlderAdditive` (AutoRepair); structural damage stays `SchemaVersionOlder`/`CatalogueHashMismatch`. `IConfigCatalogueWriter.UpgradeAdditiveSchema`/`ExcelConfigCatalogueWriter.UpgradeAdditiveSchema` append the defaults and rewrite only `tblGanttSettings` and `tblGanttConfig` under one guard, preserving `tblGanttMetrics`, `tblGanttStyles`, present values and the workbook ID; `ExcelConfigRepairer` routes the additive finding there instead of the full catalogue write. `SchemaVersionMismatchMessage` names Repair, not Initialise. Tests: `AdditiveSchemaUpgradeTests`, the additive fact in `ConfigIntegrityCheckerTests`, the narrow-writer routing fact in `ConfigRepairerTests`, the preservation and idempotence fact in `ConfigCatalogueWriterTests`, and the updated `GanttSchemaVersionTests`, `GanttConfigCatalogueTests` and `SchemaVersionMismatchMessageTests`.
 
 Read the [implementation-guide manifest](work-items/IMPLEMENTATION-PLAN.md), the current [work item](work-items/), and [STATUS](STATUS.md); use scoped live symbol queries, narrowing truncated results. A symbol outline is only a locator, treat it as navigation aid, not as compiler or reference evidence — verify any finding against current source.

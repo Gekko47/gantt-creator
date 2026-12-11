@@ -19,17 +19,53 @@
     so a recycled PID or a user-owned Excel is never touched; anything not
     positively identified is skipped.
 
-    Exit 0 on clean; the dotnet exit code on failure.
+    R10.2: `-Version` stamps the same three version properties as
+    build-release.ps1 (via scripts/release-version.ps1); `-OutputPath`
+    passes `-p:PublishDir` with the trailing separator the SDK requires
+    (a missing separator is added exactly once); `-DryRun` prints the
+    resolved `dotnet publish` argument list to the pipeline and exits 0
+    without the Office sweep and without invoking dotnet -- it is the
+    test seam for the property mapping. `-SkipOfficeSweep` skips only
+    the stale-process sweep (the determinism harness's local
+    convenience). A malformed `-Version` exits 2. Without `-Version`
+    and `-OutputPath` the command is unchanged.
+
+    Exit 0 on clean; the dotnet exit code on failure; 2 on a bad version.
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    [string]$Version       = '',
+    [string]$OutputPath    = '',
+    [switch]$DryRun,
+    [switch]$SkipOfficeSweep
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
+
+. (Join-Path $PSScriptRoot 'release-version.ps1')
+
+$dotnetArgs = @('publish', 'src/GanttCreator.AddIn/GanttCreator.AddIn.csproj', '-c', $Configuration, '--no-build')
+if ($Version) {
+    try {
+        $releaseVersion = Get-ReleaseVersionProperties -Version $Version
+    } catch {
+        Write-Error $_.Exception.Message -ErrorAction Continue
+        exit 2
+    }
+    $dotnetArgs += $releaseVersion.Properties
+}
+if ($OutputPath) {
+    $dotnetArgs += "-p:PublishDir=$(Resolve-PublishDir -OutputPath $OutputPath)"
+}
+
+if ($DryRun) {
+    Write-Output "dotnet $($dotnetArgs -join ' ')"
+    exit 0
+}
 
 function Read-OwnedPidManifest {
     <#
@@ -88,7 +124,7 @@ function Test-ManifestProcessIdentity {
 }
 
 $ownedPidsPath = Join-Path $PSScriptRoot '_artifacts\office-evidence\owned-office-pids.json'
-$staleManifest = Read-OwnedPidManifest $ownedPidsPath
+$staleManifest = if ($SkipOfficeSweep) { @{} } else { Read-OwnedPidManifest $ownedPidsPath }
 if ($staleManifest.Count -gt 0) {
     $cleared = 0
     foreach ($processId in @($staleManifest.Keys)) {
@@ -107,5 +143,5 @@ if ($staleManifest.Count -gt 0) {
     }
 }
 
-dotnet publish src/GanttCreator.AddIn/GanttCreator.AddIn.csproj -c $Configuration --no-build
+dotnet @dotnetArgs
 exit $LASTEXITCODE
