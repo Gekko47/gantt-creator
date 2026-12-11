@@ -651,11 +651,15 @@ Goal: make normal failures safe and the transition from the macro tool understan
 >
 > - **R9.6 is deprecated (owner ruling 2026-12-11).** Legacy mapping is no longer required: the live walkthrough and the definition-of-done rows are waived, no further work is required, and the guide, fixture and document tests are retained pending a separate removal decision. R9.6 is excluded from the Phase 9 exit; the exit demonstration is unchanged and does not depend on it.
 >
+> - **Phase 9 is closed by owner ruling 2026-12-11.** The owner ruled to accept the remaining R9 items and move to completing the R10 items. R9.6 was deprecated earlier the same day (`58bb9bdc`). The three remaining human-judgement rows are accepted without the human observation — a waiver, not evidence: R9.5 Observations 2–7 (keyboard traversal, confirmation-dialog, screen-reader and high-contrast rows; Observation 1's environment rows were measured in `e7f9409f`), R9.8's disconnected-machine acceptance run, and R9.1's live cancel (the owner observed the progress window load but it closed before interaction). Each evidence file carries a dated acceptance note at its top and its recorded `Not recorded` text is kept intact. No observation is claimed for any waived row.
+>
 > **Prior Phase 9 notes (revision 4):**
 > - **R9.2** is landed early in part: `RollingLog`, `Redactor`, and `IRollingLog` shipped in R0.8 with privacy tests. The row adds structured diagnostics for real command flows and verifies redaction against them; it does not re-create the abstractions.
 > - **R9.3** consumes the R2.10 integrity/safe-repair workflow. It verifies end-to-end recovery from synthetic damage and must not re-specify the repair policy.
 
 Exit demonstration: forced failures at worksheet, clipboard, PowerPoint, and file stages leave the workbook usable, Office state restored, temporary artifacts removed, and diagnostics actionable.
+
+**Phase 9 exit — satisfied by owner ruling 2026-12-11, not by fabricated evidence.** The exit demonstration above is accepted as satisfied by that ruling together with the recorded agent-side and live evidence for R9.2, R9.3, R9.4 and R9.7 and the waived rows noted above (R9.1 live cancel, R9.5 Observations 2–7, R9.8 disconnected-machine run; R9.6 deprecated). No waived observation is claimed as performed.
 
 ## Phase 10 — packaging and release-candidate checkpoint
 
