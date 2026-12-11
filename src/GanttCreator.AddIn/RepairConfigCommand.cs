@@ -233,7 +233,7 @@ internal static class RepairConfigCommand
         }
 
         // The full integrity outcome: the raw findings with each proven duplicate's report-only
-        // finding removed by exact ShapeName, plus one OwnedShapeDuplicate finding per duplicate.
+        // finding removed by exact collection index, plus one OwnedShapeDuplicate finding per duplicate.
         ConfigIntegrityPlan plan = BuildFullPlan(rawPlan, assessment);
 
         if (plan.Findings.Count == 0)
@@ -303,7 +303,8 @@ internal static class RepairConfigCommand
         }
 
         // Only after the repairer succeeds and the user confirmed: delete each proven duplicate
-        // in ordinal order through the narrowly scoped port. A refusal is traced and the next
+        // in descending collection-index order through the narrowly scoped port, so an earlier
+        // delete never shifts a pending target's index. A refusal is traced and the next
         // duplicate is still attempted; already deleted duplicates stay deleted (no rollback).
         int duplicatesRemoved = confirmedRepair
             ? DeleteProvenDuplicates(assessment, shapeWriter, trace)
@@ -347,19 +348,21 @@ internal static class RepairConfigCommand
         ConfigIntegrityPlan rawPlan,
         ShapeOwnershipAssessment assessment)
     {
-        HashSet<string> provenDuplicates = new(StringComparer.Ordinal);
+        // Exact collection-index identity, never the name: the host preserves a custom name
+        // through copy/paste, so a same-name damaged shape at another index is not the proven
+        // duplicate and must keep its Refuse finding. Never parsing Detail text either.
+        HashSet<int> provenDuplicateIndexes = [];
         foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates)
         {
-            _ = provenDuplicates.Add(duplicate.ShapeName);
+            _ = provenDuplicateIndexes.Add(duplicate.CollectionIndex);
         }
 
         List<ConfigIntegrityFinding> findings = [];
         foreach (ConfigIntegrityFinding finding in rawPlan.Findings)
         {
-            // Exact ordinal ShapeName equality, never parsing Detail text.
             bool excluded = finding.Kind == ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag
-                && finding.ShapeName is { } shapeName
-                && provenDuplicates.Contains(shapeName);
+                && finding.ShapeCollectionIndex is { } collectionIndex
+                && provenDuplicateIndexes.Contains(collectionIndex);
             if (!excluded)
             {
                 findings.Add(finding);
@@ -379,7 +382,8 @@ internal static class RepairConfigCommand
     }
 
     /// <summary>
-    /// Deletes every proven duplicate through the shape port, in the assessment's ordinal order.
+    /// Deletes every proven duplicate through the shape port, in descending collection-index
+    /// order so an earlier delete never shifts a pending target's index.
     /// </summary>
     /// <param name="assessment">The proven duplicates.</param>
     /// <param name="shapeWriter">The shape port; non-null because the caller guarded it.</param>
@@ -391,7 +395,8 @@ internal static class RepairConfigCommand
         Action<string>? trace)
     {
         int removed = 0;
-        foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates)
+        foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates
+            .OrderByDescending(d => d.CollectionIndex))
         {
             // Positional identity: the host preserves a custom name through copy/paste, so the
             // duplicate is identified by its collection index and the survivor by the lower one.

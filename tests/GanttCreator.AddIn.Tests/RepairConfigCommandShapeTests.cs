@@ -22,11 +22,12 @@ public sealed class RepairConfigCommandShapeTests
     private static ShapeOwnershipObservation Copied(string name = Duplicate) =>
         new(name, _survivorTag, 2);
 
-    private static ConfigIntegrityFinding DamagedFinding(string name) =>
+    private static ConfigIntegrityFinding DamagedFinding(string name, int collectionIndex) =>
         new(
             ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag,
             "damaged",
-            ShapeName: name);
+            ShapeName: name,
+            ShapeCollectionIndex: collectionIndex);
 
     private static ConfigIntegrityCheckOutcome Check(
         IReadOnlyList<ConfigIntegrityFinding>? findings = null,
@@ -45,7 +46,7 @@ public sealed class RepairConfigCommandShapeTests
     }
 
     private static ConfigIntegrityCheckOutcome DuplicateOnly() =>
-        Check([DamagedFinding(Duplicate)], [Surviving(), Copied()]);
+        Check([DamagedFinding(Duplicate, 2)], [Surviving(), Copied()]);
 
     [Fact]
     public void A_refused_configuration_plan_stops_before_any_shape_call()
@@ -54,7 +55,7 @@ public sealed class RepairConfigCommandShapeTests
         _ = checker.Setup(c => c.Check()).Returns(
             Check(
                 [
-                    DamagedFinding(Duplicate),
+                    DamagedFinding(Duplicate, 2),
                     new ConfigIntegrityFinding(ConfigIntegrityFindingKind.SecondHelperSheet, "extra"),
                 ],
                 [Surviving(), Copied()]));
@@ -180,7 +181,7 @@ public sealed class RepairConfigCommandShapeTests
     {
         var checker = new Mock<IConfigIntegrityChecker>();
         _ = checker.Setup(c => c.Check()).Returns(
-            Check([DamagedFinding(Duplicate)], [new ShapeOwnershipObservation(Duplicate, string.Empty, 1)]));
+            Check([DamagedFinding(Duplicate, 1)], [new ShapeOwnershipObservation(Duplicate, string.Empty, 1)]));
         var repairer = new Mock<IConfigRepairer>(MockBehavior.Strict);
         var port = new Mock<IShapeWritePort>(MockBehavior.Strict);
         var messages = new List<string>();
@@ -266,7 +267,7 @@ public sealed class RepairConfigCommandShapeTests
         var checker = new Mock<IConfigIntegrityChecker>();
         _ = checker.Setup(c => c.Check()).Returns(
             Check(
-                [DamagedFinding(Duplicate), DamagedFinding(SecondDuplicate)],
+                [DamagedFinding(Duplicate, 2), DamagedFinding(SecondDuplicate, 3)],
                 [Surviving(), Copied(), new ShapeOwnershipObservation(SecondDuplicate, _survivorTag, 3)]));
         var port = new Mock<IShapeWritePort>();
         _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
@@ -361,6 +362,82 @@ public sealed class RepairConfigCommandShapeTests
 
         port.Verify(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag), Times.Once);
         Assert.Equal(RepairConfigCommand.NothingToRepairMessage, messages[^1]);
+    }
+
+    [Fact]
+    public void A_same_name_damaged_shape_keeps_its_refuse_finding_and_blocks_all_mutation()
+    {
+        // Survivor X at 1, proven copy X at 2 (same name, survivor tag), damaged X at 3
+        // (blank text). Only index 2 may be excluded; index 3 keeps its Refuse finding, so
+        // the plan refuses and neither the repairer nor the shape port is ever called.
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(
+            Check(
+                [DamagedFinding(Survivor, 2), DamagedFinding(Survivor, 3)],
+                [
+                    Surviving(),
+                    new ShapeOwnershipObservation(Survivor, _survivorTag, 2),
+                    new ShapeOwnershipObservation(Survivor, string.Empty, 3),
+                ]));
+        var repairer = new Mock<IConfigRepairer>(MockBehavior.Strict);
+        var port = new Mock<IShapeWritePort>(MockBehavior.Strict);
+        var messages = new List<string>();
+        int confirmations = 0;
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => { confirmations++; return true; },
+            messages.Add,
+            shapeWriter: port.Object,
+            currentScenePrimitiveIds: () => Scene(Survivor));
+
+        Assert.Contains("1 refused", Assert.Single(messages), StringComparison.Ordinal);
+        Assert.Equal(0, confirmations);
+        repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), It.IsAny<bool>()), Times.Never);
+        port.Verify(
+            p => p.DeleteDuplicateOwnedShape(
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<string>(),
+                It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void Two_proven_duplicates_of_one_survivor_are_deleted_in_descending_index_order()
+    {
+        const string SecondDuplicate = "1:Bar (3)";
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(
+            Check(
+                [DamagedFinding(Duplicate, 2), DamagedFinding(SecondDuplicate, 3)],
+                [Surviving(), Copied(), new ShapeOwnershipObservation(SecondDuplicate, _survivorTag, 3)]));
+        var port = new Mock<IShapeWritePort>();
+        var deletedIndexes = new List<int>();
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<string>(),
+                It.IsAny<string>()))
+            .Callback<int, int, string, string>((index, _, _, _) => deletedIndexes.Add(index))
+            .Returns(ShapeWriteOutcome.Ok());
+        var messages = new List<string>();
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            NoOpRepairer().Object,
+            _ => true,
+            messages.Add,
+            shapeWriter: port.Object,
+            currentScenePrimitiveIds: () => Scene(Survivor));
+
+        // Descending: deleting index 3 first never shifts the pending index-2 target.
+        Assert.Equal([3, 2], deletedIndexes);
+        Assert.Contains(
+            "2 duplicate chart shape(s) removed.",
+            Assert.Single(messages),
+            StringComparison.Ordinal);
     }
 
     [Fact]

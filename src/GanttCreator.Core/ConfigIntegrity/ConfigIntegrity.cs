@@ -180,16 +180,22 @@ public static class SchemaVersionMismatchMessage
 /// <param name="TableName">The affected configuration table, when applicable.</param>
 /// <param name="RowNumber">The affected visible-table row, when applicable.</param>
 /// <param name="ShapeName">
-/// The exact worksheet shape name the finding is about, when applicable. R9.4 compares this
-/// value ordinally to exclude a proven duplicate's report-only finding; parsing
-/// <paramref name="Detail"/> is never the exclusion rule.
+/// The exact worksheet shape name the finding is about, when applicable. The name alone never
+/// identifies a shape for exclusion: the host preserves a custom name through copy/paste, so
+/// several shapes can share it.
+/// </param>
+/// <param name="ShapeCollectionIndex">
+/// The shape's 1-based position in the worksheet's collection, when applicable. R9.4 excludes a
+/// proven duplicate's report-only finding by this exact index, never by name and never by parsing
+/// <paramref name="Detail"/>.
 /// </param>
 public sealed record ConfigIntegrityFinding(
     ConfigIntegrityFindingKind Kind,
     string Detail,
     string? TableName = null,
     int? RowNumber = null,
-    string? ShapeName = null
+    string? ShapeName = null,
+    int? ShapeCollectionIndex = null
 );
 
 /// <summary>The immutable, deterministic repair plan derived from findings.</summary>

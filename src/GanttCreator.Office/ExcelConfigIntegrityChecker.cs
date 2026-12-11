@@ -185,20 +185,24 @@ public class ExcelConfigIntegrityChecker(
                 // ours would breach the unowned-content invariant. The repair matrix
                 // for ownership damage is R9.4's, and it consumes this finding rather
                 // than re-detecting the same state: the finding now carries the exact
-                // shape name so the command can exclude only a strictly proven copy.
+                // shape name and collection index so the command can exclude only a
+                // strictly proven copy. The index is the identity: the host preserves
+                // a custom name through copy/paste, so a same-name damaged shape at a
+                // different index must keep its finding.
                 //
-                // One scan produces both the damaged names and the observations the
+                // One scan produces both the damaged shapes and the observations the
                 // duplicate classifier consumes, so the two can never disagree about
                 // which shapes the host holds or in what order.
-                List<string> damagedShapes = [];
+                List<(string Name, int CollectionIndex)> damagedShapes = [];
                 ScanShapes(gantt, damagedShapes, shapeObservations);
-                foreach (string orphanedShape in damagedShapes)
+                foreach ((string orphanedShape, int collectionIndex) in damagedShapes)
                 {
                     findings.Add(
                         new ConfigIntegrityFinding(
                             ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag,
                             $"The shape named '{orphanedShape}' on worksheet '{gantt.Name}' is named like one the add-in creates, but its ownership tag is missing or does not match that name. A shape without a matching tag cannot be proved owned, so the add-in never deletes it; this state is reported and never repaired automatically.",
-                            ShapeName: orphanedShape
+                            ShapeName: orphanedShape,
+                            ShapeCollectionIndex: collectionIndex
                         )
                     );
                 }
@@ -536,11 +540,11 @@ public class ExcelConfigIntegrityChecker(
     /// </para>
     /// </remarks>
     /// <param name="worksheet">The worksheet that carries the chart.</param>
-    /// <param name="damaged">Receives the damaged shape names in collection order.</param>
+    /// <param name="damaged">Receives the damaged shapes (name and collection index) in collection order.</param>
     /// <param name="observations">Receives every duplicate-proof observation in collection order.</param>
     private static void ScanShapes(
         Excel.Worksheet worksheet,
-        List<string> damaged,
+        List<(string Name, int CollectionIndex)> damaged,
         List<ShapeOwnershipObservation> observations)
     {
         Excel.Shapes shapes = worksheet.Shapes;
@@ -569,7 +573,7 @@ public class ExcelConfigIntegrityChecker(
                 && (blankText || carriesPrefix)
             )
             {
-                damaged.Add(name);
+                damaged.Add((name, index));
             }
 
             if (carriesPrefix || (couldBeOwned && blankText))
