@@ -2,7 +2,7 @@
 
 **Status**: R9.6 manual mapping. This page documents **manual recreation** only.
 There is no automatic legacy import, macro, script or API, and none is implied.
-The guide lives at this fixed home as required by
+The guide lives at this fixed home as fixed by
 [R9.6](work-items/R9.6-legacy-mapping-docs.md); the schema and Type facts it
 states are pinned by
 [`LegacyMappingDocumentTests`](../tests/GanttCreator.Core.Tests/LegacyMappingDocumentTests.cs).
@@ -191,7 +191,7 @@ columns stay blank as the 18-row table states.
 
 ## Live walkthrough
 
-The human-host record required by R9.6 is
+The human-host record for R9.6 is
 [`docs/evidence/R9.6-legacy-mapping-walkthrough.md`](evidence/R9.6-legacy-mapping-walkthrough.md).
-It is a template until a human follows this procedure on a copied synthetic
-workbook; no live result is claimed here.
+It is retained for history: the owner ruling of 2026-12-11 deprecated R9.6 and
+waived the live walkthrough, so no live result is claimed here.
