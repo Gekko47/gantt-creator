@@ -161,12 +161,16 @@ public sealed class ConfigIntegrityPlanTests
     [InlineData(GanttCatalogues.TypesTableName, ConfigRepairClassification.AutoRepair)]
     [InlineData(GanttCatalogues.MetricsTableName, ConfigRepairClassification.AutoRepair)]
     [InlineData(GanttCatalogues.StylesTableName, ConfigRepairClassification.ConfirmRequired)]
+    [InlineData(GanttCatalogues.SettingsTableName, ConfigRepairClassification.ConfirmRequired)]
+    [InlineData(GanttCatalogues.ChartSettingsTableName, ConfigRepairClassification.ConfirmRequired)]
+    [InlineData(GanttCatalogues.ConfigTableName, ConfigRepairClassification.ConfirmRequired)]
     public void Corrupt_catalogue_damage_is_classified_by_the_table_it_names(
         string tableName,
         ConfigRepairClassification expected)
     {
-        // The code-owned catalogues can be rebuilt from Core, so they auto-repair;
-        // the styles table carries user rows, so rebuilding it needs confirmation.
+        // The code-owned catalogues can be rebuilt from Core, so they auto-repair; the styles
+        // table carries user rows, and the settings, per-chart settings, and metadata tables
+        // are code-owned but outside the auto-repair set, so all four need confirmation.
         var finding = new ConfigIntegrityFinding(
             ConfigIntegrityFindingKind.CatalogueTableCorrupt,
             "corrupt",

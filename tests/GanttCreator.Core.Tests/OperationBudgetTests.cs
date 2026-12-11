@@ -157,6 +157,20 @@ public sealed class OperationBudgetTests
         }
     }
 
+    /// <summary>
+    /// The refusal explains what the deadline must be: the message is part of the contract,
+    /// not an empty diagnostic beside the parameter name.
+    /// </summary>
+    [Fact]
+    public void Constructor_explains_that_the_deadline_must_be_finite_and_positive()
+    {
+        ArgumentOutOfRangeException exception =
+            Assert.Throws<ArgumentOutOfRangeException>(() => new OperationBudget(TimeSpan.Zero));
+
+        Assert.Equal("deadline", exception.ParamName);
+        Assert.Contains("finite, positive duration", exception.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The infinite-timeout sentinel is negative and is refused.</summary>
     [Fact]
     public void Constructor_rejects_infinite_deadline()

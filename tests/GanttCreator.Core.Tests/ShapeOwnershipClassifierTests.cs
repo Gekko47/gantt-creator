@@ -288,16 +288,158 @@ public sealed class ShapeOwnershipClassifierTests
         Assert.Equal(0, second.DeferredDuplicateChecks);
     }
 
+    /// <summary>
+    /// An owned shape whose alternative text was cleared cannot prove a tag, so it is never a
+    /// duplicate and keeps the checker's report-only damage finding.
+    /// </summary>
+    [Fact]
+    public void An_owned_shape_with_no_alternative_text_is_reported_as_unexplained()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene(),
+            Shape("1:Bar", null, 1));
+
+        Assert.Empty(assessment.Duplicates);
+        Assert.Equal(["1:Bar"], assessment.UnexplainedDamagedNames);
+    }
+
+    /// <summary>
+    /// The prefix, not the name alone, makes a text an ownership tag: a user description
+    /// without it is neither a duplicate nor damage.
+    /// </summary>
+    [Fact]
+    public void An_owned_shape_whose_alternative_text_is_a_user_description_is_not_damaged()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene(),
+            Shape("1:Bar", "Q3 review copy", 1));
+
+        Assert.Empty(assessment.Duplicates);
+        Assert.Empty(assessment.UnexplainedDamagedNames);
+    }
+
+    /// <summary>
+    /// An empty alternative text is a blank tag rather than a user description, so the shape is
+    /// reported as unexplained damage and is never deleted.
+    /// </summary>
+    [Fact]
+    public void An_owned_shape_with_an_empty_alternative_text_is_reported_as_unexplained()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene(),
+            Shape("1:Bar", string.Empty, 1));
+
+        Assert.Empty(assessment.Duplicates);
+        Assert.Equal(["1:Bar"], assessment.UnexplainedDamagedNames);
+    }
+
+    /// <summary>
+    /// Two scene identifiers that collide on one tag cannot prove which entity a shape belongs
+    /// to, so the group stays report-only rather than becoming a duplicate.
+    /// </summary>
+    [Fact]
+    public void A_tag_two_scene_identifiers_produce_cannot_prove_a_duplicate()
+    {
+        ShapeOwnershipAssessment assessment = ShapeOwnershipClassifier.Classify(
+            [
+                Shape("1:Bar", "tag:collision", 1),
+                Shape("1:Bar (2)", "tag:collision", 2),
+            ],
+            _prefix,
+            static _ => "tag:collision",
+            IsOwnedName,
+            Scene("collision-a", "collision-b"));
+
+        Assert.Empty(assessment.Duplicates);
+    }
+
+    /// <summary>
+    /// The delete requires a strictly higher collection index: a repeated index cannot say
+    /// which of the shapes is the entity's shape, so neither may be removed.
+    /// </summary>
+    [Fact]
+    public void Two_shapes_at_the_same_collection_index_are_not_duplicates()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("1:Bar"),
+            Shape("1:Bar", TagFor("1:Bar"), 1),
+            Shape("1:Bar", TagFor("1:Bar"), 1));
+
+        Assert.Empty(assessment.Duplicates);
+    }
+
+    /// <summary>
+    /// The owned-name predicate is part of the proof: a shape outside the contract namespace is
+    /// never a duplicate, even when its text happens to be a real scene tag.
+    /// </summary>
+    [Fact]
+    public void A_non_owned_name_carrying_a_real_scene_tag_is_ignored()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("Plan Q3"),
+            Shape("Plan Q3", TagFor("Plan Q3"), 1),
+            Shape("Plan Q3 (2)", TagFor("Plan Q3"), 2));
+
+        Assert.Empty(assessment.Duplicates);
+        Assert.Empty(assessment.UnexplainedDamagedNames);
+    }
+
+    /// <summary>
+    /// The duplicate order is shape name first, then collection index. The two orders disagree
+    /// here - two duplicates share a name at indices 9 and 6, and a later name sits at index 4 -
+    /// so a comparator that drops either component reports a different sequence.
+    /// </summary>
+    [Fact]
+    public void Duplicates_are_ordered_by_name_then_index_when_the_two_orders_disagree()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("A:Bar", "B:Bar", "C:Bar"),
+            Shape("A:Bar", TagFor("A:Bar"), 8),
+            Shape("Dup:Shape", TagFor("A:Bar"), 9),
+            Shape("B:Bar", TagFor("B:Bar"), 5),
+            Shape("Dup:Shape", TagFor("B:Bar"), 6),
+            Shape("C:Bar", TagFor("C:Bar"), 3),
+            Shape("Other:Shape", TagFor("C:Bar"), 4));
+
+        Assert.Equal(
+            [6, 9, 4],
+            assessment.Duplicates.Select(duplicate => duplicate.CollectionIndex));
+    }
+
+    /// <summary>
+    /// The unexplained names are ordered by name, not by observation order or collection index:
+    /// the observations arrive C, A, B at indices 1, 2, 3.
+    /// </summary>
+    [Fact]
+    public void Unexplained_names_are_ordered_by_name_then_index_when_the_two_orders_disagree()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene(),
+            Shape("C:Missing", string.Empty, 1),
+            Shape("A:Missing", string.Empty, 2),
+            Shape("B:Missing", string.Empty, 3));
+
+        Assert.Equal(
+            ["A:Missing", "B:Missing", "C:Missing"],
+            assessment.UnexplainedDamagedNames);
+    }
+
     [Fact]
     public void Classify_rejects_null_observations()
     {
-        _ = Assert.Throws<ArgumentNullException>(() =>
+        // The parameter name is asserted, not just the exception type: with the guard removed,
+        // the collection-expression spread throws ArgumentNullException for a different
+        // parameter, so a type-only assertion passes and the guard can be deleted with every
+        // test still green (the same measured failure ConfigIntegrityPlanTests documents).
+        ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(() =>
             ShapeOwnershipClassifier.Classify(
                 null!,
                 _prefix,
                 TagFor,
                 IsOwnedName,
                 Scene()));
+
+        Assert.Equal("observations", thrown.ParamName);
     }
 
     [Fact]
