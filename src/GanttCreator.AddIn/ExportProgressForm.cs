@@ -18,11 +18,22 @@ namespace GanttCreator.AddIn;
 /// <b>Cancel is a flag, not an interrupt.</b> The click handler sets a volatile
 /// flag; the export's budget reads it at its next checkpoint. Both run on the
 /// Excel STA, so the volatile write/read is a barrier, not a cross-thread claim.
+/// The handler also disables the button and renames it, so the click is visibly
+/// registered while the current step finishes. <see cref="Form.CancelButton"/> is the
+/// Cancel button, so Escape reaches the same handler.
+/// </para>
+/// <para>
+/// <b>Paint is forced by the caller.</b> The command calls <see cref="Control.Refresh"/>
+/// after showing the form and at the start of every chunk; without it the STA
+/// stays inside long render/encode steps and the client area is erased but
+/// never repainted (the live blank-dialog defect).
 /// </para>
 /// </remarks>
 internal sealed class ExportProgressForm : Form, IExportProgressView
 {
     private volatile bool _cancelRequested;
+
+    private readonly Label _message;
 
     /// <summary>Creates the form; it is not shown until <see cref="Form.Show"/>.</summary>
     [SuppressMessage(
@@ -40,7 +51,7 @@ internal sealed class ExportProgressForm : Form, IExportProgressView
         ShowInTaskbar = false;
         ClientSize = new Size(336, 96);
 
-        Label message = new()
+        _message = new Label
         {
             Text = "Rendering the chart. Press Cancel to stop.",
             AutoSize = false,
@@ -55,12 +66,40 @@ internal sealed class ExportProgressForm : Form, IExportProgressView
             Location = new Point(232, 56),
             Size = new Size(88, 28),
         };
-        cancel.Click += (_, _) => _cancelRequested = true;
+        cancel.Click += (_, _) =>
+        {
+            _cancelRequested = true;
+            cancel.Enabled = false;
+            cancel.Text = "Cancelling...";
+            _message.Text = "Cancelling. The current step finishes first.";
+        };
+        CancelButton = cancel;
 
-        Controls.Add(message);
+        Controls.Add(_message);
         Controls.Add(cancel);
     }
 
     /// <inheritdoc />
     public bool CancelRequested => _cancelRequested;
+
+    /// <inheritdoc />
+    public void SetStage(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!IsDisposed)
+        {
+            _message.Text = message;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _message?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
 }

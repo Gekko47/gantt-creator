@@ -92,6 +92,18 @@ internal interface IExportProgressView
     /// <summary>Shows the affordance without blocking the caller.</summary>
     void Show();
 
+    /// <summary>
+    /// Forces an immediate repaint. The command calls this after showing the
+    /// form and at the start of every chunk, because the STA otherwise stays
+    /// inside long render/encode steps and the client area is erased but
+    /// never repainted.
+    /// </summary>
+    void Refresh();
+
+    /// <summary>Names the current stage on the affordance.</summary>
+    /// <param name="message">The one-line stage sentence.</param>
+    void SetStage(string message);
+
     /// <summary>Closes the affordance; safe on every terminal arm.</summary>
     void Close();
 }
@@ -707,6 +719,9 @@ internal static class ExportPngCommand
                 try
                 {
                     candidate.Show();
+                    // Force the first paint now: the session build and the first
+                    // chunk run before Excel's loop can paint the client area.
+                    candidate.Refresh();
                     progressView = candidate;
                 }
                 catch (InvalidOperationException ex)
@@ -737,6 +752,7 @@ internal static class ExportPngCommand
         {
             if (runRequest.Target == PngExportTarget.File)
             {
+                progressView?.SetStage("Saving the PNG...");
                 PngWriteOutcome written;
                 using (stageBoundary?.EnterStage("export.write"))
                 {
@@ -787,6 +803,19 @@ internal static class ExportPngCommand
             }
 
             // Clipboard target (D8): place the complete encode and verify the formats read back.
+            // The checkpoint honours a cancel pressed during the encode; without it
+            // that cancel was silently ignored and success was reported.
+            OperationCheckpointResult clipboardCheckpoint = budget.Checkpoint("png.clipboard.before");
+            if (clipboardCheckpoint.ShouldAbort)
+            {
+                Complete(
+                    clipboardCheckpoint.Decision == OperationCheckpointDecision.Cancelled
+                        ? ExportPngOutcome.CancelledOutcome(droppedRows)
+                        : ExportPngOutcome.TimedOutOutcome(droppedRows));
+                return;
+            }
+
+            progressView?.SetStage("Copying the PNG to the clipboard...");
             PngClipboardOutcome placed;
             using (stageBoundary?.EnterStage("export.clipboard"))
             {
@@ -825,7 +854,8 @@ internal static class ExportPngCommand
                 onEncoded: Deliver,
                 onFailed: Fail,
                 onRenderChunk: runRequest.OnRenderChunk,
-                boundary: stageBoundary ?? CommandBoundary.Instance);
+                boundary: stageBoundary ?? CommandBoundary.Instance,
+                progressView: progressView);
             return;
         }
 
@@ -895,7 +925,8 @@ internal static class ExportPngCommand
         Action<PngExportBytes> onEncoded,
         Action<ExportPngOutcome> onFailed,
         Action<int>? onRenderChunk,
-        CommandBoundary boundary)
+        CommandBoundary boundary,
+        IExportProgressView? progressView)
     {
         RasterRenderSession session;
         try
@@ -928,6 +959,9 @@ internal static class ExportPngCommand
             {
                 try
                 {
+                    // Repaint before the chunk blocks the STA again; without this
+                    // the erased client area is never repainted between chunks.
+                    progressView?.Refresh();
                     int chunkNumber = ++chunkIndex;
                     onRenderChunk?.Invoke(chunkNumber);
 
@@ -938,6 +972,7 @@ internal static class ExportPngCommand
                         return;
                     }
 
+                    progressView?.SetStage("Encoding the PNG...");
                     PngExportBytes png;
                     using (boundary.EnterStage("export.encode"))
                     {

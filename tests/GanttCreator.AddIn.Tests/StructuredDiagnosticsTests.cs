@@ -564,6 +564,14 @@ public sealed class StructuredDiagnosticsTests
 
         public void Show() => Shows++;
 
+        public void Refresh()
+        {
+        }
+
+        public void SetStage(string message)
+        {
+        }
+
         public void Close() => Closes++;
     }
 

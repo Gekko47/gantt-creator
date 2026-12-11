@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Windows.Forms;
 using GanttCreator.Core;
 using GanttCreator.Core.Scene;
 using GanttCreator.Office;
@@ -117,6 +119,9 @@ public sealed class ExportPngChunkedTests
         (RecordingProgressView View, ExportPngOutcome Outcome) success =
             RunArm(Request(scene), new RecordingContinuation());
         Assert.True(success.Outcome.Succeeded);
+        Assert.True(success.View.Refreshes >= 1);
+        Assert.Contains("Encoding the PNG...", success.View.Stages);
+        Assert.Contains("Saving the PNG...", success.View.Stages);
 
         RecordingProgressView cancelView = new();
         (RecordingProgressView View, ExportPngOutcome Outcome) cancelled =
@@ -148,7 +153,63 @@ public sealed class ExportPngChunkedTests
             Assert.True(outcome.Refusal is null || outcome.Refusal == ExportPngRefusal.WriteRefused);
             Assert.Equal(1, view.Shows);
             Assert.Equal(1, view.Closes);
+            Assert.True(view.Refreshes >= 1);
         }
+    }
+
+    [Fact]
+    public void Cancelling_during_the_encode_stops_the_clipboard_delivery()
+    {
+        GanttScene scene = RectScene();
+        RecordingProgressView view = new();
+        int placed = 0;
+        ExportPngRequest request = Request(
+            scene,
+            encodeBudgeted: (result, budget) =>
+            {
+                PngExportBytes png = PngExportEncoder.Encode(result, budget);
+                view.Cancel();
+                return png;
+            }) with
+        {
+            Target = PngExportTarget.Clipboard,
+            Clipboard = _ =>
+            {
+                placed++;
+                return new PngClipboardOutcome(true, null);
+            },
+        };
+
+        (_, ExportPngOutcome outcome) = RunArm(request, new RecordingContinuation(), view);
+
+        Assert.True(outcome.Cancelled);
+        Assert.Equal(0, placed);
+    }
+
+    [Fact]
+    public void The_real_progress_form_reports_a_cancel_click_and_disables_its_button()
+    {
+        RunOnStaThread(() =>
+        {
+            using ExportProgressForm form = new();
+            form.Show();
+            Button cancel = form.Controls.OfType<Button>().Single();
+            Label message = form.Controls.OfType<Label>().Single();
+            Assert.Equal("Cancel", cancel.Text);
+            Assert.True(cancel.Enabled);
+            Assert.Same(cancel, form.CancelButton);
+
+            cancel.PerformClick();
+
+            Assert.True(form.CancelRequested);
+            Assert.False(cancel.Enabled);
+            Assert.Equal("Cancelling...", cancel.Text);
+            Assert.StartsWith("Cancelling.", message.Text, StringComparison.Ordinal);
+
+            form.SetStage("Encoding the PNG...");
+            Assert.Equal("Encoding the PNG...", message.Text);
+            form.Close();
+        });
     }
 
     [Fact]
@@ -459,15 +520,49 @@ public sealed class ExportPngChunkedTests
         }
     }
 
+    [SuppressMessage("Design", "CA1031: Do not catch general exception types",
+        Justification = "Any STA-thread exception must be marshaled back to the test thread and is rethrown via the task.")]
+    private static void RunOnStaThread(Action action)
+    {
+        var tcs = new TaskCompletionSource();
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+                tcs.SetResult();
+            }
+            catch (Exception ex)
+            {
+                tcs.SetException(ex);
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join(TimeSpan.FromSeconds(10));
+        tcs.Task.GetAwaiter().GetResult();
+    }
+
     private sealed class RecordingProgressView : IExportProgressView
     {
         public int Shows { get; private set; }
 
         public int Closes { get; private set; }
 
+        public int Refreshes { get; private set; }
+
+        public List<string> Stages { get; } = [];
+
         public bool CancelRequested { get; private set; }
 
         public void Show() => Shows++;
+
+        public void Refresh() => Refreshes++;
+
+        public void SetStage(string message) => Stages.Add(message);
 
         public void Close() => Closes++;
 
