@@ -195,6 +195,66 @@ Describe 'sign-release.ps1' {
         $raw | Should -Match '"signedAtUtc": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'
     }
 
+    It 'A_failure_on_the_second_file_leaves_the_first_byte_identical_and_writes_no_evidence' {
+        $first = Get-FixtureFile -Name 'first.ps1' -Content "# first`n"
+        $second = Get-FixtureFile -Name 'second.txt' -Content "not signable`n"
+        $evidence = Join-Path (Split-Path -Parent $first) 'signing.json'
+        $firstBefore = Get-FixtureHash -FilePath $first
+        $secondBefore = Get-FixtureHash -FilePath $second
+
+        & $script:scriptPath -Path $first, $second -CertificatePath $script:pfxPath `
+            -CertificatePassword $script:pfxSecure -AllowUntrustedChain -EvidencePath $evidence *> $null
+        $LASTEXITCODE | Should -Be 3
+        Get-FixtureHash -FilePath $first | Should -Be $firstBefore
+        Get-FixtureHash -FilePath $second | Should -Be $secondBefore
+        Test-Path -LiteralPath $evidence | Should -BeFalse
+    }
+
+    It 'A_partial_copy_failure_on_the_second_file_leaves_no_orphan_staged_files_and_originals_unchanged' {
+        $dir = Join-Path $script:workDir ([guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        $first = Join-Path $dir 'first.ps1'
+        $second = Join-Path $dir 'second.txt'
+        [System.IO.File]::WriteAllText($first, "# first`n")
+        [System.IO.File]::WriteAllText($second, "not signable`n")
+        $evidence = Join-Path $dir 'signing.json'
+        $firstBefore = Get-FixtureHash -FilePath $first
+        $secondBefore = Get-FixtureHash -FilePath $second
+
+        # Shadow Copy-Item in this It scope only: sign-release.ps1 is invoked
+        # in-process with &, so its staged Copy-Item call resolves here. For
+        # the second file the shadow leaves a partial staged file at the
+        # destination and then throws, simulating a part-way failed copy;
+        # register-before-copy must put that partial file on the cleanup
+        # list so no orphan remains. Other copies delegate to the real
+        # cmdlet. Removed in the finally below; no other test sees it.
+        function Copy-Item {
+            [Diagnostics.CodeAnalysis.SuppressMessage('PSAvoidOverwritingBuiltInCmdlets', '',
+                Justification = 'Deliberate in-scope shadow for this one It only: sign-release.ps1 runs in-process with &, so this stand-in simulates a part-way failed staged copy host-free. Removed in the finally below; no other test sees it.')]
+            [CmdletBinding()]
+            param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+            if ($LiteralPath -eq $second) {
+                [System.IO.File]::WriteAllText($Destination, "partial staged copy`n")
+                throw 'fixture partial copy failure'
+            }
+            Microsoft.PowerShell.Management\Copy-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force.IsPresent -ErrorAction Stop
+        }
+        try {
+            $output = & $script:scriptPath -Path $first, $second -CertificatePath $script:pfxPath `
+                -CertificatePassword $script:pfxSecure -AllowUntrustedChain -EvidencePath $evidence 2>&1
+            $exitCode = $LASTEXITCODE
+        } finally {
+            Remove-Item -Path 'function:Copy-Item' -ErrorAction SilentlyContinue
+        }
+
+        $exitCode | Should -Be 3
+        "$output" | Should -Match 'fixture partial copy failure'
+        Get-FixtureHash -FilePath $first | Should -Be $firstBefore
+        Get-FixtureHash -FilePath $second | Should -Be $secondBefore
+        Test-Path -LiteralPath $evidence | Should -BeFalse
+        @(Get-ChildItem -LiteralPath $dir -File -Force | Select-Object -ExpandProperty Name | Sort-Object) | Should -Be @('first.ps1', 'second.txt')
+    }
+
     It 'A_signing_failure_leaves_the_original_bytes_unchanged' {
         $fixture = Get-FixtureFile -Name 'fixture.txt' -Content "not signable`n"
         $evidence = Join-Path (Split-Path -Parent $fixture) 'signing.json'

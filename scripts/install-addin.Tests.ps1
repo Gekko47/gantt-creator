@@ -202,6 +202,60 @@ Describe 'install-addin.ps1' {
         Test-Path -LiteralPath (Join-Path $root 'install.json') | Should -BeFalse
     }
 
+    It 'Uninstall_refuses_a_root_with_no_install_record_and_deletes_nothing' {
+        $root = Get-FixtureRoot
+        $sentinelDir = Join-Path $root 'sentinel-folder'
+        $null = New-Item -ItemType Directory -Path $sentinelDir -Force
+        [System.IO.File]::WriteAllText((Join-Path $sentinelDir 'keep.txt'), "keep`n")
+
+        & $script:scriptPath -Uninstall -Root $root *> $null
+        $LASTEXITCODE | Should -Be 2
+
+        Test-Path -LiteralPath (Join-Path $sentinelDir 'keep.txt') -PathType Leaf | Should -BeTrue
+    }
+
+    It 'Uninstall_refuses_a_root_with_a_malformed_install_record_and_deletes_nothing' {
+        $root = Get-FixtureRoot
+        $sentinelDir = Join-Path $root 'sentinel-folder'
+        $null = New-Item -ItemType Directory -Path $sentinelDir -Force
+        [System.IO.File]::WriteAllText((Join-Path $sentinelDir 'keep.txt'), "keep`n")
+        [System.IO.File]::WriteAllText((Join-Path $root 'install.json'), "not json`n")
+
+        & $script:scriptPath -Uninstall -Root $root *> $null
+        $LASTEXITCODE | Should -Be 2
+
+        Test-Path -LiteralPath (Join-Path $sentinelDir 'keep.txt') -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $root 'install.json') -PathType Leaf | Should -BeTrue
+    }
+
+    It 'Uninstall_refuses_a_root_whose_recorded_version_folder_is_missing_and_deletes_nothing' {
+        $root = Get-FixtureRoot
+        $sentinelDir = Join-Path $root 'sentinel-folder'
+        $null = New-Item -ItemType Directory -Path $sentinelDir -Force
+        [System.IO.File]::WriteAllText((Join-Path $sentinelDir 'keep.txt'), "keep`n")
+        [System.IO.File]::WriteAllText((Join-Path $root 'install.json'), "{`"version`":`"9.9.9`"}`n")
+
+        & $script:scriptPath -Uninstall -Root $root *> $null
+        $LASTEXITCODE | Should -Be 2
+
+        Test-Path -LiteralPath (Join-Path $sentinelDir 'keep.txt') -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $root 'install.json') -PathType Leaf | Should -BeTrue
+    }
+
+    It 'Uninstall_refuses_a_recorded_version_containing_a_path_separator_and_deletes_nothing' {
+        $root = Get-FixtureRoot
+        $sentinelDir = Join-Path $root 'sentinel-folder'
+        $null = New-Item -ItemType Directory -Path $sentinelDir -Force
+        [System.IO.File]::WriteAllText((Join-Path $sentinelDir 'keep.txt'), "keep`n")
+        [System.IO.File]::WriteAllText((Join-Path $root 'install.json'), "{`"version`":`"9.9.9/evil`"}`n")
+
+        & $script:scriptPath -Uninstall -Root $root *> $null
+        $LASTEXITCODE | Should -Be 2
+
+        Test-Path -LiteralPath (Join-Path $sentinelDir 'keep.txt') -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $root 'install.json') -PathType Leaf | Should -BeTrue
+    }
+
     It 'Uninstall_leaves_logs_unless_RemoveLogs_is_supplied' {
         $bundle = Get-FixtureBundle -Version '1.2.3'
         $root = Get-FixtureRoot

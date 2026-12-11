@@ -264,6 +264,20 @@ if ($Rollback) {
 }
 
 # Uninstall: the only remaining action.
+# Identity guard (Finding 3, N1): uninstall deletes every directory under
+# -Root except logs/current, so -Root must recognisably be an install root
+# first. Existence of a file named install.json is not enough: parse it with
+# Read-InstallRecord (which returns $null for a missing or malformed record)
+# and require a recorded version whose folder exists directly under -Root.
+# Otherwise refuse with zero deletions rather than treating an arbitrary
+# folder (e.g. %LOCALAPPDATA%, or one holding an unrelated install.json) as
+# an install root.
+$installRecord = Read-InstallRecord -RootPath $Root
+$recordVersion = if ($installRecord) { [string]$installRecord.version } else { '' }
+if (-not $recordVersion -or $recordVersion -match '[\\/]' -or
+    -not (Test-Path -LiteralPath (Join-Path $Root $recordVersion) -PathType Container)) {
+    Refuse "install-addin: uninstall refused: $Root is not an install root (no valid install.json recording an installed version folder under it); nothing was deleted." 2
+}
 if ($WhatIfPreference) {
     Write-Output "WhatIf: would remove current, every version folder and install.json under $Root$(if ($RemoveLogs) { ' and logs' })."
     exit 0

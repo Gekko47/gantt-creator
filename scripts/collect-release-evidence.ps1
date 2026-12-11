@@ -271,6 +271,11 @@ foreach ($checksumLine in $checksumLines) {
     }
     $expectedHash = $Matches[1]
     $listedRelativePath = $Matches[2]
+    # Same escape check as install-addin.ps1 Test-Bundle: a rooted path or a
+    # '..' segment would hash a file outside the checksums directory.
+    if ([System.IO.Path]::IsPathRooted($listedRelativePath) -or $listedRelativePath -split '[\\/]' -contains '..') {
+        Refuse "collect-release-evidence: checksums entry escapes the checksums directory: $listedRelativePath"
+    }
     $relativePath = $listedRelativePath.Replace('/', '\')
     $listedFile = Join-Path $checksumsDir $relativePath
     if (-not (Test-Path -LiteralPath $listedFile -PathType Leaf)) {
@@ -372,9 +377,24 @@ $catalogPath = Join-Path $manifestRootFull 'evidence.cat'
 if (Test-Path -LiteralPath $catalogPath) {
     Remove-Item -LiteralPath $catalogPath -Force
 }
+# Finding 8: evidence.json is written before the catalog because the catalog
+# must cover it, so a later signing/verification failure removes it together
+# with the (unsigned or unverified) catalog instead of leaving a
+# success-looking manifest on disk. Smaller than deferring the manifest,
+# which would drop evidence.json from the catalog's coverage.
+function Remove-EvidenceResidue {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param()
+    foreach ($residue in @($catalogPath, $outputFull, (Join-Path $manifestRootFull 'catalog-signing.json'))) {
+        if ((Test-Path -LiteralPath $residue -PathType Leaf) -and $PSCmdlet.ShouldProcess($residue, 'Remove evidence residue')) {
+            Remove-Item -LiteralPath $residue -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
 try {
     $null = New-FileCatalog -CatalogVersion 2 -Path $manifestRootFull -CatalogFilePath $catalogPath -ErrorAction Stop
 } catch {
+    Remove-EvidenceResidue
     Refuse "collect-release-evidence: New-FileCatalog failed: $($_.Exception.Message)"
 }
 
@@ -392,19 +412,33 @@ if ($AllowUnsignedCatalog) {
     if ($AllowUntrustedChain) { $signArgs += '-AllowUntrustedChain' }
     & pwsh @signArgs | ForEach-Object { Write-Output $_ }
     if ($LASTEXITCODE -ne 0) {
+        Remove-EvidenceResidue
         Refuse "collect-release-evidence: catalog signing failed (sign-release.ps1 exit $LASTEXITCODE)."
     }
-    $sig = Get-AuthenticodeSignature -FilePath $catalogPath -ErrorAction Stop
+    try {
+        $sig = Get-AuthenticodeSignature -FilePath $catalogPath -ErrorAction Stop
+    } catch {
+        Remove-EvidenceResidue
+        Refuse "collect-release-evidence: Get-AuthenticodeSignature failed: $($_.Exception.Message)"
+    }
     if (-not $sig.SignerCertificate) {
+        Remove-EvidenceResidue
         Refuse 'collect-release-evidence: catalog signature verification returned no signer certificate.'
     }
     if (-not $AllowUntrustedChain -and [string]$sig.Status -ne 'Valid') {
+        Remove-EvidenceResidue
         Refuse "collect-release-evidence: catalog signature status is $([string]$sig.Status), expected Valid in release mode."
     }
 }
 
-$catalogResult = Test-FileCatalog -Detailed -CatalogFilePath $catalogPath -Path $manifestRootFull -ErrorAction Stop
+try {
+    $catalogResult = Test-FileCatalog -Detailed -CatalogFilePath $catalogPath -Path $manifestRootFull -ErrorAction Stop
+} catch {
+    Remove-EvidenceResidue
+    Refuse "collect-release-evidence: Test-FileCatalog failed: $($_.Exception.Message)"
+}
 if ([string]$catalogResult.Status -ne 'Valid') {
+    Remove-EvidenceResidue
     Refuse "collect-release-evidence: Test-FileCatalog status is $([string]$catalogResult.Status), expected Valid."
 }
 
