@@ -1,0 +1,260 @@
+#requires -Version 7
+<#
+.SYNOPSIS
+    Pester smoke tests for install-addin.ps1 (R10.4 route (a) installer).
+
+.DESCRIPTION
+    Every case runs under a temp -Root and never launches Excel. The
+    fixture XLL is a copy of a real PE image already on the host (a
+    framework DLL from the running PowerShell installation) renamed to
+    the stable XLL name, so its FileVersionInfo.FileVersion is genuine
+    and version.json is written from that measured value; the file is
+    never loaded as an add-in. The nine facts named by the R10.4 work
+    item come first, followed by positive tests for the -Register
+    refusal and -WhatIf validators.
+#>
+
+Describe 'install-addin.ps1' {
+    BeforeAll {
+        $script:scriptPath = Join-Path $PSScriptRoot 'install-addin.ps1'
+        $script:workDir = Join-Path $env:TEMP ("gantt-r104-install-" + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $script:workDir -Force
+        $script:xllName = 'GanttCreator.AddIn-AddIn64-packed.xll'
+        $script:peSource = Join-Path $PSHOME 'System.Management.Automation.dll'
+        $script:peFileVersion = [string](Get-Item -LiteralPath $script:peSource).VersionInfo.FileVersion
+
+        function Add-FixtureByte {
+            param([Parameter(Mandatory)][string]$FilePath)
+            $stream = [System.IO.FileStream]::new($FilePath, [System.IO.FileMode]::Append,
+                [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+            try { $stream.WriteByte(0x5A) } finally { $stream.Dispose() }
+        }
+
+        function Get-FixtureBundle {
+            param(
+                [string]$Version = '1.2.3',
+                [string]$FileVersionOverride = '',
+                [switch]$TamperAfterManifest,
+                [switch]$AppendByte
+            )
+            $bundle = Join-Path $script:workDir ('bundle-' + [guid]::NewGuid().ToString('N'))
+            $null = New-Item -ItemType Directory -Path $bundle -Force
+            $xll = Join-Path $bundle $script:xllName
+            Copy-Item -LiteralPath $script:peSource -Destination $xll
+            if ($AppendByte) {
+                Add-FixtureByte -FilePath $xll
+            }
+            $hash = (Get-FileHash -LiteralPath $xll -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            [System.IO.File]::WriteAllText((Join-Path $bundle 'checksums.sha256'),
+                "$hash  $($script:xllName)`n", [System.Text.UTF8Encoding]::new($false))
+            $fileVersion = if ($FileVersionOverride) { $FileVersionOverride } else { $script:peFileVersion }
+            $versionJson = ConvertTo-Json -InputObject ([ordered]@{
+                version              = $Version
+                fileVersion          = $fileVersion
+                informationalVersion = $Version
+                builtAtUtc           = '2026-12-11T00:00:00.0000000Z'
+            }) -Depth 5
+            [System.IO.File]::WriteAllText((Join-Path $bundle 'version.json'),
+                $versionJson + "`n", [System.Text.UTF8Encoding]::new($false))
+            if ($TamperAfterManifest) {
+                Add-FixtureByte -FilePath $xll
+            }
+            $bundle
+        }
+
+        function Get-FixtureRoot {
+            Join-Path $script:workDir ('root-' + [guid]::NewGuid().ToString('N'))
+        }
+
+        function Get-InstallRecord {
+            param([Parameter(Mandatory)][string]$RootPath)
+            Get-Content -LiteralPath (Join-Path $RootPath 'install.json') -Raw | ConvertFrom-Json
+        }
+
+        function Get-CurrentXllHash {
+            param([Parameter(Mandatory)][string]$RootPath)
+            (Get-FileHash -LiteralPath (Join-Path (Join-Path $RootPath 'current') $script:xllName) -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+        }
+
+        function Get-BundleXllHash {
+            param([Parameter(Mandatory)][string]$BundlePath)
+            (Get-FileHash -LiteralPath (Join-Path $BundlePath $script:xllName) -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+        }
+    }
+
+    AfterAll {
+        if (Test-Path -LiteralPath $script:workDir) {
+            Remove-Item -LiteralPath $script:workDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'Install_places_the_version_folder_current_and_install_record' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+
+        Test-Path -LiteralPath (Join-Path (Join-Path $root '1.2.3') $script:xllName) -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path (Join-Path $root 'current') $script:xllName) -PathType Leaf | Should -BeTrue
+        (Get-Item -LiteralPath (Join-Path $root 'current') -Force).LinkType | Should -Be 'Junction'
+        Get-CurrentXllHash -RootPath $root | Should -Be (Get-BundleXllHash -BundlePath $bundle)
+
+        $record = Get-InstallRecord -RootPath $root
+        $record.version | Should -Be '1.2.3'
+        $record.sourceSha256 | Should -Be (Get-BundleXllHash -BundlePath $bundle)
+        $record.registration | Should -Be 'user-opened'
+        ($null -eq $record.previousVersion) | Should -BeTrue
+        # Asserted on the raw JSON: ConvertFrom-Json materialises the
+        # timestamp as a DateTime, whose string form is culture-formatted.
+        $rawRecord = [System.IO.File]::ReadAllText((Join-Path $root 'install.json'))
+        $rawRecord | Should -Match '"installedAtUtc": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'
+    }
+
+    It 'Install_refuses_a_bundle_whose_checksum_does_not_match' {
+        $bundle = Get-FixtureBundle -Version '1.2.3' -TamperAfterManifest
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 2
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
+
+    It 'Install_refuses_a_bundle_whose_FileVersion_disagrees_with_version_json' {
+        $bundle = Get-FixtureBundle -Version '1.2.3' -FileVersionOverride '9.9.9.9'
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 2
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
+
+    It 'Update_keeps_the_previous_version_and_repoints_current' {
+        $bundleV1 = Get-FixtureBundle -Version '1.2.3'
+        $bundleV2 = Get-FixtureBundle -Version '1.2.4' -AppendByte
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundleV1 -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Update $bundleV2 -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+
+        Test-Path -LiteralPath (Join-Path (Join-Path $root '1.2.3') $script:xllName) -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path (Join-Path $root '1.2.4') $script:xllName) -PathType Leaf | Should -BeTrue
+        Get-CurrentXllHash -RootPath $root | Should -Be (Get-BundleXllHash -BundlePath $bundleV2)
+        Get-CurrentXllHash -RootPath $root | Should -Not -Be (Get-BundleXllHash -BundlePath $bundleV1)
+
+        $record = Get-InstallRecord -RootPath $root
+        $record.version | Should -Be '1.2.4'
+        $record.previousVersion | Should -Be '1.2.3'
+    }
+
+    It 'Rollback_repoints_current_to_the_previous_version' {
+        $bundleV1 = Get-FixtureBundle -Version '1.2.3'
+        $bundleV2 = Get-FixtureBundle -Version '1.2.4' -AppendByte
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundleV1 -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Update $bundleV2 -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Rollback -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+
+        Get-CurrentXllHash -RootPath $root | Should -Be (Get-BundleXllHash -BundlePath $bundleV1)
+        $record = Get-InstallRecord -RootPath $root
+        $record.version | Should -Be '1.2.3'
+        $record.previousVersion | Should -Be '1.2.4'
+    }
+
+    It 'Rollback_without_a_previous_version_exits_3_and_changes_nothing' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        $before = Get-CurrentXllHash -RootPath $root
+
+        & $script:scriptPath -Rollback -Root $root *> $null
+        $LASTEXITCODE | Should -Be 3
+
+        Get-CurrentXllHash -RootPath $root | Should -Be $before
+        $record = Get-InstallRecord -RootPath $root
+        $record.version | Should -Be '1.2.3'
+        ($null -eq $record.previousVersion) | Should -BeTrue
+    }
+
+    It 'Uninstall_removes_the_version_folders_current_and_install_record' {
+        $bundleV1 = Get-FixtureBundle -Version '1.2.3'
+        $bundleV2 = Get-FixtureBundle -Version '1.2.4' -AppendByte
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundleV1 -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Update $bundleV2 -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Uninstall -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+
+        Test-Path -LiteralPath (Join-Path $root 'current') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $root '1.2.3') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $root '1.2.4') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $root 'install.json') | Should -BeFalse
+    }
+
+    It 'Uninstall_leaves_logs_unless_RemoveLogs_is_supplied' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        $logsDir = Join-Path $root 'logs'
+        $null = New-Item -ItemType Directory -Path $logsDir -Force
+        [System.IO.File]::WriteAllText((Join-Path $logsDir 'fixture.log'), "log`n")
+
+        & $script:scriptPath -Uninstall -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path -LiteralPath (Join-Path $logsDir 'fixture.log') -PathType Leaf | Should -BeTrue
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Uninstall -Root $root -RemoveLogs *> $null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path -LiteralPath $logsDir | Should -BeFalse
+    }
+
+    It 'Uninstall_never_writes_to_a_fixture_workbook' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+        $workbook = Join-Path $script:workDir ('fixture-' + [guid]::NewGuid().ToString('N') + '.xlsx')
+        [System.IO.File]::WriteAllText($workbook, "PK fixture workbook bytes`n")
+        $before = (Get-FileHash -LiteralPath $workbook -Algorithm SHA256 -ErrorAction Stop).Hash
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Uninstall -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+
+        Test-Path -LiteralPath $workbook -PathType Leaf | Should -BeTrue
+        (Get-FileHash -LiteralPath $workbook -Algorithm SHA256 -ErrorAction Stop).Hash | Should -Be $before
+    }
+
+    It 'Register_refuses_until_the_Microsoft_primary_source_is_recorded' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+
+        $output = & $script:scriptPath -Install $bundle -Root $root -Register 2>&1
+        $LASTEXITCODE | Should -Be 2
+        "$output" | Should -Match 'Microsoft primary source'
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
+
+    It 'WhatIf_makes_no_changes' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root -WhatIf *> $null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
+}

@@ -1,0 +1,293 @@
+#requires -Version 7
+<#
+.SYNOPSIS
+    Per-user install, update, rollback and uninstall of the packed XLL (R10.4).
+
+.DESCRIPTION
+    Implements the R10.4 per-user layout under -Root (default
+    %LOCALAPPDATA%\GanttCreator): one immutable version folder per release,
+    a `current` directory junction (or a copied folder where a junction is
+    unavailable) pointing at the active version, and an atomically written
+    install.json (version, sourceSha256, installedAtUtc, previousVersion,
+    registration). No file is written under Program Files, a machine-wide
+    Office add-in directory, or the Office installation directory, and no
+    workbook is ever opened, edited or deleted: `_GanttCreatorConfig` is
+    workbook content and remains with the user's file.
+
+    Registration route (a) is the default and the only route this script
+    performs: it prints the stable `current\GanttCreator.AddIn-AddIn64-packed.xll`
+    path for the user to open from a narrowly scoped trusted location and
+    records registration "user-opened" in install.json. Route (b), a
+    per-user Excel add-in registration entry, is implemented only with the
+    named Microsoft primary source recorded in the same change; until that
+    source is recorded, -Register and -Unregister refuse rather than
+    invent a key path or value.
+
+    The bundle is verified before any machine change: checksums.sha256
+    (the R10.2 format written by write-checksum-manifest.ps1) must match
+    every listed file and must list the XLL, version.json must parse, and
+    the XLL's FileVersionInfo.FileVersion must equal version.json's
+    fileVersion. A mismatch exits 2 with zero machine changes. Rollback
+    with no recorded previous version exits 3 and changes nothing.
+
+    Exit codes: 0 success (including -WhatIf, which changes nothing);
+    2 bundle verification failure, bad usage, or a refused -Register /
+    -Unregister; 3 rollback with no recorded previous version (or its
+    folder missing).
+#>
+
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [string]$Install,
+    [string]$Update,
+    [switch]$Rollback,
+    [switch]$Uninstall,
+    [switch]$Register,
+    [switch]$Unregister,
+    [string]$Root = '',
+    [switch]$RemoveLogs
+)
+
+$ErrorActionPreference = 'Stop'
+$script:xllName = 'GanttCreator.AddIn-AddIn64-packed.xll'
+
+function Refuse {
+    param(
+        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][int]$Code
+    )
+    Write-Error $Message -ErrorAction Continue
+    exit $Code
+}
+
+function Get-Sha256Hex {
+    param([Parameter(Mandatory)][string]$FilePath)
+    (Get-FileHash -LiteralPath $FilePath -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+}
+
+function Read-InstallRecord {
+    param([Parameter(Mandatory)][string]$RootPath)
+    $recordPath = Join-Path $RootPath 'install.json'
+    if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) { return $null }
+    try {
+        Get-Content -LiteralPath $recordPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        $null
+    }
+}
+
+function Write-InstallRecord {
+    param(
+        [Parameter(Mandatory)][string]$RootPath,
+        [Parameter(Mandatory)][object]$Record
+    )
+    if (-not (Test-Path -LiteralPath $RootPath)) {
+        $null = New-Item -ItemType Directory -Path $RootPath -Force
+    }
+    $tempPath = Join-Path $RootPath 'install.json.tmp'
+    $json = ConvertTo-Json -InputObject $Record -Depth 5
+    [System.IO.File]::WriteAllText($tempPath, $json + "`n", [System.Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath $tempPath -Destination (Join-Path $RootPath 'install.json') -Force
+}
+
+function Remove-CurrentLink {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param([Parameter(Mandatory)][string]$CurrentPath)
+    if (-not $PSCmdlet.ShouldProcess($CurrentPath, 'Remove current link')) { return }
+    $item = Get-Item -LiteralPath $CurrentPath -Force -ErrorAction Stop
+    if ($item.LinkType) {
+        # Deleting a junction through Remove-Item -Recurse can follow the
+        # link into the target version folder; delete the link itself.
+        [System.IO.Directory]::Delete($CurrentPath)
+    } else {
+        Remove-Item -LiteralPath $CurrentPath -Recurse -Force
+    }
+}
+
+function Set-CurrentTarget {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory)][string]$RootPath,
+        [Parameter(Mandatory)][string]$TargetDir
+    )
+    if (-not $PSCmdlet.ShouldProcess($TargetDir, 'Point current at target')) { return }
+    $currentPath = Join-Path $RootPath 'current'
+    if (Test-Path -LiteralPath $currentPath) {
+        Remove-CurrentLink -CurrentPath $currentPath
+    }
+    try {
+        $null = New-Item -ItemType Junction -Path $currentPath -Target $TargetDir -ErrorAction Stop
+    } catch {
+        Copy-Item -LiteralPath $TargetDir -Destination $currentPath -Recurse -ErrorAction Stop
+    }
+}
+
+function Test-Bundle {
+    param([Parameter(Mandatory)][string]$BundlePath)
+    if (-not (Test-Path -LiteralPath $BundlePath -PathType Container)) {
+        Refuse "install-addin: bundle not found: $BundlePath" 2
+    }
+    $checksumsPath = Join-Path $BundlePath 'checksums.sha256'
+    if (-not (Test-Path -LiteralPath $checksumsPath -PathType Leaf)) {
+        Refuse "install-addin: bundle has no checksums.sha256: $BundlePath" 2
+    }
+    $versionPath = Join-Path $BundlePath 'version.json'
+    if (-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) {
+        Refuse "install-addin: bundle has no version.json: $BundlePath" 2
+    }
+    try {
+        $versionJson = Get-Content -LiteralPath $versionPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        Refuse "install-addin: version.json does not parse: $($_.Exception.Message)" 2
+    }
+    $version = [string]$versionJson.version
+    $fileVersion = [string]$versionJson.fileVersion
+    if (-not $version -or $version -eq '.' -or $version -eq '..' -or $version -match '[\\/]') {
+        Refuse "install-addin: version.json version is missing or unsafe: '$version'" 2
+    }
+    if (-not $fileVersion) {
+        Refuse 'install-addin: version.json fileVersion is missing.' 2
+    }
+    $xllPath = Join-Path $BundlePath $script:xllName
+    if (-not (Test-Path -LiteralPath $xllPath -PathType Leaf)) {
+        Refuse "install-addin: bundle does not contain $($script:xllName): $BundlePath" 2
+    }
+
+    $listed = @{}
+    foreach ($line in @(Get-Content -LiteralPath $checksumsPath -ErrorAction Stop)) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        if ($line -notmatch '^([0-9a-fA-F]{64})  (.+)$') {
+            Refuse "install-addin: malformed checksums.sha256 line: $line" 2
+        }
+        $expectedHash = $Matches[1].ToLowerInvariant()
+        $relative = $Matches[2].Trim()
+        if ([System.IO.Path]::IsPathRooted($relative) -or $relative -split '[\\/]' -contains '..') {
+            Refuse "install-addin: checksums.sha256 path escapes the bundle: $relative" 2
+        }
+        $listed[$relative] = $expectedHash
+    }
+    if (-not $listed.ContainsKey($script:xllName)) {
+        Refuse "install-addin: checksums.sha256 does not list $($script:xllName)." 2
+    }
+    foreach ($relative in @($listed.Keys)) {
+        $candidate = Join-Path $BundlePath ($relative -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            Refuse "install-addin: checksums.sha256 lists a missing file: $relative" 2
+        }
+        if ((Get-Sha256Hex -FilePath $candidate) -ne $listed[$relative]) {
+            Refuse "install-addin: checksum mismatch for $relative." 2
+        }
+    }
+
+    $actualFileVersion = [string](Get-Item -LiteralPath $xllPath -ErrorAction Stop).VersionInfo.FileVersion
+    if ($actualFileVersion -ne $fileVersion) {
+        Refuse "install-addin: FileVersion mismatch: the XLL reports '$actualFileVersion' but version.json fileVersion is '$fileVersion'." 2
+    }
+
+    [pscustomobject]@{
+        Version     = $version
+        FileVersion = $fileVersion
+        XllPath     = $xllPath
+        XllSha256   = (Get-Sha256Hex -FilePath $xllPath)
+    }
+}
+
+if ($Register -or $Unregister) {
+    Refuse 'install-addin: route (b) registration refuses until the named Microsoft primary source fixing the key path, value names and values is recorded; route (a), the user-opened stable current XLL path, is the default.' 2
+}
+
+$actions = @()
+if ($Install) { $actions += 'Install' }
+if ($Update) { $actions += 'Update' }
+if ($Rollback) { $actions += 'Rollback' }
+if ($Uninstall) { $actions += 'Uninstall' }
+if ($actions.Count -ne 1) {
+    Refuse 'install-addin: pass exactly one of -Install <bundlePath>, -Update <bundlePath>, -Rollback or -Uninstall.' 2
+}
+
+if (-not $Root) {
+    $Root = Join-Path $env:LOCALAPPDATA 'GanttCreator'
+}
+
+if ($Install -or $Update) {
+    $bundlePath = if ($Install) { $Install } else { $Update }
+    $verified = Test-Bundle -BundlePath $bundlePath
+    if ($WhatIfPreference) {
+        Write-Output "WhatIf: would install version $($verified.Version) from $bundlePath under $Root and repoint current."
+        exit 0
+    }
+    $existing = Read-InstallRecord -RootPath $Root
+    $previousVersion = if ($existing) { [string]$existing.version } else { $null }
+    $versionDir = Join-Path $Root $verified.Version
+    $null = New-Item -ItemType Directory -Path $versionDir -Force
+    Copy-Item -LiteralPath $verified.XllPath -Destination (Join-Path $versionDir $script:xllName) -Force
+    Set-CurrentTarget -RootPath $Root -TargetDir $versionDir
+    Write-InstallRecord -RootPath $Root -Record ([ordered]@{
+        version         = $verified.Version
+        sourceSha256    = $verified.XllSha256
+        installedAtUtc  = [DateTime]::UtcNow.ToString('o')
+        previousVersion = $previousVersion
+        registration    = 'user-opened'
+    })
+    $stablePath = Join-Path (Join-Path $Root 'current') $script:xllName
+    Write-Output "install-addin: installed version $($verified.Version) under $Root."
+    Write-Output "install-addin: route (a) - open $stablePath in Excel from a narrowly scoped trusted location and accept the add-in prompt."
+    exit 0
+}
+
+if ($Rollback) {
+    $record = Read-InstallRecord -RootPath $Root
+    if (-not $record -or -not $record.previousVersion) {
+        Refuse 'install-addin: rollback refused: no previous version is recorded in install.json.' 3
+    }
+    $previousVersion = [string]$record.previousVersion
+    $targetDir = Join-Path $Root $previousVersion
+    if (-not (Test-Path -LiteralPath $targetDir -PathType Container)) {
+        Refuse "install-addin: rollback refused: the previous version folder is missing: $targetDir" 3
+    }
+    if ($WhatIfPreference) {
+        Write-Output "WhatIf: would roll back from $($record.version) to $previousVersion under $Root."
+        exit 0
+    }
+    Set-CurrentTarget -RootPath $Root -TargetDir $targetDir
+    $targetXll = Join-Path $targetDir $script:xllName
+    $sourceSha256 = if (Test-Path -LiteralPath $targetXll -PathType Leaf) { Get-Sha256Hex -FilePath $targetXll } else { [string]$record.sourceSha256 }
+    Write-InstallRecord -RootPath $Root -Record ([ordered]@{
+        version         = $previousVersion
+        sourceSha256    = $sourceSha256
+        installedAtUtc  = [DateTime]::UtcNow.ToString('o')
+        previousVersion = [string]$record.version
+        registration    = [string]$record.registration
+    })
+    Write-Output "install-addin: rolled back to version $previousVersion under $Root."
+    exit 0
+}
+
+# Uninstall: the only remaining action.
+if ($WhatIfPreference) {
+    Write-Output "WhatIf: would remove current, every version folder and install.json under $Root$(if ($RemoveLogs) { ' and logs' })."
+    exit 0
+}
+$currentPath = Join-Path $Root 'current'
+if (Test-Path -LiteralPath $currentPath) {
+    Remove-CurrentLink -CurrentPath $currentPath
+}
+if (Test-Path -LiteralPath $Root -PathType Container) {
+    foreach ($dir in @(Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction Stop)) {
+        if ($dir.Name -notin @('logs', 'current')) {
+            Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+        }
+    }
+}
+$recordPath = Join-Path $Root 'install.json'
+if (Test-Path -LiteralPath $recordPath -PathType Leaf) {
+    Remove-Item -LiteralPath $recordPath -Force
+}
+if ($RemoveLogs) {
+    $logsPath = Join-Path $Root 'logs'
+    if (Test-Path -LiteralPath $logsPath) {
+        Remove-Item -LiteralPath $logsPath -Recurse -Force
+    }
+}
+Write-Output "install-addin: uninstalled under $Root. No workbook was touched: _GanttCreatorConfig is workbook content and remains with your workbook file."
+exit 0
