@@ -1,3 +1,4 @@
+using System.Globalization;
 using GanttCreator.Core;
 using GanttCreator.Core.Scene;
 
@@ -334,8 +335,10 @@ internal sealed class FakeShapeWritePort : IShapeWritePort
         return ShapeWriteOutcome.Ok();
     }
 
-    /// <summary>Every duplicate-delete attempt, with the survivor link and the outcome.</summary>
-    public List<(string ShapeName, string SurvivorName, ShapeWriteRefusal? Refusal)> DuplicateAttempts { get; } = [];
+    /// <summary>
+    /// Every duplicate-delete attempt, with the positional proof and the outcome.
+    /// </summary>
+    public List<(int CollectionIndex, int SurvivorCollectionIndex, string SurvivorName, ShapeWriteRefusal? Refusal)> DuplicateAttempts { get; } = [];
 
     /// <summary>The duplicate names the fake deleted, in order.</summary>
     public List<string> DuplicateDeletes { get; } = [];
@@ -344,45 +347,63 @@ internal sealed class FakeShapeWritePort : IShapeWritePort
     public List<string> DuplicateRefusals { get; } = [];
 
     /// <summary>
-    /// Models the narrowly scoped duplicate delete: the caller's survivor link and the live
-    /// shape's tag must both equal <paramref name="expectedTag"/>, or nothing is removed.
+    /// Models the narrowly scoped duplicate delete positionally: the caller's survivor link,
+    /// the index order, and both live tag reads must hold, or nothing is removed.
     /// </summary>
-    /// <param name="shapeName">The duplicate's live name.</param>
+    /// <param name="collectionIndex">The duplicate's 1-based position in the modelled collection.</param>
+    /// <param name="survivorCollectionIndex">The survivor's 1-based position.</param>
     /// <param name="survivorName">The proven survivor's name.</param>
     /// <param name="expectedTag">The survivor's tag, as the caller proved it.</param>
     /// <returns>The typed result.</returns>
+    /// <remarks>
+    /// The fake's dictionary preserves insertion order and refuses a duplicate name, so its
+    /// 1-based enumeration is a faithful positional model for the tests that use it (none of
+    /// which seeds two same-named shapes; the real host is modelled by
+    /// <c>ExcelShapeWriterDuplicateTests</c>).
+    /// </remarks>
     public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-        string shapeName,
+        int collectionIndex,
+        int survivorCollectionIndex,
         string survivorName,
         string expectedTag)
     {
-        Calls.Add("DeleteDuplicateOwnedShape:" + shapeName);
+        Calls.Add("DeleteDuplicateOwnedShape:" + collectionIndex.ToString(CultureInfo.InvariantCulture));
 
-        if (RefusalFor("DeleteDuplicateOwnedShape", shapeName) is { } injected)
+        if (RefusalFor("DeleteDuplicateOwnedShape", collectionIndex.ToString(CultureInfo.InvariantCulture)) is { } injected)
         {
-            DuplicateAttempts.Add((shapeName, survivorName, injected));
-            DuplicateRefusals.Add(shapeName);
+            DuplicateAttempts.Add((collectionIndex, survivorCollectionIndex, survivorName, injected));
+            DuplicateRefusals.Add(collectionIndex.ToString(CultureInfo.InvariantCulture));
             return ShapeWriteOutcome.Refused(injected);
         }
 
+        List<string> names = [.. _shapes.Keys];
+        string? duplicateName = collectionIndex >= 1 && collectionIndex <= names.Count
+            ? names[collectionIndex - 1]
+            : null;
+        string? survivorNameAt = survivorCollectionIndex >= 1 && survivorCollectionIndex <= names.Count
+            ? names[survivorCollectionIndex - 1]
+            : null;
         bool proven =
-            string.Equals(
+            collectionIndex > survivorCollectionIndex
+            && string.Equals(
                 ShapeOwnershipTag.ForPrimitiveId(survivorName),
                 expectedTag,
                 StringComparison.Ordinal)
-            && _shapes.TryGetValue(shapeName, out FakeShape? duplicate)
-            && string.Equals(duplicate.AlternativeText, expectedTag, StringComparison.Ordinal);
+            && survivorNameAt is not null
+            && string.Equals(_shapes[survivorNameAt].AlternativeText, expectedTag, StringComparison.Ordinal)
+            && duplicateName is not null
+            && string.Equals(_shapes[duplicateName].AlternativeText, expectedTag, StringComparison.Ordinal);
         if (!proven)
         {
-            DuplicateAttempts.Add((shapeName, survivorName, ShapeWriteRefusal.NotFound));
-            DuplicateRefusals.Add(shapeName);
+            DuplicateAttempts.Add((collectionIndex, survivorCollectionIndex, survivorName, ShapeWriteRefusal.NotFound));
+            DuplicateRefusals.Add(collectionIndex.ToString(CultureInfo.InvariantCulture));
             return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
         }
 
-        _ = _shapes.Remove(shapeName);
-        _ = _owned.Remove(shapeName);
-        DuplicateAttempts.Add((shapeName, survivorName, null));
-        DuplicateDeletes.Add(shapeName);
+        _ = _shapes.Remove(duplicateName!);
+        _ = _owned.Remove(duplicateName!);
+        DuplicateAttempts.Add((collectionIndex, survivorCollectionIndex, survivorName, null));
+        DuplicateDeletes.Add(duplicateName!);
         return ShapeWriteOutcome.Ok();
     }
 

@@ -354,8 +354,12 @@ public sealed class ExportCrashRecoveryMatrixTests(ITestOutputHelper output)
             Assert.Equal(ExportPngRefusal.WriteRefused, outcome.Refusal);
             Assert.NotNull(writeOutcome);
             Assert.Equal(PngWriteRefusal.LockedTarget, writeOutcome.Refusal);
-            Assert.False(string.IsNullOrWhiteSpace(writeOutcome.ActionableMessage));
-            Assert.Contains("open in another program", writeOutcome.TechnicalRecord, StringComparison.Ordinal);
+
+            // The human sentence lives on ActionableMessage; the structural record carries the
+            // stage and the host error. Both surfaces are asserted so neither can silently
+            // regress into the other's field.
+            Assert.Contains("open in another program", writeOutcome.ActionableMessage, StringComparison.Ordinal);
+            Assert.Contains("stage=replace", writeOutcome.TechnicalRecord, StringComparison.Ordinal);
             Assert.Equal(original, await File.ReadAllBytesAsync(target).ConfigureAwait(true));
             Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
             WorksheetSnapshotReader.AssertEqual(
@@ -399,7 +403,10 @@ public sealed class ExportCrashRecoveryMatrixTests(ITestOutputHelper output)
                 _ => { },
                 _ => { });
 
-            Assert.Equal(ExportPngRefusal.WriteRefused, outcome.Refusal);
+            // R9.1: a user cancel at any checkpoint produces the silent Cancelled outcome, not a
+            // refusal. The writer still reports the typed Cancelled reason below.
+            Assert.True(outcome.Cancelled);
+            Assert.Null(outcome.Refusal);
             Assert.NotNull(writeOutcome);
             Assert.Equal(PngWriteRefusal.Cancelled, writeOutcome.Refusal);
             Assert.Contains("cancelled", writeOutcome.ActionableMessage, StringComparison.Ordinal);
@@ -487,6 +494,12 @@ public sealed class ExportCrashRecoveryMatrixTests(ITestOutputHelper output)
             await fixture.InitializeAsync().ConfigureAwait(true);
             using OfficeFixture.ComScope scope = new();
             PreparedWorkbook prepared = Prepare(fixture, scope);
+
+            // The fixture starts Excel with ScreenUpdating off, so the lifecycle scope would
+            // never capture a true -> false change and the injected restore failure would be
+            // unreachable. Turn it on before the baseline capture; the scope then suppresses and
+            // restores it, and the RestoreFailingScope's SetScreenUpdating(true) throw fires.
+            fixture.Excel.ScreenUpdating = true;
             ExcelShapeWriter stagingWriter = StagingWriter(fixture);
             WorksheetSnapshot before = WorksheetSnapshotReader.Capture(prepared.Workbook, scope);
             var stateBefore = CaptureApplicationState(fixture, scope);
@@ -754,9 +767,25 @@ public sealed class ExportCrashRecoveryMatrixTests(ITestOutputHelper output)
             application.EnableEvents,
             application.DisplayAlerts,
             application.DisplayStatusBar,
-            Convert.ToString(application.StatusBar, CultureInfo.InvariantCulture),
+            NormaliseStatusBar(application.StatusBar),
             address);
     }
+
+    /// <summary>
+    /// Normalises the host's automatic status-bar state. Excel reports the untouched automatic
+    /// text as Boolean <see langword="false"/> and, after a restore that assigns
+    /// <see langword="false"/>, as the string <c>"FALSE"</c>; both mean "no custom text", so the
+    /// snapshot compares them equal. Measured on Excel 16.0 build 20625.
+    /// </summary>
+    /// <param name="statusBar">The raw <c>Application.StatusBar</c> value.</param>
+    /// <returns>The normalised representation.</returns>
+    private static string? NormaliseStatusBar(object? statusBar) => statusBar switch
+    {
+        null => null,
+        bool customText => customText ? "TRUE" : "FALSE",
+        string text when string.Equals(text, "FALSE", StringComparison.OrdinalIgnoreCase) => "FALSE",
+        _ => Convert.ToString(statusBar, CultureInfo.InvariantCulture),
+    };
 
     private static void AssertApplicationStateEqual(
         (bool ScreenUpdating, bool EnableEvents, bool DisplayAlerts, bool DisplayStatusBar, string? StatusBar, string SelectionAddress) before,
@@ -813,10 +842,11 @@ public sealed class ExportCrashRecoveryMatrixTests(ITestOutputHelper output)
         public ShapeWriteOutcome Delete(string primitiveId) => inner.Delete(primitiveId);
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
-            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+            inner.DeleteDuplicateOwnedShape(collectionIndex, survivorCollectionIndex, survivorName, expectedTag);
 
         public IDisposable BeginBatch() => inner.BeginBatch();
 
@@ -869,10 +899,11 @@ public sealed class ExportCrashRecoveryMatrixTests(ITestOutputHelper output)
         }
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
-            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+            inner.DeleteDuplicateOwnedShape(collectionIndex, survivorCollectionIndex, survivorName, expectedTag);
 
         public IDisposable BeginBatch() => inner.BeginBatch();
 

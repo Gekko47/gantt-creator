@@ -229,7 +229,8 @@ public class ProtectionToggleCommandTests
         public ShapeWriteOutcome Delete(string primitiveId) => ShapeWriteOutcome.Ok();
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
             ShapeWriteOutcome.Ok();

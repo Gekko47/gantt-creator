@@ -482,10 +482,11 @@ public sealed class StagingLifecycleIntegrationTests(ITestOutputHelper output)
         }
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
-            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+            inner.DeleteDuplicateOwnedShape(collectionIndex, survivorCollectionIndex, survivorName, expectedTag);
 
         public IDisposable BeginBatch() => inner.BeginBatch();
 
@@ -526,10 +527,11 @@ public sealed class StagingLifecycleIntegrationTests(ITestOutputHelper output)
         public ShapeWriteOutcome Delete(string primitiveId) => inner.Delete(primitiveId);
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
-            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+            inner.DeleteDuplicateOwnedShape(collectionIndex, survivorCollectionIndex, survivorName, expectedTag);
 
         public IDisposable BeginBatch() => inner.BeginBatch();
 

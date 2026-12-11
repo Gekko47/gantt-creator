@@ -9,17 +9,18 @@ using Xunit.Abstractions;
 namespace GanttCreator.Office.IntegrationTests;
 
 /// <summary>
-/// R9.4 Option C on the reference host: the live <c>Shape.Copy()</c> proof that freezes the
-/// copy-name parser and the copied alternative text, and the end-to-end duplicate repair.
+/// R9.4 Option C on the reference host, with positional identity: the live <c>Shape.Copy()</c>
+/// proof records that the host preserves the custom name and the copied alternative text, and
+/// the end-to-end duplicate repair deletes the higher collection index while retaining the lower.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The proof is deliberately a copy/paste round trip. <c>Shape.Copy()</c> alone only fills the
-/// clipboard; the shape Excel creates on paste is the copy whose name and alternative text the
-/// duplicate proof depends on. The recorded name is asserted to be
-/// <c>"{survivorName} ({n})"</c> with <c>n >= 2</c>; if the host produces a different form,
-/// this test fails and <see cref="ShapeOwnershipClassifier"/>'s parser is corrected to the
-/// observed form before the arm is trusted.
+/// clipboard; the shape Excel creates on paste is the copy whose tag the duplicate proof reads.
+/// The measured host fact (Excel 16.0 build 20625) is that the copy keeps the original custom
+/// name exactly, so <c>Shapes.Item(name)</c> resolves the survivor. The proof therefore never
+/// uses a name: both shapes are resolved by their 1-based host collection index, the lower index
+/// survives, and every higher index sharing the tag is deleted.
 /// </para>
 /// <para>
 /// The repair path here is the same four steps the command performs — check, classify, prove the
@@ -64,10 +65,29 @@ public class ShapeOwnershipRepairIntegrationTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Copies an owned shape through the clipboard and returns the shape Excel created, with the
-    /// count and name recorded so the copy-name suffix is frozen from the host rather than guessed.
+    /// The first 1-based host index carrying the given name. The live host preserves the custom
+    /// name on a pasted copy, so with two same-named shapes the first match is the survivor.
     /// </summary>
-    private static Excel.Shape CopyThroughClipboard(
+    private static int FirstIndexNamed(Excel.Worksheet sheet, string name)
+    {
+        int count = sheet.Shapes.Count;
+        for (int index = 1; index <= count; index++)
+        {
+            Excel.Shape candidate = sheet.Shapes.Item(index);
+            if (string.Equals(candidate.Name, name, StringComparison.Ordinal))
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidOperationException($"No shape named '{name}' is on the sheet.");
+    }
+
+    /// <summary>
+    /// Copies an owned shape through the clipboard and returns the shape Excel created plus its
+    /// 1-based collection index, recording both names and both tags as measured host evidence.
+    /// </summary>
+    private static (Excel.Shape Copy, int Index) CopyThroughClipboard(
         Excel.Worksheet sheet,
         Excel.Shape survivor,
         ITestOutputHelper output)
@@ -83,12 +103,13 @@ public class ShapeOwnershipRepairIntegrationTests(ITestOutputHelper output)
         output.WriteLine("copy name          : " + copy.Name);
         output.WriteLine("original alt text  : " + survivor.AlternativeText);
         output.WriteLine("copy alt text      : " + copy.AlternativeText);
-        return copy;
+        output.WriteLine("copy index         : " + after.ToString(CultureInfo.InvariantCulture));
+        return (copy, after);
     }
 
     [Trait("Category", "OfficeIntegration")]
     [Fact]
-    public async Task The_live_copy_records_the_copy_name_suffix_and_the_copied_alternative_text()
+    public async Task The_live_copy_records_its_name_and_the_copied_alternative_text()
     {
         var fixture = new OfficeFixture();
         fixture.SuppressLeakSignal = true;
@@ -106,7 +127,9 @@ public class ShapeOwnershipRepairIntegrationTests(ITestOutputHelper output)
             Excel.Worksheet sheet = scope.Track((Excel.Worksheet)workbook.Sheets[GanttWorkbookContract.GanttSheetLabel]);
             var writer = new ExcelShapeWriter(fixture.Excel);
             Excel.Shape survivor = scope.Track(CreateOwnedShape(writer, sheet, PrimitiveId));
-            Excel.Shape copy = scope.Track(CopyThroughClipboard(sheet, survivor, _output));
+            int survivorIndex = FirstIndexNamed(sheet, survivor.Name);
+            (Excel.Shape copy, int copyIndex) = CopyThroughClipboard(sheet, survivor, _output);
+            _ = scope.Track(copy);
 
             _output.WriteLine("Excel version      : " + fixture.Excel.Version);
             _output.WriteLine("Excel build        : " + fixture.Excel.Build);
@@ -115,14 +138,12 @@ public class ShapeOwnershipRepairIntegrationTests(ITestOutputHelper output)
             // verbatim. If this fails, no duplicate is provable and the arm must not ship.
             Assert.Equal(survivor.AlternativeText, copy.AlternativeText);
 
-            // Fact 2: Excel renamed the copy to "<survivorName> (<n>)" with n >= 2. The
-            // classifier's parser is frozen to this observed form.
-            string expectedPrefix = survivor.Name + " (";
-            Assert.StartsWith(expectedPrefix, copy.Name, StringComparison.Ordinal);
-            Assert.EndsWith(")", copy.Name, StringComparison.Ordinal);
-            string ordinal = copy.Name[expectedPrefix.Length..^1];
-            Assert.True(int.TryParse(ordinal, NumberStyles.None, CultureInfo.InvariantCulture, out int n));
-            Assert.True(n >= 2, $"Expected a copy ordinal of at least 2, got {n}.");
+            // Fact 2, measured on Excel 16.0 build 20625: the pasted copy keeps the survivor's
+            // custom name exactly instead of gaining a " (n)" suffix. That is why the proof uses
+            // the host collection index and why resolving by name would find the survivor.
+            Assert.Equal(survivor.Name, copy.Name);
+            Assert.Equal(sheet.Shapes.Count, copyIndex);
+            Assert.Equal(survivorIndex, FirstIndexNamed(sheet, survivor.Name));
 
             copy.Delete();
             survivor.Delete();
@@ -157,8 +178,10 @@ public class ShapeOwnershipRepairIntegrationTests(ITestOutputHelper output)
             // The healthy baseline: visible cells and the survivor's geometry/tag.
             WorksheetSnapshot healthy = WorksheetSnapshotReader.Capture(workbook, scope);
 
-            Excel.Shape copy = scope.Track(CopyThroughClipboard(sheet, survivor, _output));
-            string copyName = copy.Name;
+            (Excel.Shape copy, int copyIndex) = CopyThroughClipboard(sheet, survivor, _output);
+            _ = scope.Track(copy);
+            int survivorIndex = FirstIndexNamed(sheet, survivor.Name);
+            Assert.True(copyIndex > survivorIndex, $"Expected the copy at a higher index than the survivor ({survivorIndex}).");
             string expectedTag = ShapeOwnershipTag.ForPrimitiveId(PrimitiveId);
 
             var checker = new ExcelConfigIntegrityChecker(fixture.Excel);
@@ -166,9 +189,11 @@ public class ShapeOwnershipRepairIntegrationTests(ITestOutputHelper output)
             ShapeOwnershipAssessment assessment = Classify(check, Scene(PrimitiveId));
 
             OwnedShapeDuplicateFinding duplicate = Assert.Single(assessment.Duplicates);
-            Assert.Equal(copyName, duplicate.ShapeName);
-            Assert.Equal(PrimitiveId, duplicate.SurvivorName);
+            Assert.Equal(copy.Name, duplicate.ShapeName);
+            Assert.Equal(survivor.Name, duplicate.SurvivorName);
             Assert.Equal(expectedTag, duplicate.ExpectedTag);
+            Assert.Equal(copyIndex, duplicate.CollectionIndex);
+            Assert.Equal(survivorIndex, duplicate.SurvivorCollectionIndex);
             Assert.DoesNotContain(
                 check.Findings,
                 finding => finding.Kind == ConfigIntegrityFindingKind.OwnedShapeDuplicate);
@@ -178,10 +203,17 @@ public class ShapeOwnershipRepairIntegrationTests(ITestOutputHelper output)
             Assert.DoesNotContain(
                 rawPlan.RefusedFindings,
                 finding => finding.Kind == ConfigIntegrityFindingKind.OwnedShapeWithoutValidTag
-                    && string.Equals(finding.ShapeName, copyName, StringComparison.Ordinal));
+                    && string.Equals(finding.ShapeName, copy.Name, StringComparison.Ordinal));
 
-            ShapeWriteOutcome deleted = writer.DeleteDuplicateOwnedShape(copyName, PrimitiveId, expectedTag);
+            // Positional delete: the higher index goes, the lower index stays.
+            ShapeWriteOutcome deleted = writer.DeleteDuplicateOwnedShape(
+                duplicate.CollectionIndex,
+                duplicate.SurvivorCollectionIndex,
+                duplicate.SurvivorName,
+                duplicate.ExpectedTag);
             Assert.True(deleted.Succeeded, $"Duplicate delete refused: {deleted.Refusal}");
+            Assert.Equal(copyIndex - 1, sheet.Shapes.Count);
+            Assert.Equal(expectedTag, sheet.Shapes.Item(survivorIndex).AlternativeText);
 
             // The survivor is untouched and every visible cell is byte-for-byte the healthy capture.
             Assert.Equal(expectedTag, survivor.AlternativeText);

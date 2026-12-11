@@ -217,6 +217,8 @@ public sealed class ShapeOwnershipRepairTests
         OwnedShapeDuplicateFinding duplicate = Assert.Single(assessment.Duplicates);
         Assert.Equal(Duplicate, duplicate.ShapeName);
         Assert.Equal(Survivor, duplicate.SurvivorName);
+        Assert.Equal(2, duplicate.CollectionIndex);
+        Assert.Equal(1, duplicate.SurvivorCollectionIndex);
     }
 
     [Fact]
@@ -261,18 +263,24 @@ public sealed class ShapeOwnershipRepairTests
     }
 
     [Fact]
-    public void A_shape_with_the_survivor_tag_but_a_non_copy_name_is_not_a_duplicate()
+    public void A_shape_with_the_survivor_tag_is_a_duplicate_regardless_of_its_name()
     {
+        // Positional identity: the host preserved the custom name on the copy, and even an
+        // arbitrary rename cannot make a shape carrying the scene entity's tag stop being a
+        // duplicate of it. The lower index survives.
         const string Survivor = "1:Bar";
-        const string Misnamed = "1:Bar (copy)";
+        const string Renamed = "1:Bar (copy)";
         ConfigIntegrityCheckOutcome check = Check(
             Shapes(
                 (Survivor, ShapeOwnershipTag.ForPrimitiveId(Survivor)),
-                (Misnamed, ShapeOwnershipTag.ForPrimitiveId(Survivor))));
+                (Renamed, ShapeOwnershipTag.ForPrimitiveId(Survivor))));
 
         ShapeOwnershipAssessment assessment = Classify(check, Scene(Survivor));
 
-        Assert.Empty(assessment.Duplicates);
-        Assert.Equal([Misnamed], assessment.UnexplainedDamagedNames);
+        OwnedShapeDuplicateFinding duplicate = Assert.Single(assessment.Duplicates);
+        Assert.Equal(Renamed, duplicate.ShapeName);
+        Assert.Equal(2, duplicate.CollectionIndex);
+        Assert.Equal(1, duplicate.SurvivorCollectionIndex);
+        Assert.Empty(assessment.UnexplainedDamagedNames);
     }
 }

@@ -397,27 +397,44 @@ public interface IShapeWritePort
     ShapeWriteOutcome Delete(string primitiveId);
 
     /// <summary>
-    /// Deletes one strictly proven duplicate copy of an owned shape (R9.4, Option C).
+    /// Deletes one strictly proven duplicate copy of an owned shape (R9.4, Option C,
+    /// positional identity).
     /// </summary>
-    /// <param name="shapeName">The live duplicate's exact, Excel-generated copy name.</param>
+    /// <param name="collectionIndex">
+    /// The duplicate's 1-based host collection index — the position <c>Shapes.Item(index)</c>
+    /// resolves. The live host preserves a custom name through copy/paste, so an index, not a
+    /// name, is the only unambiguous identity for the shape to delete.
+    /// </param>
+    /// <param name="survivorCollectionIndex">
+    /// The survivor's 1-based host collection index. It must be lower than
+    /// <paramref name="collectionIndex"/>; the lower-index shape is retained.
+    /// </param>
     /// <param name="survivorName">
-    /// The name of the unique, provably owned original whose tag the duplicate carries.
+    /// The name of the survivor the classifier retained. It is used only for the caller-drift
+    /// tag recomputation, never to resolve a shape.
     /// </param>
     /// <param name="expectedTag">The survivor's ownership tag, as the caller proved it.</param>
     /// <returns>
     /// The typed result. <see cref="ShapeWriteRefusal.NotFound"/> when the supplied tag is not
-    /// the survivor's tag, when the live shape is absent, or when the live shape's alternative
-    /// text is not exactly that tag; on a refusal nothing is deleted.
+    /// the survivor's tag, when either index is out of range, when the duplicate's index is not
+    /// greater than the survivor's, when either live shape no longer carries
+    /// <paramref name="expectedTag"/>, or when the duplicate is absent; on a refusal nothing is
+    /// deleted.
     /// </returns>
     /// <remarks>
     /// <para>
     /// <see cref="Delete"/> cannot serve here: it resolves <c>NameFor(primitiveId)</c> and
-    /// requires that name's own tag, while a copied duplicate carries a valid tag for the
-    /// original's name and an Excel-generated name of its own. This member is the narrow
-    /// exception the owner authorised: it never renames, re-tags, or moves anything, and it
-    /// deletes only when both proofs hold — the caller's survivor link (the recomputed tag
-    /// equals <paramref name="expectedTag"/>) and the live read (the shape still carries that
-    /// tag at the moment of deletion).
+    /// requires that name's own tag. On the live host a pasted copy keeps the original custom
+    /// name, so name resolution would return the survivor and delete the wrong shape. This member
+    /// is the narrow exception the owner authorised: it never renames, re-tags, or moves anything,
+    /// it resolves both shapes by collection index only, and it deletes only when the caller's
+    /// survivor link (the recomputed tag equals <paramref name="expectedTag"/>), the index order,
+    /// and the live tag reads on both shapes hold.
+    /// </para>
+    /// <para>
+    /// The live survivor read is what makes the delete geometry-safe: while the lower-index shape
+    /// still carries the tag, deleting a higher-index shape with the same tag cannot remove the
+    /// scene entity or move it.
     /// </para>
     /// <para>
     /// The staging scheme is unaffected: a staging writer refuses this member as
@@ -426,7 +443,8 @@ public interface IShapeWritePort
     /// </para>
     /// </remarks>
     ShapeWriteOutcome DeleteDuplicateOwnedShape(
-        string shapeName,
+        int collectionIndex,
+        int survivorCollectionIndex,
         string survivorName,
         string expectedTag);
 

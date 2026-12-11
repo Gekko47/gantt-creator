@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace GanttCreator.Core.ConfigIntegrity;
 
 /// <summary>One observed worksheet shape, in the host's collection order.</summary>
@@ -7,9 +5,10 @@ namespace GanttCreator.Core.ConfigIntegrity;
 /// <param name="AlternativeText">The live alternative text, or <see langword="null"/> when none.</param>
 /// <param name="CollectionIndex">The shape's 1-based position in the worksheet's collection.</param>
 /// <remarks>
-/// The observation carries no geometry or type by design: ADR-0019's 2026-12-09 amendment
-/// defines the duplicate proof from the name, the two alternative texts, and the last accepted
-/// scene identifiers, and the guide forbids inferring anything else from a name.
+/// The observation carries no geometry or type by design. ADR-0019's 2026-12-11 amendment
+/// defines the duplicate proof from the ownership tag and the host collection index alone: the
+/// live host preserves a custom shape name through copy/paste, so two shapes can carry the same
+/// name and the name can never identify which one to delete.
 /// </remarks>
 public sealed record ShapeOwnershipObservation(
     string Name,
@@ -17,13 +16,23 @@ public sealed record ShapeOwnershipObservation(
     int CollectionIndex);
 
 /// <summary>One strictly proven duplicate copy of an owned shape.</summary>
-/// <param name="ShapeName">The live duplicate's exact name.</param>
-/// <param name="SurvivorName">The name of the unique, provably owned original.</param>
-/// <param name="ExpectedTag">The survivor's ownership tag, which the duplicate also carries.</param>
+/// <param name="ShapeName">The duplicate's live name. It may equal <paramref name="SurvivorName"/>.</param>
+/// <param name="SurvivorName">The lowest-index shape carrying the same contract tag.</param>
+/// <param name="ExpectedTag">The ownership tag both shapes carry.</param>
+/// <param name="CollectionIndex">
+/// The duplicate's 1-based host collection index, which is the position
+/// <c>Shapes.Item(index)</c> resolves and the only identifier the delete may use.
+/// </param>
+/// <param name="SurvivorCollectionIndex">
+/// The survivor's 1-based host collection index. A delete is permitted only when
+/// <paramref name="CollectionIndex"/> is greater than this value.
+/// </param>
 public sealed record OwnedShapeDuplicateFinding(
     string ShapeName,
     string SurvivorName,
-    string ExpectedTag);
+    string ExpectedTag,
+    int CollectionIndex,
+    int SurvivorCollectionIndex);
 
 /// <summary>The deterministic result of classifying shape observations for the duplicate proof.</summary>
 /// <param name="Duplicates">The proven duplicates, ordered by shape name then collection index.</param>
@@ -32,7 +41,7 @@ public sealed record OwnedShapeDuplicateFinding(
 /// index. Each keeps its existing report-only finding and is never deleted.
 /// </param>
 /// <param name="DeferredDuplicateChecks">
-/// How many damaged candidates could not be evaluated because no accepted scene identifier set
+/// How many duplicate candidates could not be evaluated because no accepted scene identifier set
 /// was available. A deferred proof fabricates no duplicate.
 /// </param>
 public sealed record ShapeOwnershipAssessment(
@@ -49,28 +58,33 @@ public sealed record ShapeOwnershipAssessment(
 }
 
 /// <summary>
-/// Applies ADR-0019's strict cross-shape duplicate proof (Option C, amendment 2026-12-09).
+/// Applies ADR-0019's strict cross-shape duplicate proof (Option C, amendment 2026-12-11:
+/// positional identity).
 /// </summary>
 /// <remarks>
 /// <para>
-/// A candidate is a duplicate only when every one of the five conditions holds:
+/// A candidate is a duplicate only when all of the following hold:
 /// </para>
 /// <list type="number">
 /// <item><description>
-/// its name is exactly <c>"{survivorName} ({n})"</c>, one ASCII space, ASCII parentheses,
-/// and a decimal <c>n</c> of at least 2;
+/// it carries the same contract tag as at least one other observed shape, compared ordinally,
+/// with no regard for either shape's name or name suffix;
 /// </description></item>
-/// <item><description>exactly one observation carries the survivor's name;</description></item>
 /// <item><description>
-/// the survivor's alternative text equals the tag recomputed from its own name and the
-/// survivor's name is in the contract's owned-name namespace;
+/// that tag is produced by exactly one primitive identifier in the last accepted scene, so the
+/// scene can account for one and only one entity carrying it;
 /// </description></item>
-/// <item><description>the candidate's alternative text equals the survivor's, ordinally;</description></item>
 /// <item><description>
-/// the candidate's name is absent from the last accepted scene primitive identifier set, and
-/// that set is not null.
+/// its host collection index is greater than the lowest index in its tag group; the lowest-index
+/// shape is the survivor and every higher-index shape sharing the tag is a duplicate candidate.
 /// </description></item>
 /// </list>
+/// <para>
+/// Retaining the survivor means the scene entity's shape remains on the sheet, so deleting a
+/// higher-index duplicate cannot remove a visible entity or change its geometry. A shape whose
+/// tag is absent from the last accepted scene is never a duplicate. When no scene identifier set
+/// is available every candidate defers; the proof never fabricates one.
+/// </para>
 /// <para>
 /// The classifier is pure Core: it never names the <c>GanttCreator.</c> tag literal and never
 /// reads an Office name rule. The caller supplies the prefix, the tag factory, and the public
@@ -85,10 +99,10 @@ public sealed record ShapeOwnershipAssessment(
 /// </remarks>
 public static class ShapeOwnershipClassifier
 {
-    /// <summary>Classifies shape observations for the strict duplicate proof.</summary>
+    /// <summary>Classifies shape observations for the strict positional duplicate proof.</summary>
     /// <param name="observations">The observed shapes, in host collection order.</param>
     /// <param name="ownershipPrefix">The ownership tag prefix every owned shape's text starts with.</param>
-    /// <param name="tagForPrimitiveId">Builds the tag a primitive identifier's own name must carry.</param>
+    /// <param name="tagForPrimitiveId">Builds the tag a scene primitive identifier produces.</param>
     /// <param name="isOwnedName">Whether a name belongs to the contract's owned-name namespace.</param>
     /// <param name="expectedPrimitiveIds">
     /// The last accepted scene primitive identifiers, or <see langword="null"/> when no render has
@@ -114,35 +128,102 @@ public static class ShapeOwnershipClassifier
 
         ShapeOwnershipObservation[] all = [.. observations];
 
-        // Survivor uniqueness is a property of the whole observation set: a name carried twice
-        // cannot prove which shape is the original, so no candidate may use either one.
-        Dictionary<string, List<ShapeOwnershipObservation>> byName = new(StringComparer.Ordinal);
+        // Count how many scene identifiers produce each tag. A tag that one scene identifier
+        // produces identifies exactly one entity; zero means the tag belongs to no accepted
+        // entity, and more than one (a hash collision) cannot prove which entity is meant.
+        Dictionary<string, int> sceneIdentifiersByTag = new(StringComparer.Ordinal);
+        if (expectedPrimitiveIds is not null)
+        {
+            foreach (string primitiveId in expectedPrimitiveIds)
+            {
+                string sceneTag = tagForPrimitiveId(primitiveId);
+                sceneIdentifiersByTag[sceneTag] = sceneIdentifiersByTag.TryGetValue(sceneTag, out int count)
+                    ? count + 1
+                    : 1;
+            }
+        }
+
+        // Group the shapes that carry a contract tag by the tag itself. The host preserves a
+        // custom name through copy/paste, so grouping by name (or parsing a " (n)" suffix)
+        // cannot see a real duplicate; the tag is the only identity that survives the copy.
+        Dictionary<string, List<ShapeOwnershipObservation>> byTag = new(StringComparer.Ordinal);
         foreach (ShapeOwnershipObservation observation in all)
         {
-            if (string.IsNullOrWhiteSpace(observation.Name))
+            if (!IsTaggedContractShape(observation, ownershipPrefix, isOwnedName))
             {
                 continue;
             }
 
-            if (!byName.TryGetValue(observation.Name, out List<ShapeOwnershipObservation>? list))
+            string tag = observation.AlternativeText!;
+            if (!byTag.TryGetValue(tag, out List<ShapeOwnershipObservation>? group))
             {
-                list = [];
-                byName[observation.Name] = list;
+                group = [];
+                byTag[tag] = group;
             }
 
-            list.Add(observation);
+            group.Add(observation);
         }
 
         List<(OwnedShapeDuplicateFinding Finding, int CollectionIndex)> duplicates = [];
-        List<(string Name, int CollectionIndex)> unexplained = [];
+        HashSet<ShapeOwnershipObservation> provenDuplicates = [];
         int deferred = 0;
 
+        foreach ((string tag, List<ShapeOwnershipObservation> group) in byTag)
+        {
+            if (group.Count < 2)
+            {
+                // One shape carrying a tag is the entity itself, never a duplicate.
+                continue;
+            }
+
+            if (expectedPrimitiveIds is null)
+            {
+                // Null expected ids always defer: never throw, never fabricate a duplicate.
+                deferred += group.Count - 1;
+                continue;
+            }
+
+            if (!sceneIdentifiersByTag.TryGetValue(tag, out int sceneIdentifierCount)
+                || sceneIdentifierCount != 1)
+            {
+                // The tag belongs to no accepted scene entity, or to more than one; neither can
+                // prove which shape is the entity's shape.
+                continue;
+            }
+
+            group.Sort(static (left, right) => left.CollectionIndex.CompareTo(right.CollectionIndex));
+            ShapeOwnershipObservation survivor = group[0];
+            for (int index = 1; index < group.Count; index++)
+            {
+                ShapeOwnershipObservation candidate = group[index];
+                if (candidate.CollectionIndex <= survivor.CollectionIndex)
+                {
+                    // Defensive: the group is sorted ascending, so every later shape is higher.
+                    continue;
+                }
+
+                duplicates.Add((
+                    new OwnedShapeDuplicateFinding(
+                        candidate.Name,
+                        survivor.Name,
+                        tag,
+                        candidate.CollectionIndex,
+                        survivor.CollectionIndex),
+                    candidate.CollectionIndex));
+                _ = provenDuplicates.Add(candidate);
+            }
+        }
+
+        // Unexplained names keep the checker's damage predicate: a blank tag, or a prefixed text
+        // that is not the tag this shape's own name would produce. A proven duplicate is excluded
+        // because the command removes its report-only finding; every other damaged shape stays
+        // report-only and is never deleted.
+        List<(string Name, int CollectionIndex)> unexplained = [];
         foreach (ShapeOwnershipObservation observation in all)
         {
             string name = observation.Name;
             if (string.IsNullOrWhiteSpace(name) || !isOwnedName(name))
             {
-                // Outside the contract namespace: never a candidate, survivor, or unexplained name.
                 continue;
             }
 
@@ -150,10 +231,6 @@ public static class ShapeOwnershipClassifier
             bool carriesPrefix = alternativeText is not null
                 && alternativeText.StartsWith(ownershipPrefix, StringComparison.Ordinal);
             bool blankText = string.IsNullOrWhiteSpace(alternativeText);
-
-            // The same damage predicate the checker reports: a blank tag or a prefixed text that
-            // does not equal this name's own tag. A user description without the prefix is not
-            // damage and must never enter the proof.
             if (!blankText && !carriesPrefix)
             {
                 continue;
@@ -164,53 +241,12 @@ public static class ShapeOwnershipClassifier
                 continue;
             }
 
-            if (!TryParseCopyName(name, out string survivorName))
+            if (provenDuplicates.Contains(observation))
             {
-                unexplained.Add((name, observation.CollectionIndex));
                 continue;
             }
 
-            if (expectedPrimitiveIds is null)
-            {
-                // Null expected ids always defer: never throw, never fabricate a duplicate.
-                deferred++;
-                unexplained.Add((name, observation.CollectionIndex));
-                continue;
-            }
-
-            if (!byName.TryGetValue(survivorName, out List<ShapeOwnershipObservation>? survivors)
-                || survivors.Count != 1)
-            {
-                unexplained.Add((name, observation.CollectionIndex));
-                continue;
-            }
-
-            ShapeOwnershipObservation survivor = survivors[0];
-            string? survivorText = survivor.AlternativeText;
-            string survivorTag = tagForPrimitiveId(survivorName);
-            if (!isOwnedName(survivorName)
-                || string.IsNullOrWhiteSpace(survivorText)
-                || !string.Equals(survivorText, survivorTag, StringComparison.Ordinal))
-            {
-                // A survivor that cannot prove its own ownership cannot authorise a delete.
-                unexplained.Add((name, observation.CollectionIndex));
-                continue;
-            }
-
-            if (!string.Equals(alternativeText, survivorText, StringComparison.Ordinal))
-            {
-                unexplained.Add((name, observation.CollectionIndex));
-                continue;
-            }
-
-            if (expectedPrimitiveIds.Contains(name))
-            {
-                // The current scene references this name, so it is not a stray copy.
-                unexplained.Add((name, observation.CollectionIndex));
-                continue;
-            }
-
-            duplicates.Add((new OwnedShapeDuplicateFinding(name, survivorName, survivorTag), observation.CollectionIndex));
+            unexplained.Add((name, observation.CollectionIndex));
         }
 
         duplicates.Sort(static (left, right) =>
@@ -232,47 +268,25 @@ public static class ShapeOwnershipClassifier
     }
 
     /// <summary>
-    /// Parses Excel's copy name <c>"{survivorName} ({n})"</c>, requiring one ASCII space, ASCII
-    /// parentheses, and a decimal <c>n</c> of at least 2.
+    /// Whether an observation can participate in the duplicate proof: a contract-named shape
+    /// whose alternative text is non-blank and carries the ownership prefix.
     /// </summary>
-    /// <param name="candidateName">The live candidate name.</param>
-    /// <param name="survivorName">The parsed survivor name when the form matches.</param>
-    /// <returns><see langword="true"/> when the name is an exact Excel copy name.</returns>
-    /// <remarks>
-    /// The last <c>" ("</c> is the separator, so a copy of a copy parses to the immediate
-    /// survivor. The parser is frozen by the live <c>Shape.Copy()</c> proof; if the host produces
-    /// a different suffix, this method is the one place to correct.
-    /// </remarks>
-    private static bool TryParseCopyName(string candidateName, out string survivorName)
+    /// <param name="observation">The observation to test.</param>
+    /// <param name="ownershipPrefix">The ownership tag prefix.</param>
+    /// <param name="isOwnedName">Whether the name belongs to the contract's owned-name namespace.</param>
+    /// <returns><see langword="true"/> when the shape carries a contract tag.</returns>
+    private static bool IsTaggedContractShape(
+        ShapeOwnershipObservation observation,
+        string ownershipPrefix,
+        Func<string, bool> isOwnedName)
     {
-        survivorName = string.Empty;
-        if (!candidateName.EndsWith(')'))
+        if (string.IsNullOrWhiteSpace(observation.Name) || !isOwnedName(observation.Name))
         {
             return false;
         }
 
-        int open = candidateName.LastIndexOf(" (", StringComparison.Ordinal);
-        if (open <= 0 || open + 2 >= candidateName.Length - 1)
-        {
-            return false;
-        }
-
-        ReadOnlySpan<char> digits = candidateName.AsSpan(open + 2, candidateName.Length - open - 3);
-        foreach (char character in digits)
-        {
-            if (character is < '0' or > '9')
-            {
-                return false;
-            }
-        }
-
-        if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int ordinal)
-            || ordinal < 2)
-        {
-            return false;
-        }
-
-        survivorName = candidateName[..open];
-        return true;
+        string? alternativeText = observation.AlternativeText;
+        return !string.IsNullOrWhiteSpace(alternativeText)
+            && alternativeText.StartsWith(ownershipPrefix, StringComparison.Ordinal);
     }
 }

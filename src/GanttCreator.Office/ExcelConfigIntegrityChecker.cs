@@ -419,7 +419,7 @@ public class ExcelConfigIntegrityChecker(
         for (int index = 1; index <= count; index++)
         {
             Excel.Name candidate = names.Item(index);
-            if (string.Equals(candidate.Name, nameText, StringComparison.OrdinalIgnoreCase))
+            if (GanttWorkbookContract.IsScopedName(candidate.Name, nameText))
             {
                 return candidate;
             }

@@ -84,13 +84,20 @@ public static class GanttWorkbookContract
     public static bool IsChartIdName(string? nameText) => IsScopedName(nameText, ChartIdDefinedName);
 
     /// <summary>
-    /// Matches a defined-name text against one sheet-scoped name, in either the local
+    /// Matches a defined-name text against one contract name, in either the local
     /// or the sheet-qualified form the host reports.
     /// </summary>
+    /// <remarks>
+    /// This is the one comparison a host adapter must use when it resolves a defined
+    /// name by scanning a <c>Names</c> collection. A sheet-scoped name reads back as
+    /// <c>'Gantt Data'!GanttCreator.PlotAnchor</c> from some collections and as the
+    /// bare local text from others, so an exact-string search for the local form
+    /// reports every healthy workbook as damaged (live gate, 2026-12-11).
+    /// </remarks>
     /// <param name="nameText">The defined-name text read from the host.</param>
     /// <param name="definedName">The contract name to match.</param>
     /// <returns><see langword="true"/> when the text identifies that name.</returns>
-    private static bool IsScopedName(string? nameText, string definedName) =>
+    public static bool IsScopedName(string? nameText, string definedName) =>
         nameText is not null
         && (string.Equals(nameText, definedName, StringComparison.OrdinalIgnoreCase)
             || nameText.EndsWith("!" + definedName, StringComparison.OrdinalIgnoreCase));

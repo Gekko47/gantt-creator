@@ -76,7 +76,8 @@ public sealed class RepairConfigCommandShapeTests
         repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), It.IsAny<bool>()), Times.Never);
         port.Verify(
             p => p.DeleteDuplicateOwnedShape(
-                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
                 It.IsAny<string>(),
                 It.IsAny<string>()),
             Times.Never);
@@ -107,7 +108,8 @@ public sealed class RepairConfigCommandShapeTests
         repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), false), Times.Once);
         port.Verify(
             p => p.DeleteDuplicateOwnedShape(
-                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
                 It.IsAny<string>(),
                 It.IsAny<string>()),
             Times.Never);
@@ -120,7 +122,7 @@ public sealed class RepairConfigCommandShapeTests
         _ = checker.Setup(c => c.Check()).Returns(DuplicateOnly());
         var repairer = NoOpRepairer();
         var port = new Mock<IShapeWritePort>();
-        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag))
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
             .Returns(ShapeWriteOutcome.Ok());
         var messages = new List<string>();
         int refreshes = 0;
@@ -134,7 +136,7 @@ public sealed class RepairConfigCommandShapeTests
             shapeWriter: port.Object,
             currentScenePrimitiveIds: () => Scene(Survivor));
 
-        port.Verify(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag), Times.Once);
+        port.Verify(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag), Times.Once);
         Assert.Contains(
             "1 duplicate chart shape(s) removed.",
             Assert.Single(messages),
@@ -155,7 +157,7 @@ public sealed class RepairConfigCommandShapeTests
             .Callback<ConfigIntegrityPlan, bool>((plan, _) => captured = plan)
             .Returns(ConfigRepairOutcome.Ok(0, 0, 0));
         var port = new Mock<IShapeWritePort>();
-        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag))
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
             .Returns(ShapeWriteOutcome.Ok());
 
         RepairConfigCommand.Run(
@@ -170,7 +172,7 @@ public sealed class RepairConfigCommandShapeTests
         Assert.Empty(captured.RefusedFindings);
         ConfigIntegrityFinding duplicate = Assert.Single(captured.RepairableFindings);
         Assert.Equal(Duplicate, duplicate.ShapeName);
-        port.Verify(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag), Times.Once);
+        port.Verify(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag), Times.Once);
     }
 
     [Fact]
@@ -195,7 +197,8 @@ public sealed class RepairConfigCommandShapeTests
         repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), It.IsAny<bool>()), Times.Never);
         port.Verify(
             p => p.DeleteDuplicateOwnedShape(
-                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
                 It.IsAny<string>(),
                 It.IsAny<string>()),
             Times.Never);
@@ -207,7 +210,7 @@ public sealed class RepairConfigCommandShapeTests
         var checker = new Mock<IConfigIntegrityChecker>();
         _ = checker.Setup(c => c.Check()).Returns(DuplicateOnly());
         var port = new Mock<IShapeWritePort>();
-        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag))
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
             .Returns(ShapeWriteOutcome.Ok());
         var messages = new List<string>();
 
@@ -230,7 +233,7 @@ public sealed class RepairConfigCommandShapeTests
         var checker = new Mock<IConfigIntegrityChecker>();
         _ = checker.Setup(c => c.Check()).Returns(DuplicateOnly());
         var port = new Mock<IShapeWritePort>();
-        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag))
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
             .Returns(ShapeWriteOutcome.Refused(ShapeWriteRefusal.HostRejected));
         var messages = new List<string>();
         var records = new List<string>();
@@ -266,9 +269,9 @@ public sealed class RepairConfigCommandShapeTests
                 [DamagedFinding(Duplicate), DamagedFinding(SecondDuplicate)],
                 [Surviving(), Copied(), new ShapeOwnershipObservation(SecondDuplicate, _survivorTag, 3)]));
         var port = new Mock<IShapeWritePort>();
-        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag))
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
             .Returns(ShapeWriteOutcome.Refused(ShapeWriteRefusal.HostRejected));
-        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(SecondDuplicate, Survivor, _survivorTag))
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(3, 1, Survivor, _survivorTag))
             .Returns(ShapeWriteOutcome.Ok());
         var messages = new List<string>();
 
@@ -280,9 +283,9 @@ public sealed class RepairConfigCommandShapeTests
             shapeWriter: port.Object,
             currentScenePrimitiveIds: () => Scene(Survivor));
 
-        port.Verify(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag), Times.Once);
+        port.Verify(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag), Times.Once);
         port.Verify(
-            p => p.DeleteDuplicateOwnedShape(SecondDuplicate, Survivor, _survivorTag),
+            p => p.DeleteDuplicateOwnedShape(3, 1, Survivor, _survivorTag),
             Times.Once);
         Assert.Contains(
             "1 duplicate chart shape(s) removed.",
@@ -337,7 +340,7 @@ public sealed class RepairConfigCommandShapeTests
             .Returns(DuplicateOnly())
             .Returns(Check());
         var port = new Mock<IShapeWritePort>();
-        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag))
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
             .Returns(ShapeWriteOutcome.Ok());
         var messages = new List<string>();
 
@@ -356,7 +359,7 @@ public sealed class RepairConfigCommandShapeTests
             shapeWriter: port.Object,
             currentScenePrimitiveIds: () => Scene(Survivor));
 
-        port.Verify(p => p.DeleteDuplicateOwnedShape(Duplicate, Survivor, _survivorTag), Times.Once);
+        port.Verify(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag), Times.Once);
         Assert.Equal(RepairConfigCommand.NothingToRepairMessage, messages[^1]);
     }
 

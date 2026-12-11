@@ -3,9 +3,10 @@ using GanttCreator.Core.ConfigIntegrity;
 namespace GanttCreator.Core.Tests;
 
 /// <summary>
-/// R9.4 Option C: the strict cross-shape duplicate proof. A candidate is a duplicate only when
-/// the name is exactly Excel's copy name of a unique, provably owned survivor, the copied
-/// alternative text matches ordinally, and the candidate is absent from the last accepted scene.
+/// R9.4 Option C, positional identity: two or more shapes carrying the same contract tag are a
+/// duplicate group when that tag belongs to exactly one scene primitive; the lowest host
+/// collection index survives and every higher index is a duplicate. The name, including any
+/// copy suffix the host may or may not produce, is never part of the proof.
 /// </summary>
 /// <remarks>
 /// The classifier is pure Core and takes the tag factory and owned-name predicate from the
@@ -52,21 +53,65 @@ public sealed class ShapeOwnershipClassifierTests
         Assert.Equal("1:Bar (2)", duplicate.ShapeName);
         Assert.Equal("1:Bar", duplicate.SurvivorName);
         Assert.Equal(TagFor("1:Bar"), duplicate.ExpectedTag);
+        Assert.Equal(2, duplicate.CollectionIndex);
+        Assert.Equal(1, duplicate.SurvivorCollectionIndex);
         Assert.Empty(assessment.UnexplainedDamagedNames);
         Assert.Equal(0, assessment.DeferredDuplicateChecks);
     }
 
     [Fact]
-    public void A_copy_name_with_the_wrong_suffix_is_not_a_duplicate()
+    public void Two_shapes_with_the_same_tag_are_a_duplicate_even_when_the_host_preserved_the_name()
     {
-        // " (1)" is not a copy name Excel produces: the first copy is (2).
+        // Measured live on Excel 16.0 build 20625: a pasted copy keeps the original custom name,
+        // so both observations can carry exactly the same name and tag. Only the position tells
+        // them apart.
         ShapeOwnershipAssessment assessment = Classify(
             Scene("1:Bar"),
             Shape("1:Bar", TagFor("1:Bar"), 1),
-            Shape("1:Bar (1)", TagFor("1:Bar"), 2));
+            Shape("1:Bar", TagFor("1:Bar"), 2));
+
+        OwnedShapeDuplicateFinding duplicate = Assert.Single(assessment.Duplicates);
+        Assert.Equal("1:Bar", duplicate.ShapeName);
+        Assert.Equal("1:Bar", duplicate.SurvivorName);
+        Assert.Equal(2, duplicate.CollectionIndex);
+        Assert.Equal(1, duplicate.SurvivorCollectionIndex);
+    }
+
+    [Fact]
+    public void A_copy_name_suffix_is_irrelevant_to_the_duplicate_proof()
+    {
+        // No suffix, one suffix, or an arbitrary rename: the tag and the position decide.
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("1:Bar"),
+            Shape("1:Bar", TagFor("1:Bar"), 1),
+            Shape("1:Bar (copy)", TagFor("1:Bar"), 2));
+
+        OwnedShapeDuplicateFinding duplicate = Assert.Single(assessment.Duplicates);
+        Assert.Equal("1:Bar (copy)", duplicate.ShapeName);
+        Assert.Equal(2, duplicate.CollectionIndex);
+    }
+
+    [Fact]
+    public void A_single_shape_is_never_a_duplicate()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("1:Bar"),
+            Shape("1:Bar", TagFor("1:Bar"), 1));
 
         Assert.Empty(assessment.Duplicates);
-        Assert.Equal(["1:Bar (1)"], assessment.UnexplainedDamagedNames);
+        Assert.Empty(assessment.UnexplainedDamagedNames);
+        Assert.Equal(0, assessment.DeferredDuplicateChecks);
+    }
+
+    [Fact]
+    public void Two_shapes_with_different_tags_are_not_duplicates()
+    {
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("1:Bar", "1:Other"),
+            Shape("1:Bar", TagFor("1:Bar"), 1),
+            Shape("1:Bar (2)", TagFor("1:Other"), 2));
+
+        Assert.Empty(assessment.Duplicates);
     }
 
     [Fact]
@@ -82,7 +127,21 @@ public sealed class ShapeOwnershipClassifierTests
     }
 
     [Fact]
-    public void A_survivor_without_its_own_valid_tag_is_not_a_survivor()
+    public void A_shape_whose_tag_is_absent_from_the_scene_is_not_a_duplicate()
+    {
+        // Two shapes share a tag, but no accepted scene primitive produces it: the tag cannot
+        // account for an entity, so neither shape may be deleted.
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("1:Bar"),
+            Shape("1:Baz", TagFor("1:Baz"), 1),
+            Shape("1:Baz (2)", TagFor("1:Baz"), 2));
+
+        Assert.Empty(assessment.Duplicates);
+        Assert.Contains("1:Baz (2)", assessment.UnexplainedDamagedNames);
+    }
+
+    [Fact]
+    public void A_blank_tag_never_forms_a_duplicate_group()
     {
         ShapeOwnershipAssessment assessment = Classify(
             Scene("1:Bar"),
@@ -105,18 +164,17 @@ public sealed class ShapeOwnershipClassifierTests
     }
 
     [Fact]
-    public void Two_survivors_with_the_same_name_make_the_candidate_unprovable()
+    public void Three_shapes_sharing_a_tag_yield_the_two_higher_indices_as_duplicates()
     {
-        // Excel shape names are unique per worksheet, so this models the ambiguous proof the
-        // classifier must refuse rather than choose a survivor by collection order.
         ShapeOwnershipAssessment assessment = Classify(
             Scene("1:Bar"),
             Shape("1:Bar", TagFor("1:Bar"), 1),
             Shape("1:Bar", TagFor("1:Bar"), 2),
-            Shape("1:Bar (2)", TagFor("1:Bar"), 3));
+            Shape("1:Bar", TagFor("1:Bar"), 3));
 
-        Assert.Empty(assessment.Duplicates);
-        Assert.Contains("1:Bar (2)", assessment.UnexplainedDamagedNames);
+        Assert.Equal([2, 3], assessment.Duplicates.Select(duplicate => duplicate.CollectionIndex));
+        Assert.All(assessment.Duplicates, duplicate =>
+            Assert.Equal(1, duplicate.SurvivorCollectionIndex));
     }
 
     [Fact]
@@ -131,18 +189,7 @@ public sealed class ShapeOwnershipClassifierTests
         Assert.Equal(
             ["1:Bar (2)", "1:Bar (3)"],
             assessment.Duplicates.Select(duplicate => duplicate.ShapeName));
-    }
-
-    [Fact]
-    public void A_candidate_referenced_by_the_current_scene_is_not_a_duplicate()
-    {
-        ShapeOwnershipAssessment assessment = Classify(
-            Scene("1:Bar", "1:Bar (2)"),
-            Shape("1:Bar", TagFor("1:Bar"), 1),
-            Shape("1:Bar (2)", TagFor("1:Bar"), 2));
-
-        Assert.Empty(assessment.Duplicates);
-        Assert.Equal(["1:Bar (2)"], assessment.UnexplainedDamagedNames);
+        Assert.Equal([2, 3], assessment.Duplicates.Select(duplicate => duplicate.CollectionIndex));
     }
 
     [Fact]
@@ -194,7 +241,7 @@ public sealed class ShapeOwnershipClassifierTests
     }
 
     [Fact]
-    public void A_duplicate_finding_carries_the_survivor_name_and_expected_tag()
+    public void A_duplicate_finding_carries_the_survivor_name_expected_tag_and_both_indices()
     {
         ShapeOwnershipAssessment assessment = Classify(
             Scene("1:Bar"),
@@ -204,6 +251,8 @@ public sealed class ShapeOwnershipClassifierTests
         OwnedShapeDuplicateFinding duplicate = Assert.Single(assessment.Duplicates);
         Assert.Equal("1:Bar", duplicate.SurvivorName);
         Assert.Equal(TagFor("1:Bar"), duplicate.ExpectedTag);
+        Assert.Equal(2, duplicate.CollectionIndex);
+        Assert.Equal(1, duplicate.SurvivorCollectionIndex);
     }
 
     [Fact]
@@ -278,7 +327,7 @@ public sealed class ShapeOwnershipClassifierTests
     [Fact]
     public void Classify_rejects_a_blank_ownership_prefix()
     {
-        Assert.Throws<ArgumentException>(() =>
+        _ = Assert.Throws<ArgumentException>(() =>
             ShapeOwnershipClassifier.Classify(
                 [],
                 "   ",

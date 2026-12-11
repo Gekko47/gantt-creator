@@ -210,9 +210,14 @@ public class CorruptedSettingsRecoveryIntegrationTests(ITestOutputHelper output)
             await harness.StartAsync().ConfigureAwait(true);
 
             Excel.Worksheet config = FindSheet(harness.Workbook, GanttWorkbookContract.ConfigSheetName);
-            Excel.ListObject settings = config.ListObjects[GanttCatalogues.SettingsTableName];
-            settings.ListRows[settings.ListRows.Count].Delete();
-            settings.ListRows[settings.ListRows.Count].Delete();
+
+            // A real one-step-old workbook (schema 33) carries the same 32 settings keys as
+            // schema 34, because schema 34 changes the styles catalogue, not the settings keys.
+            // Stamping only the version reproduces that state. Deleting settings list rows instead
+            // shifts the rows below upwards (measured live: tblGanttConfig moves from A104 to
+            // A102), so the additive rewrite's A70:B102 extent overlaps the shifted table and the
+            // host refuses with "A table can't overlap another table." That is a fixture artifact,
+            // not the state a real upgrade repairs.
             SetConfigValue(
                 config.ListObjects[GanttCatalogues.ConfigTableName],
                 GanttCatalogues.ConfigSchemaVersionKey,

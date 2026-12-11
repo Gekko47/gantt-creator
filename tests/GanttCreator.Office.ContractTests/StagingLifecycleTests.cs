@@ -951,10 +951,11 @@ public sealed class StagingLifecycleTests
         public List<string> Deletes { get; } = [];
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
-            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+            inner.DeleteDuplicateOwnedShape(collectionIndex, survivorCollectionIndex, survivorName, expectedTag);
 
         public ShapeWriteOutcome Delete(string primitiveId)
         {
@@ -1010,10 +1011,11 @@ public sealed class StagingLifecycleTests
         public ShapeWriteOutcome Delete(string primitiveId) => inner.Delete(primitiveId);
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
-            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+            inner.DeleteDuplicateOwnedShape(collectionIndex, survivorCollectionIndex, survivorName, expectedTag);
 
         public ShapeWriteOutcome Create(OfficeShapeRequest request) => inner.Create(request);
 
@@ -1072,10 +1074,11 @@ public sealed class StagingLifecycleTests
         public ShapeWriteOutcome Delete(string primitiveId) => inner.Delete(primitiveId);
 
         public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-            string shapeName,
+            int collectionIndex,
+            int survivorCollectionIndex,
             string survivorName,
             string expectedTag) =>
-            inner.DeleteDuplicateOwnedShape(shapeName, survivorName, expectedTag);
+            inner.DeleteDuplicateOwnedShape(collectionIndex, survivorCollectionIndex, survivorName, expectedTag);
 
         public IDisposable BeginBatch() => inner.BeginBatch();
 

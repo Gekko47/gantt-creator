@@ -53,11 +53,13 @@ public partial class ExcelShapeWriter
 
     /// <inheritdoc />
     public ShapeWriteOutcome DeleteDuplicateOwnedShape(
-        string shapeName,
+        int collectionIndex,
+        int survivorCollectionIndex,
         string survivorName,
         string expectedTag)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(shapeName);
+        ArgumentOutOfRangeException.ThrowIfLessThan(collectionIndex, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(survivorCollectionIndex, 1);
         ArgumentException.ThrowIfNullOrWhiteSpace(survivorName);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedTag);
 
@@ -69,13 +71,20 @@ public partial class ExcelShapeWriter
             return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
         }
 
-        // Caller-drift guard: the tag the caller proved must be the survivor's tag as this
+        // Caller-drift guard: the tag the caller proved must be the survivor name's tag as this
         // adapter recomputes it. A disagreement means the caller's survivor link is not the
         // one this writer would prove.
         if (!string.Equals(
                 ShapeOwnershipTag.ForPrimitiveId(survivorName),
                 expectedTag,
                 StringComparison.Ordinal))
+        {
+            return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
+        }
+
+        // The lower-index shape is the survivor by proof. A candidate at or below that index is
+        // the survivor itself, so the caller's positional proof is not the one this writer holds.
+        if (collectionIndex <= survivorCollectionIndex)
         {
             return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
         }
@@ -91,15 +100,32 @@ public partial class ExcelShapeWriter
             return refusal!;
         }
 
-        Excel.Shape? duplicate = FindShapeByName(shapes, shapeName);
-        if (duplicate is null)
+        // Resolve both shapes by position only. Name resolution is wrong on this host: a pasted
+        // copy keeps the original custom name, so Shapes.Item(name) returns the survivor and
+        // would delete the wrong shape.
+        int shapeCount = GetShapeCount(shapes);
+        if (collectionIndex > shapeCount || survivorCollectionIndex > shapeCount)
         {
             return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
         }
 
-        // The live read is the second proof: the shape must still carry the survivor's tag at
-        // the moment of deletion. A user who re-tagged or re-used the copy is left alone.
-        if (!string.Equals(duplicate.AlternativeText, expectedTag, StringComparison.Ordinal))
+        Excel.Shape? survivor = GetShapeAt(shapes, survivorCollectionIndex);
+
+        // The live survivor read is what makes the delete geometry-safe: while the lower-index
+        // shape still carries the entity's tag, deleting a higher-index shape with the same tag
+        // cannot remove the visible entity or move it. A re-tagged or deleted survivor refuses.
+        if (survivor is null
+            || !string.Equals(survivor.AlternativeText, expectedTag, StringComparison.Ordinal))
+        {
+            return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
+        }
+
+        // The live read is the second proof: the shape at the proven position must still carry
+        // the survivor's tag at the moment of deletion. A user who re-tagged or re-used the copy
+        // is left alone.
+        Excel.Shape? duplicate = GetShapeAt(shapes, collectionIndex);
+        if (duplicate is null
+            || !string.Equals(duplicate.AlternativeText, expectedTag, StringComparison.Ordinal))
         {
             return ShapeWriteOutcome.Refused(ShapeWriteRefusal.NotFound);
         }
@@ -107,11 +133,16 @@ public partial class ExcelShapeWriter
         duplicate.Delete();
 
         // A deleted name must not be served from the batch memo afterwards, exactly as Delete
-        // does for an owned shape.
+        // does for an owned shape. When the duplicate kept the survivor's name the memo entry
+        // cannot distinguish them, so it stays: removing it would drop the live survivor's proxy.
         if (_batch.Proxies is not null)
         {
-            _ = _batch.Proxies.Remove(shapeName);
-            _ = _batch.Tags.Remove(shapeName);
+            string duplicateName = duplicate.Name;
+            if (!string.Equals(duplicateName, survivorName, StringComparison.Ordinal))
+            {
+                _ = _batch.Proxies.Remove(duplicateName);
+                _ = _batch.Tags.Remove(duplicateName);
+            }
         }
 
         return ShapeWriteOutcome.Ok();

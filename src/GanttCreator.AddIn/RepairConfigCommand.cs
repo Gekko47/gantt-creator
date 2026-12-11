@@ -393,8 +393,11 @@ internal static class RepairConfigCommand
         int removed = 0;
         foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates)
         {
+            // Positional identity: the host preserves a custom name through copy/paste, so the
+            // duplicate is identified by its collection index and the survivor by the lower one.
             ShapeWriteOutcome outcome = shapeWriter!.DeleteDuplicateOwnedShape(
-                duplicate.ShapeName,
+                duplicate.CollectionIndex,
+                duplicate.SurvivorCollectionIndex,
                 duplicate.SurvivorName,
                 duplicate.ExpectedTag);
             if (outcome.Refusal is { } refusal)

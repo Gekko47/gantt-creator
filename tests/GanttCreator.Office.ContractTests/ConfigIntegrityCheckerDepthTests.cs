@@ -569,6 +569,27 @@ public sealed class ConfigIntegrityCheckerDepthTests
     }
 
     [Fact]
+    public void A_sheet_qualified_anchor_name_is_not_reported_as_a_disagreement()
+    {
+        // The host reports a sheet-scoped name as `'Gantt Data'!GanttCreator.PlotAnchor`
+        // when the collection is read from the worksheet. Matching only the bare local
+        // text reported every healthy workbook as damaged (live gate, 2026-12-11).
+        string expected = GanttSheetLayout.BuildPlotAnchorRefersTo(GanttSheetName);
+        string qualified = "'" + GanttSheetName + "'!" + GanttWorkbookContract.PlotAnchorDefinedName;
+        Excel.Worksheet gantt = GanttSheet(
+            names: NamesCollection(DefinedName(qualified, expected).Object).Object);
+
+        ConfigIntegrityCheckOutcome outcome = Check(
+            [ConfigSheet(), gantt],
+            workbookNames: NamesCollection(
+                DefinedName(GanttWorkbookContract.TypeOptionsDefinedName, "={1,2}").Object).Object);
+
+        Assert.DoesNotContain(
+            outcome.Findings,
+            finding => finding.Kind == ConfigIntegrityFindingKind.PlotAnchorDisagreement);
+    }
+
+    [Fact]
     public void A_missing_type_options_defined_name_is_reported()
     {
         string expected = GanttSheetLayout.BuildPlotAnchorRefersTo(GanttSheetName);

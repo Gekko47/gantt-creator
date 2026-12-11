@@ -327,6 +327,29 @@ public sealed class ExcelRowCommandAdapterDepthTests
     }
 
     [Fact]
+    public void Repair_finds_a_sheet_qualified_anchor_and_rewrites_it()
+    {
+        // The live host reports the sheet-scoped anchor as `'Gantt'!GanttCreator.PlotAnchor`.
+        // Failing to match that form took the add path and silently added a second name.
+        Mock<Excel.Name> existing = new();
+        _ = existing.SetupGet(n => n.Name)
+            .Returns("'Gantt'!" + GanttWorkbookContract.PlotAnchorDefinedName);
+        Mock<Excel.Names> names = new();
+        _ = names.SetupGet(n => n.Count).Returns(1);
+        _ = names.Setup(n => n.Item(It.IsAny<object>())).Returns(existing.Object);
+        TestableRepairer repairer = Repairer(
+            ApplicationWith(OneSheet()),
+            GanttSheetWithNames(names.Object),
+            ProtectionGuardOutcome.NotProtected,
+            Table(GanttTableSchema.TableName));
+
+        PlotAnchorRepairOutcome outcome = repairer.Repair();
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.ToString());
+        existing.VerifySet(n => n.RefersTo = It.IsAny<object>(), Times.Once);
+    }
+
+    [Fact]
     [SuppressMessage("Design", "CA2201:Do not raise reserved exception types", Justification = _comExceptionJustification)]
     public void Repair_reports_a_refused_names_collection_as_a_typed_refusal()
     {
