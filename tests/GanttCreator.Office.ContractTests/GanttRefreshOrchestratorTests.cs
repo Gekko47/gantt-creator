@@ -857,4 +857,116 @@ public partial class GanttRefreshOrchestratorTests
             trace);
     }
 
+    /// <summary>V1: a row-level error projects to exactly one whole-row target and no cell targets.</summary>
+    [Fact]
+    public void A_row_level_error_projects_to_one_whole_row_target()
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows =
+            [
+                Row(1, string.Empty, "As-Planned Activity", "Design", new DateOnly(2024, 1, 8), new DateOnly(2024, 1, 19)),
+            ],
+        };
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
+
+        Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal);
+        IReadOnlyList<HighlightTarget> reported = Assert.Single(fakes.HighlightReconciliations);
+        HighlightTarget target = Assert.Single(reported);
+        Assert.Equal(1, target.Row);
+        Assert.Null(target.Column);
+        Assert.Equal(GanttValidationSeverity.Error, target.Severity);
+    }
+
+    /// <summary>V2: the validation trace line names the issue, its severity and its field.</summary>
+    [Fact]
+    public void The_validation_trace_line_names_the_issue()
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows =
+            [
+                Row(
+                    rowNumber: 1,
+                    id: null,
+                    type: "As-Planned Activity",
+                    description: "Weekend",
+                    start: new DateOnly(2026, 4, 18),
+                    finish: new DateOnly(2026, 4, 19)),
+            ],
+            Settings = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [GanttDurationModes.SettingKey] = nameof(GanttDurationMode.WorkingDays),
+            },
+        };
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
+        Assert.Contains(
+            trace,
+            line => line.Contains(
+                "gantt.validation issues=1 targets=1 [row=1 code=" + GanttValidationCodes.DurationNoWorkingDays + " sev=Warning field=Duration]",
+                StringComparison.Ordinal));
+    }
+
+    /// <summary>V3: the validation trace summary is bounded to twelve issues plus a remainder count.</summary>
+    [Fact]
+    public void The_validation_trace_summary_is_bounded_to_twelve_issues()
+    {
+        List<GanttRowDto> rows = [];
+        for (int row = 1; row <= 13; row++)
+        {
+            // Successive weekends: each span still contains no working day, but the
+            // rows do not share one lane anchor (identical dates refuse the scene build).
+            DateOnly start = new DateOnly(2026, 4, 18).AddDays(7 * (row - 1));
+            rows.Add(Row(
+                rowNumber: row,
+                id: null,
+                type: "As-Planned Activity",
+                description: "Weekend " + row,
+                start: start,
+                finish: start.AddDays(1)));
+        }
+
+        RefreshFakes fakes = new()
+        {
+            Rows = rows,
+            Settings = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [GanttDurationModes.SettingKey] = nameof(GanttDurationMode.WorkingDays),
+            },
+        };
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        // The trace line is emitted by the validation pass, before the scene build,
+        // so it is asserted without requiring the downstream scene to compose.
+        Assert.Equal(13, outcome.ValidationIssues.Count);
+        Assert.Contains(
+            trace,
+            line => line.Contains("issues=13", StringComparison.Ordinal)
+                && line.Contains("+1 more", StringComparison.Ordinal));
+    }
+
+    /// <summary>V4: the highlight reconciliation receives the pass's chart.</summary>
+    [Fact]
+    public void The_highlight_reconciliation_receives_the_pass_chart()
+    {
+        RefreshFakes fakes = RowsFakes();
+        GanttChartRef chart = new(GanttChartId.New(), "Gantt Data (2)", "tblGanttData_2");
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(ChartContext.Create(chart));
+
+        Assert.True(outcome.Succeeded, "refusal=" + outcome.Refusal + " msg=" + outcome.Message);
+        Assert.Equal(chart, fakes.LastHighlightChart);
+    }
+
 }

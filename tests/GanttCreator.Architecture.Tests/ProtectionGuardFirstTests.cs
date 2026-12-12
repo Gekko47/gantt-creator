@@ -507,6 +507,12 @@ public sealed partial class ProtectionGuardFirstTests
         // Duration, StyleKey writers), and the orchestrator consults the guard before
         // calling it, so a protected sheet is refused at the boundary first.
         "src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs",
+        // File-health refactor (C2 slice 4): the extracted validation-reporting
+        // helper. Like the pre-mutation writes helper above it holds no COM proxy
+        // and performs no direct mutation itself - its single write is delegated
+        // to the registered mutating ExcelRowWarningHighlighter adapter, and the
+        // orchestrator consults the guard before calling it.
+        "src/GanttCreator.Office/GanttRefreshValidationReporting.cs",
         // File-health refactor (C2 slice 2): the extracted trace publication helper.
         // Pure formatting over passed-in facts - it invokes only the trace sink and
         // the static ShapeDeltaCache.Signature read, holds no COM proxy, takes no

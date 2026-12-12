@@ -322,6 +322,13 @@ internal sealed class RefreshFakes
     /// </summary>
     public List<IReadOnlyList<HighlightTarget>> HighlightReconciliations { get; } = [];
 
+    /// <summary>
+    /// The chart the last highlight reconciliation named, or <see langword="null"/> when it
+    /// named none (or no reconciliation has run). Recorded so a test can prove the
+    /// orchestrator forwards the pass's chart into the highlight pass rather than dropping it.
+    /// </summary>
+    public GanttChartRef? LastHighlightChart { get; set; }
+
     /// <summary>Whether the notes reporter refuses.</summary>
     public bool WarningHighlightsRefused { get; set; }
 
@@ -1030,6 +1037,7 @@ internal sealed class RefreshFakes
         {
             owner.Steps.Add("Highlights");
             owner.HighlightReconciliations.Add(currentTargets);
+            owner.LastHighlightChart = chart;
             return owner.WarningHighlightsRefused
                 ? GanttValidationReportOutcome.Refused(GanttValidationReportRefusalReason.TargetProtected)
                 : GanttValidationReportOutcome.Ok(currentTargets.Count);
