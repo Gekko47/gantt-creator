@@ -243,6 +243,11 @@ public sealed partial class ProtectionGuardFirstTests
         "src/GanttCreator.Office/ExcelApplicationAdapter.cs",
         "src/GanttCreator.Office/ExcelSheetChangeAnalyzer.cs",
         "src/GanttCreator.Office/ExcelConfigCatalogueReader.cs",
+        // File-health MONITOR batch (M5): the reader's partial files. Pure
+        // validation over already-read rows - no COM proxy, no mutation token,
+        // nothing to guard, exactly as the reader above.
+        "src/GanttCreator.Office/ExcelConfigCatalogueReader.TypesStyles.cs",
+        "src/GanttCreator.Office/ExcelConfigCatalogueReader.SettingsConfig.cs",
         "src/GanttCreator.Office/ExcelConfigIntegrityChecker.cs",
         // The repair scope composes WorksheetProtectionWindow over the visible Gantt sheet and
         // the configuration sheet. It mutates no data: it releases protection before the Fix
