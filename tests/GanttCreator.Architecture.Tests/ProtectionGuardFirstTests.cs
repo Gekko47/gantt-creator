@@ -477,6 +477,12 @@ public sealed partial class ProtectionGuardFirstTests
         // proceed.
         "src/GanttCreator.Office/ISceneBuildRequestFactory.cs",
         "src/GanttCreator.Office/ExcelSceneBuildRequestFactory.cs",
+        // File-health MONITOR batch (M4): the factory's partial files and the
+        // extracted editable-export seam. Same pure, host-free logic as the
+        // factory above - no COM proxy, no interop type, nothing to guard.
+        "src/GanttCreator.Office/ExcelSceneBuildRequestFactory.RequestBuilding.cs",
+        "src/GanttCreator.Office/ExcelSceneBuildRequestFactory.SettingsResolution.cs",
+        "src/GanttCreator.Office/EditableExportRequest.cs",
         // Plan §13.2: the three chart-bound wrappers. Each is pure delegation over an
         // already-constructed port - no COM proxy, no interop type, no statement that mutates
         // anything - so a protection consultation here would be unreachable code rather than a

@@ -70,6 +70,13 @@ public sealed class RefreshOrchestratorAuthorityTests
     [
         "src/GanttCreator.Office/ISceneBuildRequestFactory.cs",
         "src/GanttCreator.Office/ExcelSceneBuildRequestFactory.cs",
+        // File-health MONITOR batch (M4): the factory's partial files declare
+        // the same type, and EditableExportRequest is the export assembly seam
+        // extracted from the factory file - it delegates to CreateExport and
+        // decides no scene input itself, exactly as it did in that file.
+        "src/GanttCreator.Office/ExcelSceneBuildRequestFactory.RequestBuilding.cs",
+        "src/GanttCreator.Office/ExcelSceneBuildRequestFactory.SettingsResolution.cs",
+        "src/GanttCreator.Office/EditableExportRequest.cs",
         // The pipeline's dependency record declares the orchestrator's ports,
         // including this one. It constructs nothing and never calls Create; the
         // orchestrator remains the only place that builds a request.
