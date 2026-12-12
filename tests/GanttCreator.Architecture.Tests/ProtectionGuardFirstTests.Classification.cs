@@ -832,12 +832,46 @@ public sealed partial class ProtectionGuardFirstTests
             Environment.NewLine,
             writerPartOrder.Select(part => files[part]));
 
+        // File-health refactor: the workbook recovery adapter is likewise one
+        // adapter split across partial files, with the guard-first entry point
+        // (Recover) in the primary part. Fold its parts under the primary path
+        // in declared order (primary first), failing by name on an undeclared part.
+        string[] recoveryPartOrder =
+        [
+            "ExcelWorkbookRecovery.cs",
+            "ExcelWorkbookRecovery.Inspect.cs",
+            "ExcelWorkbookRecovery.Apply.cs",
+        ];
+        foreach (string part in recoveryPartOrder)
+        {
+            if (!files.ContainsKey(part))
+            {
+                throw new InvalidOperationException(
+                    $"The declared workbook-recovery part {part} is missing from {OfficeSourceDirectory}.");
+            }
+        }
+
+        foreach (string name in files.Keys)
+        {
+            if (name.StartsWith("ExcelWorkbookRecovery.", StringComparison.Ordinal)
+                && !recoveryPartOrder.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"The workbook-recovery part {name} is not declared in the recovery part order.");
+            }
+        }
+
+        sources[OfficeSourceDirectory + "/" + recoveryPartOrder[0]] = string.Join(
+            Environment.NewLine,
+            recoveryPartOrder.Select(part => files[part]));
+
         foreach (var file in files)
         {
             if (ShapeWriterPartOrder.Contains(file.Key, StringComparer.Ordinal)
                 || initialiserPartOrder.Contains(file.Key, StringComparer.Ordinal)
                 || inserterPartOrder.Contains(file.Key, StringComparer.Ordinal)
-                || writerPartOrder.Contains(file.Key, StringComparer.Ordinal))
+                || writerPartOrder.Contains(file.Key, StringComparer.Ordinal)
+                || recoveryPartOrder.Contains(file.Key, StringComparer.Ordinal))
             {
                 continue;
             }

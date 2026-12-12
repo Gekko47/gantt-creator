@@ -78,6 +78,7 @@ public sealed class NoSheetActivationTests
         "src/GanttCreator.Office/ExcelWorkbookInitialiser.cs",
         "src/GanttCreator.Office/ExcelWorkbookInitialiser.Rollback.cs",
         "src/GanttCreator.Office/ExcelWorkbookRecovery.cs",
+        "src/GanttCreator.Office/ExcelWorkbookRecovery.Apply.cs",
         "src/GanttCreator.Office/ExcelChartSheetDuplicator.cs",
     ];
 
