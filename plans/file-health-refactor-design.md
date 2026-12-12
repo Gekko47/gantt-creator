@@ -782,3 +782,225 @@ Not run is correct. [`docs/STATUS.md`](docs/STATUS.md:1) records the live gate a
 - Live [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1): Not run. Correctly recorded as owed in [`docs/STATUS.md`](docs/STATUS.md:1).
 
 NEXT: No code fix is owed for either slice. The live Office gate remains owed to a human host.
+
+---
+
+## Continuation 2 design (C2 refusal/validation + live-gate checklist)
+
+Design only. No code changed by this section, and the live gate was not run. Bar carried over: structural moves only; a touching change is acceptable only where pinning tests lock current behaviour BEFORE the move and the change is mechanical (identical values, order, timestamps). [`AGENTS.md`](AGENTS.md:1) wins; [`00-ponytail`](docs/00-PONYTAIL.md:1) smallest-diff ladder after tracing the real flow; [`02-architecture`](docs/02-ARCHITECTURE.md:1) boundaries. Current state as read: [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46) at 1,557 LOC after slice 2, with [`GanttRefreshPreMutationWrites`](src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs:7) (slice 1) and [`GanttRefreshTracePublication`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:9) (slice 2) as the patterns to follow. The two extractions below are separate commits (one concern per commit, [`AGENTS.md`](AGENTS.md:1)); refusal mapping first (pure, smaller), validation reporting second.
+
+### C2 slice 3 — refusal mapping extraction: DESIGN-READY (helpers only)
+
+#### Inventory: where refusal mapping lives now
+
+Slice 1 deliberately kept refusal mapping in [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322). It has three parts, and only the first two move:
+
+| Part | Location | Moves? |
+|---|---|---|
+| [`Refuse()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1429) — trace line `gantt.refresh refusal=<enum> message=<OneLine>` then [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) with zero counts | [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1429) | Yes |
+| [`RefuseAfterWrites()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1485) — same trace line, then [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) carrying issues + duration/shapes/styleKey counts | [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1485) | Yes |
+| [`OneLine()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1447) + [`_maxTraceMessageLength`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1461) (160) — flatten line endings, trim, truncate with `...`, whitespace → `none` | [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1447) | Yes (private static + const move with the type) |
+| Both [`Describe()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) overloads — [`ConfigReadRefusalReason`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) → remedy message (8 arms + default), [`GanttTableReadRefusalReason`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1544) → message (4 arms + default) | [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) | Yes (become `internal static`) |
+| Caller-side enum/message selection: read-refusal ternary at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:340), protection ternary at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:424), literal messages, `request.Message!` at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:833), `"The chart could not be composed: " + scene.Refusal` at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:851), translated-count concat at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:877) | [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) body | No — stays; only the [`Describe()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) call prefix changes |
+| Inline [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) constructions that bypass the helpers: [`BlockingValidationErrors`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:637) at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:637), [`PartialReconciliation`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1119) / [`ReconciliationRefused`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1129) at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1118) | [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) body | No — explicitly excluded (see Risks) |
+| Pre-refusal trace invokes that precede a helper call: `gantt.refresh config refused=` at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:363), blocked-validation lines at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:634), `gantt.refresh measurement failed` at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:787), empty-measurement line at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:811) | [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) body | No — stays; ordering before the refusal trace line is preserved because the call sites do not move |
+
+Call-site census (all inside [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46), verified by search — the helpers are `private`, so there are no external callers): [`Refuse()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1429) at 14 sites (lines 341, 342, 364, 424, 450, 471, 496, 497, 527, 528, 564, 606, 671, 678), [`RefuseAfterWrites()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1485) at 6 sites (lines 684, 747, 790, 831, 849, 875), [`Describe()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) at 7 sites (lines 341, 342, 364, 496, 497, 527, 528). No site passes `shapesWritten` non-zero; the StyleKey site at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:684) is the only one passing `styleKeyCellsWritten`. The parameter is kept verbatim regardless — dropping it would be a signature change for zero benefit.
+
+Inputs/outputs: inputs are the refusal enum, the already-computed message string, and (after-writes only) the issues list plus the three counts — all caller locals passed by value/reference exactly as today. Outputs are the [`GanttRefreshOutcome`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:129) and one trace line via [`_trace`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:192). No timestamp is taken inside any helper (verified: no [`Stopwatch.GetTimestamp()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) in lines 1429–1556), no port is called, nothing mutates. [`_trace`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:192) is `readonly` from `options?.Trace`, so capturing it by value at construction cannot go stale — the same fact slice 2 relied on for [`GanttRefreshTracePublication`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:17).
+
+#### Extracted type (declarations)
+
+New file [`src/GanttCreator.Office/GanttRefreshRefusals.cs`](src/GanttCreator.Office/GanttRefreshRefusals.cs:1), namespace `GanttCreator.Office`, `internal sealed`, following [`GanttRefreshTracePublication`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:9):
+
+```csharp
+internal sealed class GanttRefreshRefusals
+{
+    private readonly Action<string>? _trace;
+    private const int _maxTraceMessageLength = 160;
+
+    internal GanttRefreshRefusals(Action<string>? trace);
+
+    internal GanttRefreshOutcome Refuse(GanttRefreshRefusal refusal, string message);
+    internal GanttRefreshOutcome RefuseAfterWrites(
+        GanttRefreshRefusal refusal,
+        string message,
+        IReadOnlyList<GanttValidationIssue> issues,
+        int durationCellsWritten,
+        int shapesWritten = 0,
+        int styleKeyCellsWritten = 0);
+    internal static string Describe(ConfigReadRefusalReason refusal);
+    internal static string Describe(GanttTableReadRefusalReason refusal);
+    private static string OneLine(string? message);
+}
+```
+
+Verbatim-move feasibility: full. Bodies move unchanged; the only edits are visibility (`private` → `internal` on the four public-to-host members), `_trace` becoming the constructor field (same name, same semantics), and call-site prefixes. The named-argument construction inside [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) (whose parameter order reverses the record's, per the warning at [`IGanttRefreshOrchestrator.cs`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:248)) moves byte-for-byte — code mode must not "tidy" it.
+
+Host changes: one field beside [`_tracePublication`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:70) — `private readonly GanttRefreshRefusals _refusals = new(options?.Trace);` — 14 [`Refuse()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1429) prefixes, 6 [`RefuseAfterWrites()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1485) prefixes, 7 [`Describe()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) prefixes (`GanttRefreshRefusals.Describe(...)`). The host [`_trace`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:192) field and [`TraceRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1155) helper stay (direct invokes at lines 363, 634, 643, 787, 811 and the title line at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:979) still use them). [`IGanttRefreshOrchestrator`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:292) unchanged. Classification: add one read-only entry for the new file in [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:510) beside the slice-2 entry, reason: pure outcome construction plus trace invoke, no COM proxy, no mutation shape, no timestamp. [`RefreshOrchestratorAuthorityTests`](tests/GanttCreator.Architecture.Tests/RefreshOrchestratorAuthorityTests.cs:36) restricts only reconciler/factory callers — the new type calls neither, so no registry change there.
+
+#### Pinning tests — existing (88) coverage of refusal paths
+
+Already pinned, no new test needed:
+
+- [`A_refusal_at_any_preflight_step_mutates_no_shape`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:736) — 10-case theory (table, config, protection, duration, outline, rowheight, measure, factory, columns, identity) pinning the refusal enum per step and zero shape calls.
+- [`Every_refusal_carries_a_message`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:898) and [`The_application_state_is_restored_on_a_refusal_too`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:1028).
+- After-writes counts: [`SceneRequestRefused`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:559) with `DurationCellsWritten == 3` at [`GanttRefreshOrchestratorTests.Pipeline.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:560); `LeftPartiallyApplied` on counts at [`GanttRefreshOrchestratorTests.Pipeline.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:600); [`StyleKeyWriteRefused`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:1415) with duration count at [`GanttRefreshOrchestratorTests.Pipeline.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:1416).
+- After-writes trace line: measurement-refusal test at [`GanttRefreshOrchestratorTests.Pipeline.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:779) asserts a trace line containing `refusal=MeasurementRefused`.
+- Plain-refusal zero counts: [`A_refused_highlight_update_stops_the_refresh_before_any_shape_is_touched`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:247) asserts `DurationCellsWritten == 0` and `ShapesWritten == 0` at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:259).
+- One [`Describe()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) arm: [`A_1904_workbook_is_refused_with_the_date_system_named`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:1345) asserts the message contains `1904`.
+- Re-read refusal mapping: [`TableMissing`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:1112) after identity repair and [`NoActiveWorkbook`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:1229) after type normalisation.
+
+#### Pinning tests — new, required BEFORE the move (code mode adds first, green pre-move, unchanged post-move)
+
+Two test-only fake seams are needed because the current fakes hardcode the injected values: the config fake always refuses with [`ConfigSheetMissing`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:720), and the factory fake always refuses with message `"injected"` at [`RefreshFakes.cs`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:1069). Code mode adds settable properties defaulting to today's hardcoded values (existing tests unaffected), then:
+
+| # | New test | Pins |
+|---|---|---|
+| R1 | Theory over every [`ConfigReadRefusalReason`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) arm + a cast-unknown default, via the new fake property: assert [`GanttRefreshRefusal.ConfigurationUnreadable`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:364) and the remedy substring per arm (`no active workbook`, `Run Fix to rebuild`, `missing a catalogue table`, `have been edited`, `wrong number of catalogue rows`, `does not match this version`, `earlier version`, `not valid. Run Fix`, `not in the required format`, default `could not be read from the hidden configuration sheet`) | All 9 [`Describe(ConfigReadRefusalReason)`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1511) arms — currently only the enum is pinned (at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:69)), no message text |
+| R2 | Theory over every [`GanttTableReadRefusalReason`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1544) arm + cast-unknown default, via the existing [`FirstReadRefusal`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:66) fake property: assert refusal enum (`NoActiveWorkbook` vs `TableMissing`) and message substring per arm (`columns do not match`, `could not be read` default; `1904` arm already pinned) | All 5 [`Describe(GanttTableReadRefusalReason)`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1544) arms |
+| R3 | [`OneLine()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1447) via the new factory-message fake property: (a) 200-char message → trace line carries first 160 chars + `...`; (b) message with embedded newline → no trace entry contains a newline, flattened text present; (c) whitespace-only message → trace carries `message=none` while `outcome.Message` stays verbatim | Truncation bound, flattening, `none` fallback — currently unpinned |
+| R4 | Plain-refusal trace exactness: first-read [`TableMissing`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:1112) with trace capture → trace contains the exact line `gantt.refresh refusal=TableMissing message=The Gantt table was not found on the active sheet.` | [`Refuse()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1429) trace format (only the after-writes variant is pinned today) |
+
+#### Steps
+
+| Step | Change | Proof |
+|---|---|---|
+| 1 | Add fake seams + R1–R4 pinning tests; run Office contract filter | New tests green pre-move; 88 existing still green |
+| 2 | Create [`GanttRefreshRefusals.cs`](src/GanttCreator.Office/GanttRefreshRefusals.cs:1) with the five members verbatim; add host field; prefix 27 call sites; delete old block | Same suites incl. R1–R4 unchanged |
+| 3 | Classification entry in [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:510) (same commit); architecture suite; [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1) | Architecture + contract suites |
+
+#### Blast radius
+
+One new production file, one host field, 27 mechanical call-site prefixes, zero callers outside [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46). Projects: Office + Office.ContractTests (fakes/tests) + Architecture.Tests (one classification line). Schema/public-API impact: none.
+
+#### Risks
+
+- Routing the three inline [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) sites through the helpers would ADD a `gantt.refresh refusal=` trace line they do not emit today (they emit blocked-validation/result lines instead) — a behaviour change, not a move. Excluded above; unifying them is a separate decision.
+- Reordering trace-before-construction inside [`Refuse()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1429) would change nothing observable today (construction cannot throw observably), but verbatim order is still required — it is the order R4 pins.
+- Argument-order swap in [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) (record order reverses parameter order, [`IGanttRefreshOrchestrator.cs`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:248)) — mitigated by byte-for-byte body move plus the existing count pins.
+
+#### Re-measure target
+
+Refusal block is lines 1429–1556 (~128 LOC incl. docs). [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46): 1,557 → <1,450 LOC (expected ~1,430). New [`GanttRefreshRefusals.cs`](src/GanttCreator.Office/GanttRefreshRefusals.cs:1): ~140 LOC, 1 type.
+
+### C2 slice 4 — validation reporting extraction: DESIGN-READY (classification done)
+
+#### Classification of [`ReportValidation()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1338) — what mutates, what is read-only
+
+[`ReportValidation()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1338) (lines 1338–1410) plus its two private helpers [`_rowLevelIssueCodes`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1309) (lines 1309–1314) and [`ResolveColumnIndex()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1416) (lines 1416–1427). The prior design deferred this as "mutating port, needs classification work". The classification, now done:
+
+| Part | Kind | Evidence |
+|---|---|---|
+| Target projection: distinct ordered rows, per-row grouping, row-level check against [`_rowLevelIssueCodes`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1309), cell targets via [`ResolveColumnIndex()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1416) over the static [`GanttTableSchema.Default`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1418), unknown-field fallback to column 1 | Read-only (pure over passed-in issues) | Lines 1350–1382; no port call, no host read |
+| Summary string: bounded to 12 issues + `+N more`, invariant culture | Read-only | Lines 1388–1401 |
+| Trace line `gantt.validation issues=… targets=… […]` via [`TraceRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1155) | Read-only (trace sink only) | Lines 1403–1405 |
+| Null-highlighter early return [`GanttValidationReportOutcome.Ok(0)`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1344) | Read-only | Lines 1342–1345 |
+| [`_rowWarningHighlighter.ReconcileHighlights(targets, chart: chart)`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1409) | **The single mutating call** — delegated to the port | Line 1409; the only port call in the method |
+
+The mutation is delegated, not direct: the implementation [`ExcelRowWarningHighlighter.ReconcileHighlights()`](src/GanttCreator.Office/ExcelRowWarningHighlighter.cs:358) is a registered mutating adapter (entry at [`ProtectionGuardFirstTests.cs`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:147)) that consults the protection guard itself, and the orchestrator has already consulted the guard at step 3 ([`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:414)) before the single call site at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:601). This is exactly the [`GanttRefreshPreMutationWrites`](src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs:7) shape — a helper holding ports, classified read-only at [`ProtectionGuardFirstTests.cs`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:509) with the reason "every write is delegated to a registered mutating adapter, and the orchestrator consults the guard before calling it". The seam is therefore clean: constructor-injected [`IRowWarningHighlighter`](src/GanttCreator.Office/IRowWarningHighlighter.cs:41) (nullable, as today) + trace `Action`, both immutable `readonly` facts ([`_rowWarningHighlighter`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:135), [`_trace`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:192)). The extracted file contains no [`DataMutationPatterns`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:600) token (no `.Value2 =`, no `Sheets.Add(`, no `Shapes.AddShape(`, … — `ReconcileHighlights(` matches none), so the discovery rule in [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:18) will not flag it as an unregistered mutator; it takes a read-only classification entry like its two predecessors. Explicitly NOT moved (separate helpers, separate callers, out of scope): [`MergeDurationWarnings()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1257), [`SortedMerge()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1266), [`ReadCurrentDurations()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1292), [`ProjectTypeTexts()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1212), [`SettingHidesEveryColumn()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1170), [`ThemedMetric()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1150).
+
+#### Extracted type (declarations)
+
+New file [`src/GanttCreator.Office/GanttRefreshValidationReporting.cs`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:1), namespace `GanttCreator.Office`, `internal sealed`:
+
+```csharp
+internal sealed class GanttRefreshValidationReporting
+{
+    private readonly IRowWarningHighlighter? _rowWarningHighlighter;
+    private readonly Action<string>? _trace;
+    private static readonly HashSet<string> _rowLevelIssueCodes = new(StringComparer.Ordinal)
+    {
+        GanttValidationCodes.IdMissingOrMalformed,
+        GanttValidationCodes.DuplicateId,
+        GanttValidationCodes.UnknownType,
+    };
+
+    internal GanttRefreshValidationReporting(IRowWarningHighlighter? rowWarningHighlighter, Action<string>? trace);
+
+    internal GanttValidationReportOutcome ReportValidation(
+        IReadOnlyList<GanttValidationIssue> issues,
+        GanttChartRef? chart);
+    private static int ResolveColumnIndex(string fieldName);
+    private void TraceRefresh(string message) => _trace?.Invoke(message);
+}
+```
+
+Host changes: one field beside [`_preMutationWrites`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:69) — `private readonly GanttRefreshValidationReporting _validationReporting = new(options?.RowWarningHighlighter, options?.Trace);` — and one call-site prefix at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:601), still inside the `EnterStage("refresh.validate")` block (stage scope stays in [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322)). The host [`_rowWarningHighlighter`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:135) field is then deleted (its only uses were lines 1342 and 1409, both moving); construction reads `options?.RowWarningHighlighter` directly, mirroring [`_preMutationWrites`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:69). The caller-side refusal mapping at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:604) ([`ValidationNotesRefused`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:607)) stays in [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) — and after slice 3 it reads `_refusals.Refuse(...)`. The extracted type must call only [`ReconcileHighlights()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:140) — never [`HighlightRow()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:61), [`HighlightCell()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:82) or [`ClearHighlight()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:99) — verbatim. Classification: one read-only entry in [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:509) beside [`GanttRefreshPreMutationWrites.cs`](src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs:7), reason mirroring it (delegates the single write to the registered [`ExcelRowWarningHighlighter`](src/GanttCreator.Office/ExcelRowWarningHighlighter.cs:358); guard consulted by the orchestrator before the call).
+
+#### Pinning tests — existing coverage
+
+- Empty-issue clear: [`A_successful_refresh_reconciles_empty_highlights_to_clear_stale_indicators`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:175) — single reconciliation, empty target list.
+- Cell target exactness: weekend-row test at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:99) asserts the [`Duration`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:103) warning target `(Row 1, Duration column, Warning)` at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:111).
+- Blocked refresh highlights: [`A_blocked_refresh_with_no_chart_highlights_its_errors_and_renders_an_empty_chart`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:204) asserts a target with `Row == 1` at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:220) (row only — column/severity unpinned, see V1).
+- Refusal propagation: [`A_refused_highlight_update_stops_the_refresh_before_any_shape_is_touched`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:247) via [`WarningHighlightsRefused`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:313).
+- Null highlighter: [`A_refresh_with_no_reporter_wired_still_succeeds`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:274).
+
+#### Pinning tests — new, required BEFORE the move
+
+| # | New test | Pins |
+|---|---|---|
+| V1 | Row-level projection: empty-Id row (setup as at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:210)) → exactly one target `(1, null, Error)` and no cell targets for that row | [`_rowLevelIssueCodes`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1309) row-fill branch + suppression of cell targets — today only `Row == 1` is asserted |
+| V2 | Trace line: weekend row + trace capture → trace contains `gantt.validation issues=1 targets=1 [row=1 code=` + [`DurationNoWorkingDays`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:101) + ` sev=Warning field=Duration]` | Summary format — currently unpinned (no test references `gantt.validation`) |
+| V3 | Bound: 13 weekend rows → trace contains `issues=13` and `+1 more` | `MaxLoggedIssues = 12` bound at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1388) |
+| V4 | Chart passthrough: non-default chart context (pattern at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:461)) → fake records the chart argument. Requires a test-only fake addition: [`FakeRowWarningHighlighter.ReconcileHighlights()`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:1013) currently discards `chart` and `rowsToReconcile`; record `chart` in a new `LastHighlightChart` property (default behaviour unchanged) | `chart: chart` forwarding at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1409) — currently unpinned |
+
+Known residual gap, accepted explicitly: the unknown-field fallback in [`ResolveColumnIndex()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1416) (returns −1 → column 1 at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1375)) is not reachable through validator-produced issues, whose `Field` values are schema names by construction. No integration pin is possible without inventing a new seam; the arm is three verbatim lines and the cell-target pin above covers the reachable projection path. Code mode must not add a seam solely to test it.
+
+#### Steps
+
+| Step | Change | Proof |
+|---|---|---|
+| 1 | Fake chart recording + V1–V4 pinning tests | New tests green pre-move; 88 existing still green |
+| 2 | Create [`GanttRefreshValidationReporting.cs`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:1) verbatim; host field; one prefix; delete host field + old block | Same suites incl. V1–V4 unchanged |
+| 3 | Read-only classification entry (same commit); architecture suite; [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1) | Architecture + contract suites |
+
+#### Blast radius
+
+One new production file, one host field, one call-site prefix, one deleted host field. Single production caller at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:601) (verified by search). Projects: Office + Office.ContractTests + Architecture.Tests (one line). Schema/public-API impact: none.
+
+#### Risks
+
+- Capturing the highlighter by value is safe only because the field is `readonly` and never re-set after construction (unlike the mutable presenters in C3) — verified at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:135); there is no setter.
+- Empty-issue pass-through must survive: the extracted method must still call [`ReconcileHighlights()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:140) with an empty list (pinned by the existing clear test), and must still skip the trace line when the highlighter is null (early return precedes it).
+- If the new file accidentally contains a [`DataMutationPatterns`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:600) token, the discovery rule flags it as an unregistered mutator and the architecture suite fails loudly — the desired failure mode, not a silent pass.
+
+#### Re-measure target
+
+Validation block is lines 1303–1427 (~123 LOC incl. docs). After slice 3 (~1,430) and slice 4: [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46) → <1,330 LOC (expected ~1,308). New [`GanttRefreshValidationReporting.cs`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:1): ~135 LOC, 1 type.
+
+### [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) phase split — DEFER (confirmed)
+
+Verdict: still DEFER. [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) (lines 322–1135) threads ~15 locals (`rows` reassigned at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:490) and [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:522), `validation` reassigned at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:579), `events` reassigned at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:692)) through 20 early refusal exits, with 11 [`Stopwatch.GetTimestamp()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) capture points (lines 324, 345, 367, 433, 456, 502, 534, 551, 646, 758, 816, 839, 882, 1023, 1036) feeding the 18-field [`PhaseTimings`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1058) assembled only on the success path. Extracting any middle phase requires a result/parameter object carrying those locals plus the refusal enum/message plus the timestamp set, and converts early `return Refuse(...)` exits into result returns the caller re-checks — a control-flow restructure, not mechanical threading with identical values/order/timestamps. The 88 existing tests pin outcomes and refusal enums but do not pin timestamp capture points (no timings line is emitted on refusal paths, and the success-path phases line is asserted only by substring at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:584)), so current timestamp behaviour cannot be locked before the move to the standard this design requires. The only candidate block is the tail (steps 11–13, lines 841–1135), which returns the outcome directly, but it still needs the earlier timestamps passed in for [`RefreshTimings`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1041)/[`PhaseTimings`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1058) and contains the inline refusal mapping excluded above. Revisit condition: after slices 3–4 land (~1,308 LOC) and IF a full phases-line pinning test is added first; until then, no phase split.
+
+### Live-gate prerequisite checklist — [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1) (read, not run)
+
+Code mode executes every automatable check below and runs the gate ONLY if all automatable checks pass AND no user `EXCEL`/`POWERPNT` process is running (check A4). Any failure: record `Not run` with the failing check as the reason, per [`AGENTS.md`](AGENTS.md:1). The script itself refuses on almost none of these — it snapshots user processes without refusing (line 465), sweeps only harness-owned leftovers (lines 452–459), and has no session check — so this checklist is deliberately stricter than the script.
+
+| # | Prerequisite | Exact check (pwsh 7 unless stated) | Source in [`verify-office.ps1`](scripts/verify-office.ps1:1) | Class |
+|---|---|---|---|---|
+| A1 | PowerShell 7 present | `pwsh -NoProfile -Command '$PSVersionTable.PSVersion.Major'` → `>= 7` | `#requires -Version 7` at line 1 | Automatable-now |
+| A2 | Microsoft 365 x64 ClickToRun installed | `(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction Stop).Platform` → `x64` (absent key = script exit 2) | Lines 425–433 | Automatable-now |
+| A3 | Restore state complete (script builds `--no-restore`) | `dotnet restore GanttCreator.slnx` → exit 0, run by code mode as part of this check | Build at line 483; discovery at line 491 | Automatable-now |
+| A4 | **No user Office processes** | `@(Get-Process EXCEL,POWERPNT -ErrorAction SilentlyContinue).Count` → `0`. Hard gate: any hit = do not run | Script only snapshots at line 465; stricter checklist rule | Automatable-now |
+| A5 | No harness leftovers holding the packed XLL | Owned-PID manifest `scripts/_artifacts/office-evidence/owned-office-pids.json` absent, or every recorded PID dead / start-time mismatched (parse JSON lines, `Get-Process -Id` per PID); A4 empty is the operative condition | Preflight sweep lines 452–459; manifest path line 441 | Automatable-now |
+| A6 | Artifact paths gitignored | `git check-ignore -v scripts/_artifacts/office-evidence/office-check.trx scripts/_artifacts/verify-office.txt` → exit 0 for both ([`.gitignore`](.gitignore:470) `scripts/_artifacts/`, [`*.trx`](.gitignore:98)) | Evidence dir lines 181–185; trx archive line 215 | Automatable-now |
+| A7 | Disk budget on the repo drive | `(Get-PSDrive C).Free` → `>= 2 GB` (checklist-imposed floor for build outputs + trx + evidence; the script imposes none) | Outputs under `scripts/_artifacts/` lines 181–185 | Automatable-now |
+| A8 | Signal env vars unset in the launching shell | `$env:GANTTCREATOR_OWNED_PIDS_PATH` and `$env:GANTTCREATOR_FORCED_KILLS_PATH` both empty (script sets them at lines 471, 479) | Lines 471, 479 | Automatable-now |
+| A9 | Interactive session, not Session 0 | `(Get-Process -Id $PID).SessionId -ne 0` and `[Environment]::UserInteractive` → `$true` (proves session type only; idle/unlocked is H1) | No script check exists; COM fixtures at line 627 | Automatable-now |
+| A10 | Clipboard accessible | `Get-Clipboard -Raw` succeeds without error (content loss is H2) | Synopsis line 9 (requires clipboard) | Automatable-now |
+| H1 | Idle, unlocked desktop for the full run; no modal dialog pending; machine undisturbed ~15–20 min | Human confirms: session unlocked, no dialog, no other work scheduled | Deadline 900 s at line 100 (smoke 420 s at line 196); observed 741 s test time at lines 95–96 | Needs-human-idle-session |
+| H2 | Clipboard contents disposable | Human saves/copies anything needed before the run; tests seize the clipboard | Synopsis line 9 | Needs-human-idle-session |
+| H3 | Harness-owned Office launch/kill accepted | Human accepts real Excel/PowerPoint processes launching and being force-killed on timeout (`taskkill /T /F`) | Lines 368, 636 | Needs-human-idle-session |
+| H4 | Human present to observe a hang or host modal | Human stays available; a wedged host surfaces inside fixtures, not at a script guard | PowerPoint lump risk recorded at lines 72–99 | Needs-human-idle-session |
+
+Summary: 10 automatable-now checks (A1–A10), 4 needs-human-idle-session items (H1–H4). Side effects to state in the handoff when run: creates/overwrites `scripts/_artifacts/office-evidence/` and `scripts/_artifacts/verify-office.txt` (lines 181–185, both gitignored per A6), deletes stale trx/manifest files before each shard (line 592), sets the two env vars (lines 471, 479), launches and may force-kill harness-owned Office processes, and seizes the clipboard. Exit-code meanings for the verdict: 0 pass, 2 no Office install (line 433), 3 stray harness process killed (line 958), 4 per-teardown forced-exit ceiling (line 998), 5 unmeasured signal (lines 967, 975), 6 discovery/coverage proof failed (lines 521, 740, 745), 7 leaked application reference (line 986), 124 shard timeout (line 943). The `-Smoke` subset (420 s, line 196) is the fallback only if H1 cannot cover the full 900 s deadline — a human choice, recorded as such.
+
+### Continuation 2 sequence
+
+1. C2 slice 3 refusal mapping — pinning tests R1–R4 first (incl. two fake seams), then the verbatim move; one `refactor:` commit, Office + tests only.
+2. C2 slice 4 validation reporting — pinning tests V1–V4 first (incl. one fake recording), then the verbatim move + read-only classification; one `refactor:` commit, Office + tests only.
+3. Re-measure [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46) (target <1,330 LOC) and record before/after in [`docs/STATUS.md`](docs/STATUS.md:1) per [`AGENTS.md`](AGENTS.md:1).
+4. Live gate: code mode runs A1–A10; runs [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1) only if all pass, A4 is empty, and H1–H4 are satisfied by a human idle session. Neither slice requires the live gate (contract suites pin both moves), but the gate remains owed for Candidates 4, 5, 6 and 9 regardless.
+
+Deferred explicitly: [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) phase split (verdict above); unifying the three inline [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) sites into the refusal helpers (would add trace lines — separate decision); the unknown-field arm of [`ResolveColumnIndex()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1416) (unreachable via validator issues, verbatim move only).
