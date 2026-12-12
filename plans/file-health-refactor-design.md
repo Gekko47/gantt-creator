@@ -439,3 +439,103 @@ Everything else is designed as safely refactorable as ranked: move-only or parti
 - **Risk:** Candidate 3 Step D and Candidate 1 Step 3 are conditional (see DEFERRED). Office partial splits carry architecture-registry churn, mitigated by same-commit registry updates.
 - **Deferred:** [`ExcelShapeWriter`](src/GanttCreator.Office/ExcelShapeWriter.cs:74) group (MONITOR, excluded by validation); conditional sub-steps above.
 - **Next:** Code mode implements in the sequence above, one candidate per commit, starting with Candidate 8; ADR-0088 acceptance edits land as a separate `docs:` commit.
+
+## Post-implementation verification
+
+VERDICT: SUCCESSFUL-WITH-DEFECTS
+SCOPE: Commits [`1ac6abad`](plans/file-health-refactor-design.md:1) to [`604f58a3`](plans/file-health-refactor-design.md:1), checked against [`plans/file-health-refactor-design.md`](plans/file-health-refactor-design.md:1) and [`plans/file-health-refactor-survey.md`](plans/file-health-refactor-survey.md:348). Full gates were not re-run. Targeted tests were re-run. Live Office was not run.
+COUNTS: 0 blockers, 0 high, 2 medium, 1 low
+
+TOP RISK: No behaviour defect was found. The only code defect is a duplicated documentation block in Candidate 4. Two size targets were missed and were recorded honestly.
+
+### Re-measured sizes (splitlines LOC, type regex, before [`275f8424`](plans/file-health-refactor-design.md:1) to after [`604f58a3`](plans/file-health-refactor-design.md:1))
+
+| Candidate | Main file before | Main file after | Verdict |
+|---|---|---|---|
+| C8 [`ActivityPasteParser.cs`](src/GanttCreator.Core/Paste/ActivityPasteParser.cs:9) | 1,100 LOC, 3 types | 576 LOC, 1 type | VERIFIED |
+| C1 [`SceneBuilder.cs`](src/GanttCreator.Core/Scene/SceneBuilder.cs:30) | 1,963 LOC, 7 types | 307 LOC, 1 type | VERIFIED |
+| C2 [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46) | 1,950 LOC, 3 types | 1,797 LOC, 1 type | VERIFIED-WITH-DEFECTS |
+| C3 [`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:601) group | 4,220 LOC (1,699 + 2,521) | 3,604 LOC (1,463 + 2,141) | VERIFIED-WITH-DEFECTS |
+| C7 [`GanttRowValidator.cs`](src/GanttCreator.Core/GanttRowValidator.cs:32) | 1,344 LOC, 2 types | 145 LOC, 1 type | VERIFIED |
+| C4 [`ExcelWorkbookInitialiser.cs`](src/GanttCreator.Office/ExcelWorkbookInitialiser.cs:70) | 1,871 LOC, 1 type | 581 LOC, 1 type | VERIFIED-WITH-DEFECTS |
+| C5 [`ExcelGanttRowInserter.cs`](src/GanttCreator.Office/ExcelGanttRowInserter.cs:14) | 1,893 LOC, 2 types | 847 LOC, 1 type | VERIFIED |
+| C6 [`ExcelConfigCatalogueWriter.cs`](src/GanttCreator.Office/ExcelConfigCatalogueWriter.cs:48) | 2,036 LOC, 3 types | 903 LOC, 1 type | VERIFIED |
+| C9 [`ExcelWorkbookRecovery.cs`](src/GanttCreator.Office/ExcelWorkbookRecovery.cs:24) | 1,864 LOC, 1 type | 544 LOC, 1 type | VERIFIED |
+
+New files measured: [`PasteDelimiterSelection.cs`](src/GanttCreator.Core/Paste/PasteDelimiterSelection.cs:1) 106 LOC, [`PasteHeaderDetection.cs`](src/GanttCreator.Core/Paste/PasteHeaderDetection.cs:1) 99 LOC, [`PasteRoleResolution.cs`](src/GanttCreator.Core/Paste/PasteRoleResolution.cs:1) 339 LOC, [`SceneBuildRequest.cs`](src/GanttCreator.Core/Scene/SceneBuildRequest.cs:1) 242 LOC, [`SceneBuilderRefusal.cs`](src/GanttCreator.Core/Scene/SceneBuilderRefusal.cs:1) 82 LOC, [`SceneBuilderPhases.cs`](src/GanttCreator.Core/Scene/SceneBuilderPhases.cs:1) 1,340 LOC, [`GanttRefreshTimings.cs`](src/GanttCreator.Office/GanttRefreshTimings.cs:1) 59 LOC, [`GanttRefreshPreMutationWrites.cs`](src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs:38) 140 LOC, [`RibbonPlotMeasurement.cs`](src/GanttCreator.AddIn/RibbonPlotMeasurement.cs:1) 198 LOC, [`RibbonSettingsPersistence.cs`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:62) 241 LOC, [`RibbonPlotSettings.cs`](src/GanttCreator.AddIn/RibbonPlotSettings.cs:1) 327 LOC, [`GanttRowFieldValidator.cs`](src/GanttCreator.Core/GanttRowFieldValidator.cs:1) 779 LOC, [`GanttRowCrossRowValidator.cs`](src/GanttCreator.Core/GanttRowCrossRowValidator.cs:1) 432 LOC.
+
+### Per-candidate findings
+
+| # | Severity | Where | Issue |
+|---|---|---|---|
+| 1 | P2 | [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46) | Design target under 1,600 LOC was not reached. After is 1,797 LOC. Recorded in [`docs/STATUS.md`](docs/STATUS.md:1). |
+| 2 | P2 | [`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:601) group | Design target under 3,400 LOC was not reached. After is 3,604 LOC. Date setters were deferred. Recorded in [`docs/STATUS.md`](docs/STATUS.md:1). |
+| 3 | P3 | [`ExcelWorkbookInitialiser.TableCreation.cs`](src/GanttCreator.Office/ExcelWorkbookInitialiser.TableCreation.cs:92) | One documentation block is duplicated before [`HideGridlines()`](src/GanttCreator.Office/ExcelWorkbookInitialiser.TableCreation.cs:128). The move is not fully verbatim. No behaviour effect was found. |
+
+### Detail
+
+#### C8 Paste — VERIFIED
+
+[`ActivityPasteParser.Parse()`](src/GanttCreator.Core/Paste/ActivityPasteParser.cs:24) stays the sole entry point. Extracted bodies differ only by type qualification, visibility, and new summary lines. Normalised line comparison found no logic change. Re-run observed 332 passed, 0 failed.
+
+#### C1 SceneBuilder — VERIFIED
+
+[`SceneBuilder.TryBuild()`](src/GanttCreator.Core/Scene/SceneBuilder.cs:30) signature is unchanged. Refusal order is unchanged: null request, validation, null bounds, invalid plot range, invalid layout settings, empty events, unresolvable projection, unresolvable style, invalid layout settings, unresolvable lane anchor, invalid layout settings. The conditional stop-point was honoured. Phase extraction did not need a public change. Re-run observed 94 passed, 0 failed. Architecture observed 185 passed, 0 failed.
+
+#### C2 Orchestrator — VERIFIED-WITH-DEFECTS (P2, target miss only)
+
+[`IGanttRefreshOrchestrator`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:292) has no diff. [`GanttRefreshPreMutationWrites.Apply()`](src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs:38) keeps outline, then duration, then StyleKey order. It short-circuits on the first refusal. Refusal mapping stays in [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:668), including [`RefuseAfterWrites()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1725). Stage scope and timestamps are threaded through unchanged. Re-run observed 88 passed, 0 failed. The size target miss is finding 1.
+
+#### C3 Ribbon — VERIFIED-WITH-DEFECTS (P2, partial scope only)
+
+[`RibbonStateService.Instance`](src/GanttCreator.AddIn/RibbonStateService.cs:601) facade is unchanged. [`AddEntityFamily`](src/GanttCreator.AddIn/EntityAddMenuModel.cs:15) moved to [`EntityAddMenuModel.cs`](src/GanttCreator.AddIn/EntityAddMenuModel.cs:15). Shims were deleted. Test edits only rename the enum reference. [`RibbonSettingsPersistence.TryWriteSettings()`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:133) keeps the [`CA1031`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:152) guard verbatim at [`RibbonSettingsPersistence.cs`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:152). The catalogue writer is read through an accessor at call time. Date setters stay in [`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:968). They call [`InvalidatePlotDateRow()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:77) and the dialog path at [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:897). The deferral is justified by that coupling. Re-run observed 136 passed, 0 failed. The size target miss is finding 2.
+
+#### C7 Validator — VERIFIED
+
+[`GanttRowValidator.Validate()`](src/GanttCreator.Core/GanttRowValidator.cs:40) signatures are unchanged. Extracted bodies differ only by type qualification and visibility. Call order is unchanged. Re-run observed 149 passed, 0 failed.
+
+#### C4 Initialiser — VERIFIED-WITH-DEFECTS (P3, documentation only)
+
+Normalised comparison found no code-line change. It found 17 extra documentation lines. [`ExcelWorkbookInitialiser.TableCreation.cs`](src/GanttCreator.Office/ExcelWorkbookInitialiser.TableCreation.cs:92) repeats the [`HideGridlines()`](src/GanttCreator.Office/ExcelWorkbookInitialiser.TableCreation.cs:128) documentation block. Delete one block. Behaviour change: none. Office contract filter observed 188 passed, 0 failed for Candidates 4, 5, 6, and 9 combined.
+
+#### C5 Inserter — VERIFIED
+
+Normalised comparison found no code-line change. The source-assertion test in [`GanttRowInserterTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRowInserterTests.cs:1606) now reads all three parts. Assertions are unchanged.
+
+#### C6 CatalogueWriter — VERIFIED
+
+Normalised comparison found no code-line change apart from region markers. Entry points stayed in the main part. The inline [`CA1031`](src/GanttCreator.Office/ExcelConfigCatalogueWriter.cs:48) suppression moved with its method. No new suppression was added.
+
+#### C9 Recovery — VERIFIED
+
+Normalised comparison found no code-line change. [`Inspect()`](src/GanttCreator.Office/ExcelWorkbookRecovery.cs:84) and [`Recover()`](src/GanttCreator.Office/ExcelWorkbookRecovery.cs:371) stayed in the main part.
+
+#### ADR-0088 — VERIFIED
+
+Commit [`2c89ab78`](plans/file-health-refactor-design.md:1) changed exactly two lines. [`docs/adr/0088-workbook-session-boundary.md`](docs/adr/0088-workbook-session-boundary.md:3) now reads Accepted (owner acceptance 2026-12-12). [`docs/adr/0088-workbook-session-boundary.md`](docs/adr/0088-workbook-session-boundary.md:4) Date is unchanged. [`docs/DECISIONS.md`](docs/DECISIONS.md:80) row matches. No other ADR text changed.
+
+### Boundaries, registries, and hygiene
+
+- No port interface diff was found for [`IGanttRefreshOrchestrator`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:292), [`IWorkbookInitialiser`](src/GanttCreator.Office/IWorkbookInitialiser.cs:23), [`IGanttRowInserter`](src/GanttCreator.Office/IGanttRowInserter.cs:6), [`IConfigCatalogueWriter`](src/GanttCreator.Office/IConfigCatalogueWriter.cs:116), or [`IWorkbookRecovery`](src/GanttCreator.Office/IWorkbookRecovery.cs:165).
+- No project file diff was found. Core extractions add no Office reference. New Core files contain no Office using directive.
+- Pragma disable count in source is 171 before and 171 after. No new suppression was added. No [`Thread.Sleep()`](src/GanttCreator.AddIn/RibbonStateService.cs:601) and no COM [`Task.Run()`](src/GanttCreator.AddIn/RibbonStateService.cs:601) were introduced in the diff scan.
+- No file was deleted in the 11 commits. No test file was deleted.
+- Registry edits in [`ProtectionGuardFirstTests.Classification.cs`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.Classification.cs:731) fold partial parts in declared order and fail on an undeclared part. [`NoSheetActivationTests.cs`](tests/GanttCreator.Architecture.Tests/NoSheetActivationTests.cs:76) adds the two new creator parts. [`SheetLayoutAuthorityTests.cs`](tests/GanttCreator.Architecture.Tests/SheetLayoutAuthorityTests.cs:181) moves one required site to the part that now holds it. No assertion was weakened. Architecture re-run observed 185 passed, 0 failed.
+- Commit messages are Conventional. One candidate per commit holds, plus the ADR commit and the STATUS commit.
+- [`docs/STATUS.md`](docs/STATUS.md:1) records the C2 target miss, the C3 partial scope, the date-setter deferral, and the live gate as owed. The entry is factual.
+- Tree state: clean. [`git status --short`](plans/file-health-refactor-design.md:1) was empty before tests and after tests. The visible [`_status.py`](plans/file-health-refactor-design.md:1) file is in the VS Code tasks folder outside the repo. It is not tracked. It is not in the repo root.
+
+### Gates run by this verifier
+
+- Core filter SceneBuilder: 94 passed, 0 failed.
+- Core filter Paste: 332 passed, 0 failed.
+- Core filter GanttRowValidator: 149 passed, 0 failed.
+- Office contract filter GanttRefreshOrchestrator: 88 passed, 0 failed.
+- AddIn filter RibbonState: 136 passed, 0 failed.
+- Architecture full project: 185 passed, 0 failed.
+- Office contract filter for Candidates 4, 5, 6, and 9: 188 passed, 0 failed.
+- Full [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1): Not run. Targeted results did not contradict the claim.
+- Full [`scripts/verify.ps1`](scripts/verify.ps1:1): Not run. Same reason.
+- Live [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1): Not run. Correctly recorded as owed in [`docs/STATUS.md`](docs/STATUS.md:1). No live claim was found.
+
+NEXT: Code mode deletes the duplicated documentation block in finding 3. The live Office gate remains owed to a human host for Candidates 4, 5, 6, and 9.
