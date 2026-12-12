@@ -20,11 +20,11 @@ internal sealed class EntityAddMenuModel
     /// The last entity added from each split button's menu, defaulting to the
     /// family's own default.
     /// </summary>
-    private readonly Dictionary<RibbonStateService.AddEntityFamily, GanttEntityType> _lastAdded = new()
+    private readonly Dictionary<AddEntityFamily, GanttEntityType> _lastAdded = new()
     {
-        [RibbonStateService.AddEntityFamily.Activity] = GanttEntityType.AsPlannedActivity,
-        [RibbonStateService.AddEntityFamily.Milestone] = GanttEntityType.AsPlannedMilestone,
-        [RibbonStateService.AddEntityFamily.Element] = GanttEntityType.Delineator,
+        [AddEntityFamily.Activity] = GanttEntityType.AsPlannedActivity,
+        [AddEntityFamily.Milestone] = GanttEntityType.AsPlannedMilestone,
+        [AddEntityFamily.Element] = GanttEntityType.Delineator,
     };
 
     /// <summary>Creates the model.</summary>
@@ -44,7 +44,7 @@ internal sealed class EntityAddMenuModel
     /// </summary>
     /// <param name="family">The split-button family.</param>
     /// <returns>The entity type the primary action would add right now.</returns>
-    internal GanttEntityType PrimaryTypeFor(RibbonStateService.AddEntityFamily family)
+    internal GanttEntityType PrimaryTypeFor(AddEntityFamily family)
     {
         GanttEntityType remembered = _lastAdded[family];
         return _isMenuActionEnabled(RibbonControlIds.EntityMenuItemPrefix + remembered.ToString())
@@ -55,7 +55,7 @@ internal sealed class EntityAddMenuModel
     /// <summary>Records a menu pick so that family's primary follows it.</summary>
     /// <param name="type">The type the menu action just added.</param>
     /// <returns>The family that recorded the pick, or null when no menu offers the type.</returns>
-    internal RibbonStateService.AddEntityFamily? Remember(GanttEntityType type)
+    internal AddEntityFamily? Remember(GanttEntityType type)
     {
         if (FamilyOf(type) is not { } family)
         {
@@ -69,7 +69,7 @@ internal sealed class EntityAddMenuModel
     /// <summary>The family a type's menu belongs to, or <see langword="null"/> when no menu offers it.</summary>
     /// <param name="type">The entity type.</param>
     /// <returns>The family, or null for a type the ribbon cannot add from a split button.</returns>
-    internal static RibbonStateService.AddEntityFamily? FamilyOf(GanttEntityType type) => type switch
+    internal static AddEntityFamily? FamilyOf(GanttEntityType type) => type switch
     {
         GanttEntityType.AsPlannedActivity
         or GanttEntityType.AsBuiltActivity
@@ -79,17 +79,17 @@ internal sealed class EntityAddMenuModel
         or GanttEntityType.CriticalInterval
         or GanttEntityType.AsPlannedProcurement
         or GanttEntityType.AsBuiltProcurement
-        or GanttEntityType.BaselineProcurement => RibbonStateService.AddEntityFamily.Activity,
+        or GanttEntityType.BaselineProcurement => AddEntityFamily.Activity,
 
         GanttEntityType.AsPlannedMilestone
         or GanttEntityType.AsBuiltMilestone
         or GanttEntityType.BaselineMilestone
         or GanttEntityType.CriticalMilestone
-        or GanttEntityType.CustomMilestone => RibbonStateService.AddEntityFamily.Milestone,
+        or GanttEntityType.CustomMilestone => AddEntityFamily.Milestone,
 
         GanttEntityType.Delineator
         or GanttEntityType.Spacer
-        or GanttEntityType.Splitter => RibbonStateService.AddEntityFamily.Element,
+        or GanttEntityType.Splitter => AddEntityFamily.Element,
 
         _ => null,
     };
@@ -97,33 +97,33 @@ internal sealed class EntityAddMenuModel
     /// <summary>The family's default type, which is what its primary adds before any pick.</summary>
     /// <param name="family">The split-button family.</param>
     /// <returns>The default entity type.</returns>
-    internal static GanttEntityType DefaultTypeFor(RibbonStateService.AddEntityFamily family) => family switch
+    internal static GanttEntityType DefaultTypeFor(AddEntityFamily family) => family switch
     {
-        RibbonStateService.AddEntityFamily.Activity => GanttEntityType.AsPlannedActivity,
-        RibbonStateService.AddEntityFamily.Milestone => GanttEntityType.AsPlannedMilestone,
-        RibbonStateService.AddEntityFamily.Element => GanttEntityType.Delineator,
+        AddEntityFamily.Activity => GanttEntityType.AsPlannedActivity,
+        AddEntityFamily.Milestone => GanttEntityType.AsPlannedMilestone,
+        AddEntityFamily.Element => GanttEntityType.Delineator,
         _ => GanttEntityType.AsPlannedActivity,
     };
 
     /// <summary>The ribbon id of a family's primary button.</summary>
     /// <param name="family">The split-button family.</param>
     /// <returns>The control id.</returns>
-    internal static string PrimaryControlIdFor(RibbonStateService.AddEntityFamily family) => family switch
+    internal static string PrimaryControlIdFor(AddEntityFamily family) => family switch
     {
-        RibbonStateService.AddEntityFamily.Activity => RibbonControlIds.AddActivity,
-        RibbonStateService.AddEntityFamily.Milestone => RibbonControlIds.AddMilestone,
-        RibbonStateService.AddEntityFamily.Element => RibbonControlIds.AddDelineator,
+        AddEntityFamily.Activity => RibbonControlIds.AddActivity,
+        AddEntityFamily.Milestone => RibbonControlIds.AddMilestone,
+        AddEntityFamily.Element => RibbonControlIds.AddDelineator,
         _ => RibbonControlIds.AddActivity,
     };
 
     /// <summary>The family a primary button id belongs to, or <see langword="null"/>.</summary>
     /// <param name="controlId">The control id.</param>
     /// <returns>The family, or null when the id is not one of the three primaries.</returns>
-    internal static RibbonStateService.AddEntityFamily? FamilyOfPrimary(string? controlId) => controlId switch
+    internal static AddEntityFamily? FamilyOfPrimary(string? controlId) => controlId switch
     {
-        RibbonControlIds.AddActivity => RibbonStateService.AddEntityFamily.Activity,
-        RibbonControlIds.AddMilestone => RibbonStateService.AddEntityFamily.Milestone,
-        RibbonControlIds.AddDelineator => RibbonStateService.AddEntityFamily.Element,
+        RibbonControlIds.AddActivity => AddEntityFamily.Activity,
+        RibbonControlIds.AddMilestone => AddEntityFamily.Milestone,
+        RibbonControlIds.AddDelineator => AddEntityFamily.Element,
         _ => null,
     };
 
@@ -168,4 +168,23 @@ internal sealed class EntityAddMenuModel
         // catalogue — but the enum is not a closed set to the compiler, so it needs an arm.
         _ => "add-activity",
     };
+}
+
+/// <summary>The three add-entity split buttons, in ribbon order (R5.18g).</summary>
+/// <remarks>
+/// A family is a menu, not an entity kind: the Add activity menu mixes activities, a
+/// delay event and procurement rows because that is how a user thinks about them, while
+/// <see cref="GanttEntityType"/> describes how they render. The mapping below is the menu
+/// structure, and a test asserts every menu item the XML declares belongs to a family.
+/// </remarks>
+internal enum AddEntityFamily
+{
+    /// <summary>The Add activity split button.</summary>
+    Activity = 0,
+
+    /// <summary>The Add milestone split button.</summary>
+    Milestone = 1,
+
+    /// <summary>The Add elements split button.</summary>
+    Element = 2,
 }

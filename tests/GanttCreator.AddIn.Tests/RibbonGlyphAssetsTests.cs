@@ -463,7 +463,7 @@ public sealed class RibbonGlyphAssetsTests
             Assert.Equal(
                 slug,
                 RibbonStateService.AddEntityPrimaryGlyph(
-                    state.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Element)));
+                    state.PrimaryTypeFor(AddEntityFamily.Element)));
 
             Assert.Equal(
                 EntityTypeCatalog.Format(type),

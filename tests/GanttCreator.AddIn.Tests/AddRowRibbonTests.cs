@@ -234,15 +234,15 @@ public class AddRowRibbonTests
         XDocument doc = XDocument.Parse(new GanttRibbon().GetCustomUI(WorkbookRibbonId)!);
         XNamespace ns = CustomUiNamespace;
 
-        (string MenuId, RibbonStateService.AddEntityFamily Family)[] menus =
+        (string MenuId, AddEntityFamily Family)[] menus =
         [
-            (RibbonControlIds.AddActivityMenu, RibbonStateService.AddEntityFamily.Activity),
-            (RibbonControlIds.AddMilestoneMenu, RibbonStateService.AddEntityFamily.Milestone),
-            (RibbonControlIds.AddElementsMenu, RibbonStateService.AddEntityFamily.Element),
+            (RibbonControlIds.AddActivityMenu, AddEntityFamily.Activity),
+            (RibbonControlIds.AddMilestoneMenu, AddEntityFamily.Milestone),
+            (RibbonControlIds.AddElementsMenu, AddEntityFamily.Element),
         ];
 
         List<GanttEntityType> offered = [];
-        foreach ((string menuId, RibbonStateService.AddEntityFamily family) in menus)
+        foreach ((string menuId, AddEntityFamily family) in menus)
         {
             XElement menu = doc.Descendants(ns + "menu")
                 .Single(element => element.Attribute("id")?.Value == menuId);
@@ -251,7 +251,7 @@ public class AddRowRibbonTests
                 Assert.True(
                     GanttRibbon.TryParseEntityMenuId(item.Attribute("id")?.Value, out GanttEntityType type),
                     $"{menuId} declares an item that is not a catalogue entity type.");
-                Assert.Equal(family, RibbonStateService.FamilyOf(type));
+                Assert.Equal(family, EntityAddMenuModel.FamilyOf(type));
                 offered.Add(type);
             }
         }

@@ -27,165 +27,31 @@ internal partial class RibbonStateService
     /// <returns>The plot height in points, or empty when no preset is known.</returns>
     internal virtual string GetPlotHeight() => _state.PlotHeightPt?.ToString("F2", CultureInfo.InvariantCulture) ?? string.Empty;
 
-    /// <summary>
-    /// One panel measurement's facts: the plot width it produces, the measured row-driven
-    /// plot height, and the measured inputs a width change needs to recompute both.
-    /// </summary>
-    /// <param name="WidthPt">The plot width in points, or null when no measurement is possible.</param>
-    /// <param name="HeightPt">The measured live plot height in points, or null when none.</param>
-    /// <param name="PanelRightPt">The measured table right edge, in points.</param>
-    /// <param name="LeftChromePt">The left chrome the width subtraction uses, in points.</param>
-    /// <param name="RightChromePt">The right chrome (margin and outer padding), in points.</param>
-    /// <remarks>
-    /// The height is the live plot's own height, which is exactly what the owner ruled the
-    /// stored <c>SizeHeightCm</c> must mirror: "read live from the plot". It is not a page
-    /// dimension and not an export canvas.
-    /// </remarks>
-    private readonly record struct PlotMeasurement(
-        double? WidthPt,
-        double? HeightPt,
-        double PanelRightPt,
-        double LeftChromePt,
-        double RightChromePt)
-    {
-        /// <summary>Gets whether a panel measurement actually succeeded.</summary>
-        public bool Measured => PanelRightPt > 0;
 
-        /// <summary>
-        /// Gets the smallest composition width that still leaves a readable plot, in points.
-        /// </summary>
-        public double WorkableMinimumWidthPt =>
-            PanelRightPt + LeftChromePt + RightChromePt + PlotGeometryResolver.MinimumPlotWidthPt;
-    }
+    /// <summary>Measures the panel through the extracted measurement collaborator.</summary>
+    private PlotMeasurement MeasurePlot(IReadOnlySet<string> hidden) => _plotMeasurement.MeasurePlot(hidden);
 
-    /// <summary>
-    /// Measures the panel once and derives the plot width, the live plot height and the
-    /// inputs a width change needs to recompute both without a second host call.
-    /// </summary>
-    /// <param name="hidden">The hidden set the measurement must honour.</param>
-    /// <returns>The measurement; <see cref="PlotMeasurement.Measured"/> is false when none.</returns>
-    /// <remarks>
-    /// The width uses the SAME subtraction <see cref="PlotGeometryResolver.MeasurePlotWidth"/>
-    /// performs, read through that authority so the displayed figure and the rendered plot
-    /// cannot drift. The height is the measured body height the resolver's live plot uses.
-    /// </remarks>
-    private PlotMeasurement MeasurePlot(IReadOnlySet<string> hidden)
-    {
-        SizePreset? preset = _state.Preset;
-        if (preset is null)
-        {
-            return default;
-        }
-
-        IPanelGridMeasurementPort? port = _panelGridMeasurementPort;
-        if (port is null)
-        {
-            return default;
-        }
-
-#pragma warning disable CA1031
-        try
-        {
-            // ADR-0078 D4: the boxes describe the active chart, so the measurement of its panel
-            // must be that chart's table, not the workbook's first one. With a locator wired and
-            // no chart on the active sheet there is no correct target, so the refusal is recorded
-            // and the readout keeps its previous value instead of reporting the first chart's
-            // panel (plan §15.5 C7).
-            if (!TryGetChartTarget(out GanttChartRef? activeChart))
-            {
-                RecordMeasureRefusal("NoActiveChart");
-                return default;
-            }
-
-            PanelGridOutcome outcome = port.Measure(MeasuredColumns(hidden), null, activeChart);
-            if (!outcome.Succeeded || outcome.Grid is null)
-            {
-                RecordMeasureRefusal(outcome.Refusal?.ToString() ?? "none");
-                return default;
-            }
-
-            PanelCellGrid grid = outcome.Grid;
-            double marginPt = _state.IsCustomSize
-                ? 0
-                : GanttPlotMargins.MarginPt(_state.Margin, _state.MarginCm);
-            // Same chrome split the Refresh pipeline uses: the plot starts the measured
-            // inset inside the anchor column (GanttSheetLayout.LivePlotOriginInsetPt, so
-            // its shapes anchor in a visible column), so the R5.2 margin (twice) plus the
-            // frame's outer padding rides on the right. Reading the SAME three numbers the
-            // factory passes is what keeps the displayed width the width that is rendered.
-            double chrome = GanttCatalogues.MetricDefault(_outerPaddingToken);
-            double leftChrome = GanttSheetLayout.LivePlotOriginInsetPt;
-            double rightChrome = (marginPt * 2) + chrome;
-            return new PlotMeasurement(
-                PlotGeometryResolver.MeasurePlotWidth(
-                    preset,
-                    grid.PanelRightPt,
-                    leftChromePt: leftChrome,
-                    rightChromePt: rightChrome),
-                grid.TotalRowHeightPt > 0 ? grid.TotalRowHeightPt : null,
-                grid.PanelRightPt,
-                leftChrome,
-                rightChrome);
-        }
-        catch (Exception exception)
-        {
-            RecordMeasureRefusal(exception.GetType().Name);
-            return default;
-        }
-#pragma warning restore CA1031
-    }
-
-    /// <summary>
-    /// Records one refused panel measurement, with the chart it was taken for.
-    /// </summary>
-    /// <param name="reason">The typed refusal, or the exception type that replaced it.</param>
-    /// <remarks>
-    /// A refused measurement is merged into the snapshot as "keep the previous value", so the stale
-    /// width it leaves behind is indistinguishable from a fresh one — the owner's "cannot measure the
-    /// width" left no trace at all (plan §12.4). One record per refusal is enough to tell a refused
-    /// probe from a successful one that happened to return the same number. Never throws: it runs
-    /// inside a ribbon callback, and the sink degrades internally.
-    /// </remarks>
-    private void RecordMeasureRefusal(string reason) =>
-        _commandBoundary?.WriteTechnicalRecord(
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"gantt.ribbon measure refused={reason} chart={ActiveChart()?.Id.Value ?? "none"} columns={MeasuredColumns(_hiddenColumns).Count}"));
-
-    /// <summary>
-    /// Applies one measurement to the snapshot, keeping previously known values when this
-    /// measurement produced none.
-    /// </summary>
-    /// <param name="state">The snapshot to update.</param>
-    /// <param name="measurement">The measurement to apply.</param>
-    /// <returns>The updated snapshot.</returns>
-    /// <remarks>
-    /// A refusal (no writer, no host, a transient COM failure) reports no height and no
-    /// width. Overwriting with null would blank a good readout and forget the height mirror,
-    /// so the merge keeps the last known value instead.
-    /// </remarks>
+    /// <summary>Applies one measurement to the snapshot through the extracted collaborator.</summary>
     private static RibbonState WithMeasurement(RibbonState state, PlotMeasurement measurement) =>
-        state with
-        {
-            PlotWidthPt = measurement.WidthPt ?? state.PlotWidthPt,
-            PlotHeightPt = measurement.HeightPt ?? state.PlotHeightPt,
-            SizeHeightCm = measurement.HeightPt is { } heightPt && heightPt > 0
-                ? heightPt / (10.0 * SizePresets.PointsPerMillimetre)
-                : state.SizeHeightCm,
-        };
+        RibbonPlotMeasurement.WithMeasurement(state, measurement);
 
-    /// <summary>
-    /// The display names of the visible table columns, in panel order, for one hidden set.
-    /// </summary>
-    /// <param name="hidden">The user's hidden set; an empty set measures every visible column.</param>
-    /// <returns>The columns the live measurement port measures.</returns>
-    /// <remarks>
-    /// <see cref="GanttColumnVisibility.VisibleColumns"/> is the single authority, so a
-    /// hidden column is never measured (R4.8A D5: a hidden column reports width 0 and the
-    /// grid refuses it) and an all-hidden set measures nothing (ADR-0065 D4).
-    /// </remarks>
-    private static List<string> MeasuredColumns(IReadOnlySet<string> hidden) =>
-        [.. GanttColumnVisibility.VisibleColumns(hidden)];
+    /// <summary>Persists the plot range through the extracted persistence collaborator.</summary>
+    private bool TryPersistPlotRange() => _settingsPersistence.TryPersistPlotRange();
+
+    /// <summary>Persists the plot layout through the extracted persistence collaborator.</summary>
+    private bool TryPersistPlotLayout() => _settingsPersistence.TryPersistPlotLayout();
+
+    /// <summary>Writes one settings key set through the extracted persistence collaborator.</summary>
+    private bool TryWriteSettings(
+        Dictionary<string, string> values,
+        string failureMessage = "The plot settings could not be saved.") =>
+        _settingsPersistence.TryWriteSettings(values, failureMessage);
+
+    /// <summary>Writes one key set to the active chart through the extracted persistence collaborator.</summary>
+    private ConfigWriteOutcome WriteSettingsForActiveChart(
+        IConfigCatalogueWriter writer,
+        IReadOnlyDictionary<string, string> values) =>
+        _settingsPersistence.WriteSettingsForActiveChart(writer, values);
 
     /// <summary>The two plot-date rows, so one invalidation helper serves both ends.</summary>
     private enum PlotDateRow
@@ -216,213 +82,6 @@ internal partial class RibbonStateService
         InvalidateControl(start ? RibbonControlIds.PlotStartAuto : RibbonControlIds.PlotFinishAuto);
     }
 
-    /// <summary>
-    /// Persists the four plot-range keys through the injected catalogue writer
-    /// and schedules the coalesced pass on success.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> when the in-memory state may stand — either the
-    /// write succeeded or there is no writer to refuse it; <see langword="false"/>
-    /// when the caller must restore the row it was about to commit.
-    /// </returns>
-    /// <remarks>
-    /// <para>
-    /// R5.1a V2: only the four plot keys are sent. The writer merges supplied
-    /// keys over the table's current values, so a plot commit can no longer
-    /// overwrite a newer workbook margin, scale or preset with stale session
-    /// state. The payload size costs nothing either way, because the writer
-    /// rewrites the whole settings table from the catalogue key set.
-    /// </para>
-    /// <para>
-    /// R5.1a V3: a refusal is an expected outcome, not an exception. The caller
-    /// restores the row and the user gets one actionable message, so the box
-    /// never shows a date the workbook does not hold.
-    /// </para>
-    /// <para>
-    /// The stored explicit dates persist even while their end is AUTO, so they
-    /// survive the round trip and are restored on return to explicit; the
-    /// Refresh pipeline still treats an AUTO end as data-derived and ignores its
-    /// date text, so persisting it cannot blend the modes.
-    /// </para>
-    /// </remarks>
-    private bool TryPersistPlotRange()
-    {
-        string startMode = _state.PlotStartAuto ? nameof(PlotRangeMode.DataRange) : nameof(PlotRangeMode.Explicit);
-        string finishMode = _state.PlotFinishAuto ? nameof(PlotRangeMode.DataRange) : nameof(PlotRangeMode.Explicit);
-
-        // Validate before persisting so invalid settings never reach the workbook.
-        try
-        {
-            PlotRangeResolver.ValidateSettings(new PlotRangeSettings
-            {
-                StartMode = startMode,
-                FinishMode = finishMode,
-                StartDate = _state.PlotStartDate,
-                FinishDate = _state.PlotFinishDate,
-            });
-        }
-        catch (ArgumentException exception)
-        {
-            // A hand-edited workbook can hold Explicit mode with no date. Report
-            // it as the row's own warning instead of letting the command
-            // boundary translate it into an operation-id error dialog.
-            PresentWarning($"{exception.Message} The previous value has been kept.");
-            return false;
-        }
-
-        return TryWriteSettings(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["PlotStartMode"] = startMode,
-            ["PlotFinishMode"] = finishMode,
-            ["PlotStartDate"] = _state.PlotStartDate,
-            ["PlotFinishDate"] = _state.PlotFinishDate,
-        });
-    }
-
-    /// <summary>
-    /// Persists the five R5.2 layout keys through the injected catalogue writer.
-    /// </summary>
-    /// <returns>Whether the in-memory state may stand.</returns>
-    /// <remarks>
-    /// Kept apart from <see cref="TryPersistPlotRange"/> so a layout edit writes
-    /// only the layout keys and a date edit writes only the dates: each commit
-    /// leaves the other group's workbook values untouched.
-    /// </remarks>
-    private bool TryPersistPlotLayout() =>
-        TryWriteSettings(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["TimeScale"] = _state.TimeScale.ToString(),
-            // The month band carries two label forms (MM and MMM), so the
-            // format is the user's stored selection rather than a derivation
-            // of the scale. The pair is kept compatible by the setter and by
-            // the load path (both normalise through
-            // GanttChartSettings.IsCompatible), so persisting the selection
-            // cannot write a pair the catalogue reader refuses.
-            ["PeriodLabelFormat"] = _state.PeriodLabelFormat.ToString(),
-            ["Margin"] = _state.Margin.ToString(),
-            ["MarginCm"] = _state.MarginCm.ToString("R", CultureInfo.InvariantCulture),
-            ["SizePreset"] = _state.Preset?.Key ?? SizePresets.Default.Key,
-            ["SizeWidthCm"] = _state.SizeWidthCm.ToString("R", CultureInfo.InvariantCulture),
-            ["SizeHeightCm"] = _state.SizeHeightCm.ToString("R", CultureInfo.InvariantCulture),
-        });
-
-    /// <summary>
-    /// Writes one key set and schedules the coalesced automatic pass on success.
-    /// </summary>
-    /// <param name="values">The keys to write.</param>
-    /// <param name="failureMessage">
-    /// The sentence shown when the write is refused, so a duration or calendar refusal does
-    /// not claim the plot settings failed.
-    /// </param>
-    /// <returns>Whether the in-memory state may stand.</returns>
-    private bool TryWriteSettings(
-        Dictionary<string, string> values,
-        string failureMessage = "The plot settings could not be saved.")
-    {
-        IConfigCatalogueWriter? writer = _catalogueWriter;
-        if (writer is null)
-        {
-            // No workbook wiring (a headless test, or no initialised sheet): the
-            // in-memory state is the whole truth and there is nothing to refuse.
-            // Record it so a half-armed session is diagnosable instead of
-            // silently not persisting and not scheduling a refresh.
-            _commandBoundary.WriteTechnicalRecord("gantt.settings persist skipped=no-writer");
-            return true;
-        }
-
-        ConfigWriteOutcome outcome;
-        // CA1031: this runs from a ribbon callback, where an escaping exception
-        // surfaces as a host error dialog. A write failure is a refusal: the row
-        // is restored and the user is told, exactly as for a typed refusal.
-#pragma warning disable CA1031
-        try
-        {
-            outcome = WriteSettingsForActiveChart(writer, values);
-        }
-        catch (Exception exception)
-        {
-            _commandBoundary.WriteTechnicalRecord(
-                $"gantt.settings persist threw keys={values.Count} type={exception.GetType().FullName}");
-            PresentWarning("The plot settings could not be saved. The previous value has been kept.");
-            return false;
-        }
-#pragma warning restore CA1031
-
-        if (outcome.Succeeded)
-        {
-            ScheduleAutomaticRefresh();
-            return true;
-        }
-
-        _commandBoundary.WriteTechnicalRecord(
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"gantt.settings persist refused keys={values.Count} reason={outcome.Refusal}"));
-        PresentWarning(
-            $"{failureMessage} ({outcome.Refusal}) The previous value has been kept.");
-        return false;
-    }
-
-    /// <summary>
-    /// Writes one key set to the chart the ribbon is showing.
-    /// </summary>
-    /// <param name="writer">The catalogue writer to use.</param>
-    /// <param name="values">The keys to write.</param>
-    /// <returns>The typed outcome. On a refusal nothing was mutated.</returns>
-    /// <remarks>
-    /// <para>
-    /// ADR-0078 D5: a chart-presentation key on a duplicated chart is that chart's override, so
-    /// the write goes to <c>tblGanttChartSettings</c> and the first chart's global rows keep their
-    /// values. The default chart — and every session with no resolved chart — keeps writing the
-    /// global rows, so a one-chart workbook is byte-identical.
-    /// </para>
-    /// <para>
-    /// <see cref="GanttWorkbookSettings.WorkbookGlobalKeys"/> are user preferences, not chart
-    /// presentation (owner default 2026-11-28), so they stay in the global rows whichever chart
-    /// is active. No current caller mixes the two classes in one payload; if one ever does, the
-    /// global rows are written first and the chart override second.
-    /// </para>
-    /// </remarks>
-    private ConfigWriteOutcome WriteSettingsForActiveChart(
-        IConfigCatalogueWriter writer,
-        IReadOnlyDictionary<string, string> values)
-    {
-        GanttChartRef? chart = ActiveChart();
-        if (chart is not { } resolved || resolved.Id.IsDefault)
-        {
-            return writer.WriteSettings(values);
-        }
-
-        Dictionary<string, string> global = new(StringComparer.Ordinal);
-        Dictionary<string, string?> overrides = new(StringComparer.Ordinal);
-        foreach (KeyValuePair<string, string> entry in values)
-        {
-            if (GanttWorkbookSettings.IsWorkbookGlobal(entry.Key))
-            {
-                global[entry.Key] = entry.Value;
-            }
-            else
-            {
-                overrides[entry.Key] = entry.Value;
-            }
-        }
-
-        bool wroteGlobal = false;
-        if (global.Count > 0)
-        {
-            ConfigWriteOutcome globalOutcome = writer.WriteSettings(global);
-            if (!globalOutcome.Succeeded)
-            {
-                return globalOutcome;
-            }
-
-            wroteGlobal = true;
-        }
-
-        return overrides.Count == 0
-            ? (wroteGlobal ? ConfigWriteOutcome.Ok() : ConfigWriteOutcome.OkWithoutChanges())
-            : writer.WriteChartSettings(resolved.Id, overrides);
-    }
 
     /// <summary>
     /// Opens the theme settings dialog, applies edits through the catalogue
@@ -657,7 +316,7 @@ internal partial class RibbonStateService
             // The measurement's WidthPt was computed against the band preset; when the
             // measured minimum raised the width, recompute the cached plot width from
             // the final preset exactly as SetSizeWidthCm does.
-            _state = WithPlotWidth(
+            _state = RibbonPlotSettings.WithPlotWidth(
                 _state,
                 measurement.Measured
                     ? PlotGeometryResolver.MeasurePlotWidth(
@@ -1480,38 +1139,10 @@ internal partial class RibbonStateService
     /// <returns>The control's label.</returns>
     internal static string CellLockLabel(bool locked) => locked ? "Cells locked" : "Cells unlocked";
 
-    /// <summary>The three add-entity split buttons, in ribbon order (R5.18g).</summary>
-    /// <remarks>
-    /// A family is a menu, not an entity kind: the Add activity menu mixes activities, a
-    /// delay event and procurement rows because that is how a user thinks about them, while
-    /// <see cref="GanttEntityType"/> describes how they render. The mapping below is the menu
-    /// structure, and a test asserts every menu item the XML declares belongs to a family.
-    /// </remarks>
-    internal enum AddEntityFamily
-    {
-        /// <summary>The Add activity split button.</summary>
-        Activity = 0,
-
-        /// <summary>The Add milestone split button.</summary>
-        Milestone = 1,
-
-        /// <summary>The Add elements split button.</summary>
-        Element = 2,
-    }
 
     /// <summary>The add-entity split buttons' remembered picks and mappings.</summary>
     private readonly EntityAddMenuModel _addMenu;
 
-    /// <summary>The family a type's menu belongs to, or <see langword="null"/> when no menu offers it.</summary>
-    /// <param name="type">The entity type.</param>
-    /// <returns>The family, or null for a type the ribbon cannot add from a split button.</returns>
-    internal static AddEntityFamily? FamilyOf(GanttEntityType type) => EntityAddMenuModel.FamilyOf(type);
-
-    /// <summary>The family's default type, which is what its primary adds before any pick.</summary>
-    /// <param name="family">The split-button family.</param>
-    /// <returns>The default entity type.</returns>
-    internal static GanttEntityType DefaultTypeFor(AddEntityFamily family) =>
-        EntityAddMenuModel.DefaultTypeFor(family);
 
     /// <summary>
     /// The type the family's primary button will add: the last menu pick, or the family
@@ -1543,17 +1174,6 @@ internal partial class RibbonStateService
         }
     }
 
-    /// <summary>The ribbon id of a family's primary button.</summary>
-    /// <param name="family">The split-button family.</param>
-    /// <returns>The control id.</returns>
-    internal static string PrimaryControlIdFor(AddEntityFamily family) =>
-        EntityAddMenuModel.PrimaryControlIdFor(family);
-
-    /// <summary>The family a primary button id belongs to, or <see langword="null"/>.</summary>
-    /// <param name="controlId">The control id.</param>
-    /// <returns>The family, or null when the id is not one of the three primaries.</returns>
-    internal static AddEntityFamily? FamilyOfPrimary(string? controlId) =>
-        EntityAddMenuModel.FamilyOfPrimary(controlId);
 
     /// <summary>
     /// The visible label for an add-entity split button's primary, projected from the
@@ -1565,7 +1185,7 @@ internal partial class RibbonStateService
     internal static string AddEntityPrimaryLabel(string? controlId, RibbonStateService state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return FamilyOfPrimary(controlId) is { } family
+        return EntityAddMenuModel.FamilyOfPrimary(controlId) is { } family
             ? EntityTypeCatalog.Format(state.PrimaryTypeFor(family))
             : string.Empty;
     }
@@ -1583,7 +1203,7 @@ internal partial class RibbonStateService
     internal static object? AddEntityPrimaryImage(string? controlId, RibbonStateService state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return FamilyOfPrimary(controlId) is { } family
+        return EntityAddMenuModel.FamilyOfPrimary(controlId) is { } family
             ? RibbonGlyphAssets.ForState(AddEntityPrimaryGlyph(state.PrimaryTypeFor(family)), 32)
             : null;
     }

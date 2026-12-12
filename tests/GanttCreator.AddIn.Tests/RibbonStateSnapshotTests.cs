@@ -183,13 +183,13 @@ public sealed class RibbonStateSnapshotTests : IDisposable
 
         Assert.Equal(
             GanttEntityType.AsPlannedActivity,
-            service.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Activity));
+            service.PrimaryTypeFor(AddEntityFamily.Activity));
         Assert.Equal(
             GanttEntityType.AsPlannedMilestone,
-            service.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Milestone));
+            service.PrimaryTypeFor(AddEntityFamily.Milestone));
         Assert.Equal(
             GanttEntityType.Delineator,
-            service.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Element));
+            service.PrimaryTypeFor(AddEntityFamily.Element));
     }
 
     [Fact]
@@ -201,13 +201,13 @@ public sealed class RibbonStateSnapshotTests : IDisposable
 
         Assert.Equal(
             GanttEntityType.AsBuiltActivity,
-            service.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Activity));
+            service.PrimaryTypeFor(AddEntityFamily.Activity));
         Assert.Equal(
             GanttEntityType.AsPlannedMilestone,
-            service.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Milestone));
+            service.PrimaryTypeFor(AddEntityFamily.Milestone));
         Assert.Equal(
             GanttEntityType.Delineator,
-            service.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Element));
+            service.PrimaryTypeFor(AddEntityFamily.Element));
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public sealed class RibbonStateSnapshotTests : IDisposable
 
         Assert.Equal(
             GanttEntityType.AsPlannedActivity,
-            service.PrimaryTypeFor(RibbonStateService.AddEntityFamily.Activity));
+            service.PrimaryTypeFor(AddEntityFamily.Activity));
     }
 
     [Fact]

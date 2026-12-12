@@ -572,7 +572,7 @@ public partial class GanttRibbon : ExcelRibbon
         => OnAddActivityClick(
             control,
             CommandBoundary.Instance,
-            () => AddRowCommand.RunForExcel(PrimaryAddType(RibbonStateService.AddEntityFamily.Activity)),
+            () => AddRowCommand.RunForExcel(PrimaryAddType(AddEntityFamily.Activity)),
             NotifyRibbonStateChanged);
 
     /// <summary>
@@ -584,7 +584,7 @@ public partial class GanttRibbon : ExcelRibbon
         => OnAddMilestoneClick(
             control,
             CommandBoundary.Instance,
-            () => AddRowCommand.RunForExcel(PrimaryAddType(RibbonStateService.AddEntityFamily.Milestone)),
+            () => AddRowCommand.RunForExcel(PrimaryAddType(AddEntityFamily.Milestone)),
             NotifyRibbonStateChanged);
 
     /// <summary>
@@ -596,7 +596,7 @@ public partial class GanttRibbon : ExcelRibbon
         => OnAddDelineatorClick(
             control,
             CommandBoundary.Instance,
-            () => AddRowCommand.RunForExcel(PrimaryAddType(RibbonStateService.AddEntityFamily.Element)),
+            () => AddRowCommand.RunForExcel(PrimaryAddType(AddEntityFamily.Element)),
             NotifyRibbonStateChanged);
 
     /// <summary>Runs the identity-checked undo of the last paste.</summary>
@@ -660,7 +660,7 @@ public partial class GanttRibbon : ExcelRibbon
     /// honest: a button reading "As-Built Activity" must not add an as-planned row because the
     /// callback was hard-coded before the menus became stateful.
     /// </remarks>
-    internal static GanttEntityType PrimaryAddType(RibbonStateService.AddEntityFamily family) =>
+    internal static GanttEntityType PrimaryAddType(AddEntityFamily family) =>
         RibbonStateService.Instance.PrimaryTypeFor(family);
 
     /// <summary>
