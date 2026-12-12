@@ -575,3 +575,114 @@ TOP RISK: None open. The partition is proven complete by the live artifacts. Two
 - Not run: the live gate. Not run: [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1). Not run: [`scripts/verify.ps1`](scripts/verify.ps1:1). The claimed full-gate passes rest on the implementer report and the [`docs/STATUS.md`](docs/STATUS.md:1) record. Nothing targeted contradicted them.
 
 NEXT: orchestrator records this verdict. No code change is required. The two low observations can ride the next touch of these files.
+
+## Lump probe
+
+Probe only — no permanent code change. All probe edits were reverted (`git status` clean, `git diff` empty at the end of this probe; verified after revert). Live runs: 2 targeted runs of
+[`PowerPointTargetDecisionIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:24) only (12 tests each, both 12/12 passed), run 1 in 305 s with 4 lump bodies, run 2 in 188 s with 2 lump bodies plus one 25.3 s partial. Prerequisites checked before each run: no user `EXCEL`/`POWERPNT` process (`tasklist` empty), `pwsh` 7.7.1, Console session. The full gate was not run.
+
+### Artifact analysis (39 archived runs, 468 bodies)
+
+Extraction over every non-soak TRX under [`scripts/_artifacts/office-evidence/`](scripts/_artifacts/office-evidence/office-20261212-125619964-office-20261212-123442632-powerpoint.trx): 39 runs carry the class (2026-11-21 to 2026-12-12), 55 lump bodies (>30 s). Execution order inside the class is fixed across all 39 runs. Lump magnitude: 61.38–62.17 s (median 61.6 s); non-lump median 4.22 s. The lump is **not** first-test-in-class: position 1 lumps in only 6/39 runs.
+
+| Pos | Body | Lumps /39 | Non-lump median (s) | Non-lump max (s) |
+|---|---|---|---|---|
+| 1 | [`The_standard_editing_view_is_measured_and_decided_consistently`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:302) | 6 | 4.3 | 10.7 |
+| 2 | [`A_windowless_presentation_is_refused_NoWindow`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:110) | 0 | 3.3 | 4.8 |
+| 3 | [`A_read_only_presentation_is_refused_ReadOnlyPresentation`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:206) | 3 | 4.4 | 25.0 |
+| 4 | [`Existing_power_point_with_an_active_slide_proceeds_and_attaches_without_a_start`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:69) | 6 | 4.1 | 7.0 |
+| 5 | [`The_slide_sorter_view_is_refused_UnsupportedView`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:130) | 8 | 4.1 | 6.8 |
+| 6 | [`The_outline_view_is_refused_or_reported_as_the_host_normalises_it`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:152) | 1 | 4.2 | 7.8 |
+| 7 | [`A_foreground_protected_view_is_refused_over_an_open_deck`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:329) | 14 | 4.0 | 6.5 |
+| 8 | [`Two_presentations_resolve_the_active_deck_not_the_first_one`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:278) | 11 | 4.1 | 7.0 |
+| 9 | [`A_protected_view_with_no_presentation_is_refused_ProtectedView`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:236) | 0 | 5.4 | 10.5 |
+| 10 | [`A_presentation_with_no_slides_is_refused_NoSlide`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:90) | 6 | 4.0 | 6.7 |
+| 11 | [`A_running_slide_show_is_refused_SlideShowActive`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:183) | 0 | 4.1 | 12.1 |
+| 12 | [`New_power_point_with_no_presentations_decides_CreatePresentation`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:30) | 0 | 6.4 | 15.1 |
+
+Discriminators from the artifacts alone:
+
+- Position 7 lumps most often (14/39) yet its TRX output in lump runs still reads `protected-view-open not exercisable: hresult=0x80004005` — the body returns before any adapter resolve, so the guarded view reads cannot explain its lump. Its path is fixture-only: [`Initialize`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:125), [`SavePrimaryPresentationToTemp`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:330), [`OpenProtectedView`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:395), [`DisposeAsync`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693).
+- Position 12 cold-starts PowerPoint through the adapter alone and never lumps (0/39), which rejects cold `new PowerPoint.Application()` as the sole cause.
+- Positions 2, 9, 11, 12 never lump; all four either have no windowed deck at resolve time or skip the resolve/view read entirely.
+- The same ~61.6 s lump appears in other PowerPoint classes (e.g. `The_slide_sorter_view_maps_to_UnsupportedView` 7 times, `Row_12_powerpoint_paste_refusal_removes_residue` once at 61.5 s in the sharded PASS run), so the segment is shared fixture/adapter infrastructure, not this class's bodies.
+
+### Wait inventory (complete path: fixture + adapter + resolver)
+
+| Wait | Where | Bound | Condition |
+|---|---|---|---|
+| Graceful-exit poll | [`EnsureOwnedProcessesExitedAsync`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853) | 10 s ([`_gracefulExitTimeout`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:76)), 100 ms interval | Owned `POWERPNT` PID+start-time identity gone |
+| No-PowerPoint poll (position 12 only) | [`WaitForNoPowerPointAsync`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:397) | 15 s, 100 ms interval | No `POWERPNT` process in snapshot |
+| Adapter retry loop | [`PowerPointRetryLoop.Execute`](src/GanttCreator.Office/PowerPointRetryLoop.cs:64) | Attempt cap 3 ([`DefaultMaxAttempts`](src/GanttCreator.Office/PowerPointTransientRetryPolicy.cs:36)), no sleep, no clock | Transient HRESULT only (`0x80010001`, `0x8001010A`, `0x8001010B` class) |
+| Kill escalation | [`EnsureOwnedProcessesExitedAsync`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853) | Unbounded `WaitForExitAsync` after `Kill(entireProcessTree: true)` | Only after the 10 s poll expires |
+| GC passes | [`DisposeAsync`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) | Two `GC.Collect()` + `GC.WaitForPendingFinalizers()` | Unconditional, every teardown |
+
+No `Thread.Sleep` and no fixed delay exists on this path. No wait in the inventory can produce a 57 s excess except the unbounded `WaitForExitAsync` after a kill — and the probe below shows the time is not there.
+
+### Instrumented probe (2 runs, reverted)
+
+Run 1 timed every fixture segment (`newApp`, `Presentations.Add`, `Slides.Add`, `SaveAs`, `OpenReadOnly`, `OpenProtectedView`, `Close`, `Quit`, dispose poll) and every adapter stage via [`ReadStage`](src/GanttCreator.Office/PowerPointTransferAdapter.cs:522) / [`ReadOptionalStage`](src/GanttCreator.Office/PowerPointTransferAdapter.cs:535), logging segments over 1 s to test output. Result: 4 lump bodies (64.8 s, 61.4 s, 61.5 s, 61.5 s) and one 24.9 s partial, with **no instrumented segment over 1 s in any lump body** — every COM call in `Initialize`, the resolve (including the view reads), `SaveAs`, `OpenProtectedView`, `Close`, `Quit` and the exit poll was fast. That rejects the cold-activation suspect at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:128) / [`PowerPointTransferAdapter.cs`](src/GanttCreator.Office/PowerPointTransferAdapter.cs:100) and the guarded view reads as the blocking segment.
+
+Run 2 (permitted: run 1 inconclusive on the exact segment and the lump reproduced) additionally timed the unwrapped segments: process snapshots, `DescribeOwnedBuild`, fixture `ReleaseProxies`, the GC block, adapter `Capture`, `ReadApplicationFacts`, and adapter `ReleaseAll`. Result: the lump is inside fixture teardown proxy release —
+
+- [`Existing_power_point_with_an_active_slide_proceeds_and_attaches_without_a_start`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:69): body 61.46 s, `Dispose.ReleaseProxies` 60,174 ms.
+- [`Two_presentations_resolve_the_active_deck_not_the_first_one`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:278): body 61.47 s, `Dispose.ReleaseProxies` 60,176 ms.
+- [`A_read_only_presentation_is_refused_ReadOnlyPresentation`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:206): body 25.33 s, `Dispose.ReleaseProxies` 22,969 ms (the same ~25 s partial appeared in run 1 at 24.91 s).
+- Non-lump bodies: `ReleaseProxies` 2.3–2.7 s where logged; adapter `ReleaseAll` never exceeded 1 s in either run; the GC block never exceeded 1 s.
+
+### Verdict
+
+**Exact segment (fact, measured twice):** [`ReleaseProxies()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:840), called at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:758) in [`DisposeAsync`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693), which calls [`PowerPointProxyOwnership.ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) — a reverse-order loop of `Marshal.ReleaseComObject` per proxy at [`ReleaseCore`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:103).
+
+**Mechanism (inference, basis below):** the fixture releases its proxies **after** [`_application.Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750). Each release is an RPC `IUnknown::Release` to a PowerPoint process that is already shutting down; intermittently one release blocks for ~60 s (60,174 ms and 60,176 ms measured — a 60 s class timeout plus ~0.17 s) before returning or being refused. The adapter's identical release loop never blocks in either probe run because it runs while the server is alive and idle, and the production adapter never calls `Quit` — so this is a **test-fixture teardown artifact, not production behaviour**. Confidence: high for the segment (direct `Stopwatch` measurement inside the segment, twice, matching body totals to ~1.3 s); medium for the RPC-to-shutting-down-server mechanism; low for which individual proxy's release blocks (the loop was timed as a whole, not per proxy).
+
+**Fixable? Yes — in the fixture only.** Ranked options (none implemented; probe-only mandate):
+
+| # | Option | Saving estimate | Risk / coverage impact |
+|---|---|---|---|
+| 1 | Release all non-`Application` proxies **before** `Quit()`, keep only the `Application` proxy for `Quit()`, release it last | Removes the lump if the blocking release is a deck/slide proxy (the majority of releases); 0 if it is the `Application` release itself. Baseline also drops part of the 2.4 s release cost | Low. Same proxies released exactly once; `Quit` still called on the owned host. Needs the per-proxy identity to confirm — a one-run follow-up probe timing each `ReleaseCore` call |
+| 2 | Skip `ReleaseAll` after `Quit()` entirely and rely on the existing GC passes + 10 s poll/kill escalation | Up to ~57 s per lump plus ~2.4 s baseline per body (~29 s/class baseline) | Medium. RCW finalizers perform the same releases on the finalizer thread, so the block may move into `WaitForPendingFinalizers` instead of disappearing; process-exit proof weakens to the poll/kill path that already exists |
+| 3 | Kill-first teardown for fixture-owned hosts (skip graceful `Quit` + release; the owned process is already poll-and-kill escalated) | ~57 s per lump + ~2.4 s baseline per body | Medium-high. Teardown no longer exercises graceful quit; a failed kill risks orphans (mitigated by the existing manifest sweep). Changes what every PowerPoint fixture body proves about teardown |
+| 4 | Accept the lump (current sharded gate already absorbs it: PowerPoint shard PASS at 686.1 s vs 900 s) | 0 | None. Revisit only if the >600 s twice-consecutively trigger fires |
+
+Recommended next step if pursued: option 1, preceded by a per-proxy timing probe (one targeted run) to identify which release blocks. Expected saving if the blocker is a non-`Application` proxy: the full ~57 s × observed lump rate (~1.4 lumps/run in this class over 39 runs, plus lumps in the other five PowerPoint classes).
+
+**Unknowns remaining:** which proxy's `ReleaseComObject` blocks (loop timed whole); why the read-only body blocks ~23 s rather than ~60 s (partial timeout? several slow releases summing?); why positions 9 and 11 release in <1 s while most bodies take ~2.4 s; whether the same post-`Quit` release block affects the Excel fixture teardown (out of scope here — Excel bodies show no 61 s lumps in any archived run).
+
+Not run: the full live gate. Probe edits reverted; `git status` clean and `git diff` empty after revert (only this appendix is a permanent change).
+
+## Lump fix attempt (option 1) — NOT-FIXED, reverted
+
+Option 1 from the table above was implemented fixture-only and measured live. **Verdict: NOT-FIXED.** The blocking release is the `Application` proxy release itself — option 1's predicted zero-saving case. The fix was reverted (`git checkout` on the fixture, instrumentation included); no production code was changed at any point, and neither option 2 (skip post-`Quit` release) nor option 3 (kill-first) was escalated to, per the task boundary: option 2 still needs finalizer/process-exit safety evidence that this attempt did not produce.
+
+### What was implemented (temporary, reverted)
+
+In [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) only: the `Application` proxy moved to its own [`PowerPointProxyOwnership`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) tracker (`_applicationOwnership`, three acquisition sites); [`DisposeAsync`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) released all non-`Application` proxies before `Quit()` and the `Application` proxy after it. Graceful `Quit()` still called on fixture-started hosts only, process-exit verification unchanged, every proxy still released exactly once through the unchanged production helper. Build: 0 errors.
+
+### Targeted live runs (12/12 passed each; no user `EXCEL`/`POWERPNT` before either run)
+
+Same harness shape as the probe: Release, `Category=OfficeIntegration&FullyQualifiedName~PowerPointTargetDecisionIntegrationTests`, TRX logger.
+
+| Run | Total (body sum) | Lumps (>30 s) | Partial | Max body |
+|---|---|---|---|---|
+| Probe run 1 (baseline, whole-loop release) | 305 s | 4 | — | ~64.8 s |
+| Probe run 2 (baseline) | 188 s | 2 | 25.3 s | 61.5 s |
+| Fix run 1 (option 1, no instrumentation) | ~421 s | 6 (61.5–62.9 s) | 25.9 s | 62.9 s |
+| Fix run 2 (option 1 + temporary per-phase timing, reverted) | ~420 s | 6 (61.4–61.7 s) | 24.9 s | 61.7 s |
+
+### Per-phase evidence (fix run 2, temporary instrumentation)
+
+Each teardown timed three phases separately (log file in the test output directory, deleted after; instrumentation reverted with the fix):
+
+- Pre-`Quit` non-`Application` release: **0–517 ms** across all 12 teardowns (mostly <31 ms; 0–11 proxies per teardown).
+- `Quit()`: **0–202 ms**.
+- Post-`Quit` `Application` release (exactly 1 proxy): **60,024–60,052 ms in the 6 lump teardowns**, 22,922 ms in the partial (`A_read_only_presentation_is_refused_ReadOnlyPresentation`, body 24.9 s), ~2.3–2.7 s in four non-lump teardowns, 0 ms in one.
+
+So the probe's whole-loop 2.3–2.7 s non-lump baseline decomposes as ~2.4 s for the `Application` release plus ~0–0.5 s for everything else, and the ~60 s lump sits entirely in that single post-`Quit` `Application` release. Confidence: **high** that option 1 cannot fix the lump (direct per-phase measurement, consistent with both runs' body totals). Confidence **low** on why the lump rate was higher in these two runs (6 lumps + 1 partial each) than in the probe runs (4, then 2 + partial) and the 39-run historical average (~1.4/run): candidates are host state on the day, or the shorter `Quit()`-to-`Application`-release gap after the reorder raising the block probability. Two runs cannot separate those; the rate question is recorded, not resolved.
+
+### What remains
+
+- Option 4 (accept; current sharded gate absorbs the lump) stands. Revisit trigger unchanged: PowerPoint shard >600 s in two consecutive runs.
+- Option 2 (skip the post-`Quit` release, rely on GC finalizers + the existing poll/kill escalation) is now the only fixture-only candidate that addresses the measured segment, but it needs evidence this attempt did not gather: that the block does not simply move into `WaitForPendingFinalizers`, and that process-exit proof stays sound. Do not implement it on the strength of this section alone.
+- The ~2.4 s/body `Application`-release baseline is part of the same segment: any future fix there also removes that baseline (~29 s per 12-body class run).
+- Not run: the full live gate (`verify-office.ps1`). Targeted class runs only, per the task scope; the script has no PowerPoint-shard-only invocation and none was invented.
