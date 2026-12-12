@@ -686,3 +686,110 @@ So the probe's whole-loop 2.3–2.7 s non-lump baseline decomposes as ~2.4 s for
 - Option 2 (skip the post-`Quit` release, rely on GC finalizers + the existing poll/kill escalation) is now the only fixture-only candidate that addresses the measured segment, but it needs evidence this attempt did not gather: that the block does not simply move into `WaitForPendingFinalizers`, and that process-exit proof stays sound. Do not implement it on the strength of this section alone.
 - The ~2.4 s/body `Application`-release baseline is part of the same segment: any future fix there also removes that baseline (~29 s per 12-body class run).
 - Not run: the full live gate (`verify-office.ps1`). Targeted class runs only, per the task scope; the script has no PowerPoint-shard-only invocation and none was invented.
+
+## Lump fix verification
+
+VERDICT: NOT-FIXED conclusion is SOUND. Revert is clean. Recommendation: V1-PROBE (fixture-only, instrumented, revert if the criterion fails); V2 is not recommended; ACCEPT-LUMP (option 4) remains the fallback and the current state.
+
+SCOPE: [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:580) lump probe and fix-attempt sections, [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) teardown, [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74), commit `b6b5fbc8`, and [`docs/STATUS.md`](docs/STATUS.md:1). No live tests were run by this verifier. No build was run. The claimed `verify-quick.ps1` PASS (392.8 s) rests on the implementer report; it was not re-run.
+
+### 1. Revert cleanliness (fact, observed)
+
+- `git status --short` is empty. `git diff HEAD --stat` is empty. The tree-clean claim holds.
+- `git show --name-status b6b5fbc8` lists exactly two files: [`docs/STATUS.md`](docs/STATUS.md:1) and [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:654). No fixture file and no production file is in the commit. No production diff exists in the working tree.
+- Current teardown order in [`DisposeAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) is the pre-attempt order: close presentations, [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750), [`ReleaseProxies()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:840) at line 758, GC passes, then [`EnsureOwnedProcessesExitedAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853) at line 762. [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) walks reverse order, so the `Application` proxy releases last.
+- No instrumentation remnants: a search of [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) finds no `_applicationOwnership` field and no per-phase timing. The one [`Stopwatch`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:860) hit is the pre-existing graceful-exit timer inside [`EnsureOwnedProcessesExitedAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853).
+- `scripts/_artifacts/prepend-status.ps1` is not untracked junk. [`git check-ignore`](.gitignore:470) matches it under `scripts/_artifacts/` at [`.gitignore`](.gitignore:470) line 470. It correctly stays out of `git status`.
+- No `POWERPNT.EXE` or `EXCEL.EXE` process was running at check time (`tasklist` returned no matching tasks for both).
+
+### 2. Conclusion soundness (fact for the segment; the rate question stays open)
+
+The per-phase numbers entail option-1 failure. Pre-`Quit()` non-`Application` release took 0–517 ms in all 12 teardowns of fix run 2. [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) took 0–202 ms. The single post-`Quit()` `Application` release took 60,024–60,052 ms in the 6 lump teardowns. Option 1 only moves the non-`Application` releases. It cannot remove time from a segment it does not touch. The recorded appendix at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:666) matches the claim: fix run 1 ~421 s with 6 lumps (61.5–62.9 s) plus a 25.9 s partial; fix run 2 ~420 s with 6 lumps (61.4–61.7 s) plus a 24.9 s partial; probe baselines 305 s/4 lumps and 188 s/2 lumps plus a 25.3 s partial. [`docs/STATUS.md`](docs/STATUS.md:1) line 1 records the same numbers and claims no fix.
+
+The lump-rate increase (6 + partial in both fix runs, against 4 and 2 + partial in the probe runs and ~1.4 lumps/run over 39 archived runs) does not undermine NOT-FIXED. It strengthens it for option 1 as implemented: the reorder made the outcome worse, not better. Two candidate causes remain open. Host state on the day is one. A shorter `Quit()`-to-`Application`-release gap is the other: option 1 releases the `Application` proxy sooner after `Quit()`, while the server is less far into shutdown. Fix run 1 had no instrumentation and still showed 6 lumps, so instrumentation alone does not explain the rate. What n=2 can support: the segment location, because run 2 timed each phase directly. What n=2 cannot support: any attribution of the rate change, and any claim that the baseline rate itself moved. The diagnosis records exactly this limit at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:681). That record is honest.
+
+One adjacent observation, outside the fix scope: the ~2.4 s baseline sits in the same `Application` release segment. Any variant that removes the segment also removes that baseline. The diagnosis already states this at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:687).
+
+### 3. Variant adjudication
+
+#### V1 — wait for process exit, then release: V1-PROBE
+
+Design under review: [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750), then poll for owned-process exit using the existing 10 s bound at [`_gracefulExitTimeout`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:76), then [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) with the `Application` proxy last.
+
+(a) Release after confirmed exit. Inference, not fact: once the server process is gone, the RPC stub behind the RCW has no live endpoint. [`ReleaseCore()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:103) calls [`Marshal.ReleaseComObject()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:104) through [`Marshal.IsComObject()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:104). A dead server should refuse fast with a `COMException` (RPC server-unavailable class), not block for 60 s. [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) catches `COMException` and `ArgumentException` at line 85 and records the HRESULT when a callback exists. The fixture constructs the tracker with no callback at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:82), so a refused release stays silent there. That silence is pre-existing behaviour, not new in V1. No repo precedent proves the fast-fail: the Excel fixture releases its `Application` proxy at [`OfficeFixture.cs`](tests/GanttCreator.Office.IntegrationTests/OfficeFixture.cs:1072) before its exit poll at [`OfficeFixture.cs`](tests/GanttCreator.Office.IntegrationTests/OfficeFixture.cs:1105), and the PowerPoint fixture does the same today. V1 reverses an ordering no fixture currently uses. Unknown: whether [`Marshal.ReleaseComObject()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:104) on a disconnected RCW always throws `COMException`, or can throw another type that escapes the catch at [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:85) and aborts the remaining releases. Only a live probe settles this.
+
+(b) Risks. First, the poll may never succeed before release. The Excel fixture records at [`OfficeFixture.cs`](tests/GanttCreator.Office.IntegrationTests/OfficeFixture.cs:1128) that unreleased proxies keep the `Application` reference count above zero, so [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) returns without terminating the process. The PowerPoint graceful poll reads 0–1 ms today at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:69), but that reading is taken after release and GC. It does not prove the process exits while proxies are still held. If held proxies delay exit, V1 burns the full 10 s bound on every teardown (~120 s per 12-body class run) and then kills. That outcome is worse than the current ~2.4 s/body baseline. Second, the hang case: if the poll expires with the process alive, releasing into a still-shutting-down server can block again. V1 must therefore kill and wait before releasing in that case, not release first. The existing kill path at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:877) (identity check, `Kill(entireProcessTree: true)`, unbounded [`WaitForExitAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:881)) must be preserved and reused, split so the poll phase runs before release and the kill phase runs before release only when the poll expires. Third, [`LastGracefulExitElapsedMs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:106) semantics must stay honest: it must record the pre-release poll duration, so a deadline burn stays visible.
+
+(c) Invariants. Graceful-`Quit()` proof is preserved: [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) is still called on fixture-started hosts only, and the poll still measures unaided exit before any kill. Exactly-once release is preserved: [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) clears the tracked list before releasing at line 77, unchanged. No production code changes: the reorder lives in [`DisposeAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) only, and [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) stays untouched.
+
+#### V2 — skip the post-`Quit()` release: not recommended
+
+Skipping [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) hands the same releases to RCW finalizers. [`DisposeAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) already runs [`GC.WaitForPendingFinalizers()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:760) after release. Under V2 that call waits for the finalizer thread to perform the identical RPC releases into the shutting-down server. The 60 s block likely moves into the GC segment instead of disappearing. Finalizer order is also nondeterministic, and unreleased RCWs can leak into the next teardown in the same test host, where the next GC pass absorbs them at an unpredictable point. V1 removes the server from the equation before releasing; V2 does not. V2 is strictly weaker evidence-wise and adds nondeterminism. Do not probe V2 unless V1 fails on poll-burn grounds and a separate finalizer-timing probe is designed.
+
+#### ACCEPT-LUMP (option 4): fallback, currently in force
+
+The sharded gate absorbs the lump today (PowerPoint shard PASS at 686.1 s against a 900 s deadline). Accepting costs nothing now. It stays the correct state if the V1 probe fails its criterion. Revisit trigger unchanged: PowerPoint shard over 600 s in two consecutive runs.
+
+#### V1 probe protocol (exact)
+
+1. Fixture-only temporary change in [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693): split [`EnsureOwnedProcessesExitedAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853) into a poll phase (existing 10 s bound, 100 ms interval, sets [`LastGracefulExitElapsedMs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:106)) and a kill phase (existing identity check and kill at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:869)). New order: close, [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750), poll, kill-if-alive, [`ReleaseProxies()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:840), GC passes. Temporary per-phase timing logs poll elapsed, kill count, and release elapsed per teardown. Revert after measurement, as with option 1.
+2. Prerequisites per run: no user `EXCEL`/`POWERPNT` process, interactive console session. Targeted class only: [`PowerPointTargetDecisionIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:24), 12 tests, Release configuration, TRX logger. Same harness shape as the probe and fix runs.
+3. Runs: 2 consecutive targeted runs. Both must pass 12/12.
+4. Success criterion (all must hold in both runs): zero bodies over 30 s; release segment under 5 s in every teardown; poll-before-release under 2 s in at least 11 of 12 teardowns (no routine deadline burn); zero kills; no orphan `POWERPNT` process after either run. The release-segment bound is the primary mechanistic criterion. The zero-lump bound is secondary: at the historical per-body lump rate (55 lumps in 468 bodies, ~11.8%), zero lumps in 24 bodies has probability ~5% under the baseline, so two clean runs support but do not alone prove the fix.
+5. Failure criterion (any one reverts V1 and returns to ACCEPT-LUMP): any body over 30 s with a release segment over 30 s; poll-before-release hitting the 10 s bound in more than 1 teardown per run; any kill issued; any non-`COMException` escaping [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) during post-exit release; any orphan process.
+6. If V1 succeeds, the permanent change still needs the normal gates: targeted proof, `verify-quick.ps1`, and a full live gate run before any claim of fixed. A probe success is not a fix claim.
+
+### 4. STATUS and docs honesty (fact)
+
+[`docs/STATUS.md`](docs/STATUS.md:1) line 1 records NOT-FIXED, the revert, the per-phase numbers, and the unchanged revisit trigger. It claims no fix. It states the full live gate was not run. The diagnosis appendix at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:654) matches. No defect found in the record.
+
+### 5. Defects in the attempt record
+
+None at P0 or P1. One P2 observation, nice-to-have: the fix-attempt section does not state whether the two fix runs shared one host session with the probe runs. That missing fact is why the lump-rate cause stays open. It does not affect the NOT-FIXED verdict, which rests on direct per-phase timing.
+
+NEXT: orchestrator decides whether to commission the V1 probe above. Code mode implements nothing until that decision. If no probe is commissioned, ACCEPT-LUMP stands and the revisit trigger governs.
+
+## Lump fix V1 probe — FAILED, reverted (ACCEPT-LUMP stands)
+
+V1 was implemented fixture-only per the verifier protocol above and measured live. **Verdict: FAILED on the binding criteria; reverted.** [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) is back at HEAD (`git checkout`); no production code was changed at any point. ACCEPT-LUMP (option 4) stands; revisit trigger unchanged (PowerPoint shard >600 s in two consecutive runs).
+
+### What was implemented (temporary, reverted)
+
+In [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) only: [`EnsureOwnedProcessesExitedAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853) split into a poll phase (existing 10 s bound at [`_gracefulExitTimeout`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:76), 100 ms interval, sets [`LastGracefulExitElapsedMs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:106) from the pre-release poll only) and a kill phase (existing identity check and kill at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:877), returning a kill count). New teardown order: close, [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750), poll, kill-if-alive, [`ReleaseProxies()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:840) / [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74), GC passes. Temporary per-teardown instrumentation (poll ms, kill count, release ms to a log file in the test output directory) was reverted with the fix. Build: 0 errors. One pre-protocol `cmd` invocation failed on shell quoting before any test ran (no TRX, no probe log); it consumed no protocol run and is recorded here for completeness.
+
+### Targeted live runs (12/12 passed each; no user `EXCEL`/`POWERPNT` before either run)
+
+Same harness as the probe and option-1 runs: Release, `Category=OfficeIntegration&FullyQualifiedName~PowerPointTargetDecisionIntegrationTests`, TRX logger.
+
+| Run | Wall | Body sum | Max body | Lumps (>30 s) | Release max | Poll <2 s | Kills | Orphans |
+|---|---|---|---|---|---|---|---|---|
+| V1 run 1 | 134 s | ~134.2 s | 12.5 s | 0 | 10 ms | 0/12 | 11 | 0 |
+| V1 run 2 | 133 s | ~133.6 s | 12.4 s | 0 | 10 ms | 0/12 | 11 | 0 |
+| Probe run 1 (baseline) | — | 305 s | ~64.8 s | 4 | ~60.2 s (lump teardowns) | — | 0 | 0 |
+| Probe run 2 (baseline) | — | 188 s | 61.5 s | 2 + 25.3 s partial | 60,176 ms | — | 0 | 0 |
+| Option-1 fix runs (baseline) | — | ~421 s / ~420 s | 62.9 s / 61.7 s | 6 + partial each | 60,024–60,052 ms | — | 0 | 0 |
+
+Per-teardown probe lines, both runs: poll 10,001–10,059 ms with `kills=1` in 11 of 12 teardowns; the remaining teardown polled 2,511 ms / 2,501 ms with `kills=0`; release 0–10 ms in every teardown; no non-`COMException` escaped [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74); no orphan `POWERPNT` process after either run.
+
+### Criteria checklist (verifier protocol)
+
+| Criterion | Run 1 | Run 2 |
+|---|---|---|
+| 12/12 passed | PASS | PASS |
+| Zero bodies >30 s | PASS (max 12.5 s) | PASS (max 12.4 s) |
+| Release segment <5 s every teardown | PASS (max 10 ms) | PASS (max 10 ms) |
+| Poll-before-release <2 s in ≥11/12 teardowns | **FAIL (0/12)** | **FAIL (0/12)** |
+| Zero kills | **FAIL (11)** | **FAIL (11)** |
+| No orphan process | PASS | PASS |
+| No non-`COMException` escaping [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) | PASS (none observed) | PASS (none observed) |
+
+Failure criteria triggered in both runs: any kill issued; poll deadline burn in more than 1 teardown per run (11 of 12).
+
+### Mechanism conclusion
+
+The dead-server half of V1 works exactly as adjudicated: once the process is gone (exited or killed), [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) completes in 0–10 ms instead of blocking ~60 s. The poll half cannot succeed routinely: with proxies still held, the owned process does not exit after [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) — the held RCWs keep the server's reference count above zero, the same effect the Excel fixture records at [`OfficeFixture.cs`](tests/GanttCreator.Office.IntegrationTests/OfficeFixture.cs:1128). So 11 of 12 teardowns in each run burned the full 10 s bound and were killed; the one unaided exit took ~2.5 s. Confidence: **high** — identical pattern in 22 of 24 teardowns across two runs. V1's total (~134 s) is lower than the lump baselines only because a 10 s burn plus kill is cheaper than a 60 s blocked release; it converts every teardown into a deadline burn ending in a kill, destroys the graceful-`Quit()` proof the fixture exists to exercise, and is worse than the current ~2.4 s/body non-lump baseline. Per the binding protocol it is rejected without iterating variants; V2 remains not recommended by the verifier and was not probed.
+
+### What remains
+
+- ACCEPT-LUMP stands. Revisit trigger unchanged: PowerPoint shard >600 s in two consecutive runs.
+- Not run: the full live gate (`verify-office.ps1`). Targeted class runs only, per the task scope.
