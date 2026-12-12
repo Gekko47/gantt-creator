@@ -187,6 +187,7 @@ internal partial class RibbonStateService
     private readonly RibbonPlotMeasurement _plotMeasurement;
     private readonly RibbonSettingsPersistence _settingsPersistence;
     private readonly RibbonPlotSettings _plotSettings;
+    private readonly RibbonPlotDates _plotDates;
 
     /// <summary>
     /// Replaces the command boundary the setting writers report through. A test
@@ -336,6 +337,14 @@ internal partial class RibbonStateService
             Invalidate,
             RepaintDurationModeControls,
             InvalidateControl);
+        _plotDates = new RibbonPlotDates(
+            () => _state,
+            state => _state = state,
+            TryPersistPlotRange,
+            PresentWarning,
+            InvalidatePlotDateRow,
+            ShowPlotDatePicker,
+            Today);
     }
 
     private void WriteTechnicalRecord(string message) => _commandBoundary.WriteTechnicalRecord(message);
@@ -669,100 +678,7 @@ internal partial class RibbonStateService
     /// </param>
     internal void SetLogAvailabilitySource(Func<bool?>? source) => _logAvailabilitySource = source;
 
-    /// <summary>
-    /// Sets the plot-start end to the state Excel reports (fix plan ruling 2:
-    /// the checkbox honours Excel's pressed state rather than blindly
-    /// toggling). Entering AUTO keeps the last explicit date in memory so it
-    /// is restored when the user returns to explicit, and persists DataRange
-    /// immediately. Unchecking AUTO seeds the edit box from the CURRENT plot
-    /// bound (the month-snapped chart bound the AUTO box was displaying, per
-    /// the owner ruling 2026-10-08) â€” never from the stale stored date â€” and
-    /// persists Explicit immediately, so the next Refresh renders exactly
-    /// what the box shows and no volatile "armed but unpersisted" window
-    /// remains. Only when no current bound is known does the uncheck arm the
-    /// edit box without persisting, because an Explicit mode with no date
-    /// would break the next Refresh. A stored explicit date is read only
-    /// after a user edit: a valid edit replaces it, an invalid edit reverts
-    /// to it. Never refreshes the chart.
-    /// </summary>
-    /// <param name="pressed">True when Excel reports the AUTO box checked.</param>
-    internal void SetPlotStartAuto(bool pressed)
-    {
-        RibbonState previous = _state;
-        if (pressed)
-        {
-            _state = _state with
-            {
-                PlotStartAuto = true,
-
-                // Entering AUTO preserves the typed date in memory (fix plan
-                // ruling 1): it is no longer cleared, so the disabled edit box
-                // keeps showing it until the effective-date derivation replaces
-                // it, and returning to explicit restores it.
-                PlotStartDate = _state.PlotStartDate,
-                EffectivePlotStartDate = _state.EffectivePlotStartDate,
-            };
-        }
-        else
-        {
-            // Leaving AUTO: seed BOTH the stored and the display date from
-            // the current plot bound when one is known. The stored date is
-            // deliberately NOT reused: it may predate the latest data, and
-            // the box was showing the bound, so Explicit must start from
-            // what the user saw. A parseable bound (always dd/MM-yy from
-            // the derivation, but parsed defensively) persists at once.
-            if (PlotRangeResolver.TryParsePlotDate(_state.EffectivePlotStartDate, out DateOnly bound))
-            {
-                string seeded = GanttDateFormatting.FormatDdMMMyy(bound);
-
-                // The seeded start is checked against the finish BEFORE the
-                // state is committed, for the same reason as the date commit:
-                // an inverted range must not reach ValidateSettings.
-                if (!TryAcceptExplicitStart(seeded, out string? warning))
-                {
-                    PresentWarning(warning!);
-                    InvalidatePlotDateRow(PlotDateRow.Start);
-                    return;
-                }
-
-                _state = _state with
-                {
-                    PlotStartAuto = false,
-                    PlotStartDate = seeded,
-                    EffectivePlotStartDate = seeded,
-                };
-            }
-            else
-            {
-                _state = _state with
-                {
-                    PlotStartAuto = false,
-                    PlotStartDate = _state.PlotStartDate,
-                    EffectivePlotStartDate = _state.PlotStartDate,
-                };
-
-                if (string.IsNullOrWhiteSpace(_state.PlotStartDate))
-                {
-                    // Nothing coherent to persist yet: the date commit owns the
-                    // Explicit write. The row is still invalidated so the
-                    // unchecked box and the enabled edit box repaint; without this
-                    // the click's visual state never lands because ribbon getters
-                    // only re-query on invalidate.
-                    InvalidatePlotDateRow(PlotDateRow.Start);
-                    return;
-                }
-            }
-        }
-
-        // R5.1a: a refused write restores the row, so the box cannot show a
-        // date the workbook does not hold.
-        if (!TryPersistPlotRange())
-        {
-            _state = previous;
-        }
-
-        InvalidatePlotDateRow(PlotDateRow.Start);
-    }
+    internal void SetPlotStartAuto(bool pressed) => _plotDates.SetPlotStartAuto(pressed);
 
     /// <summary>
     /// Toggles the plot-start end between automatic (derived from the data)
@@ -771,91 +687,7 @@ internal partial class RibbonStateService
     /// </summary>
     internal void TogglePlotStartAuto() => SetPlotStartAuto(!_state.PlotStartAuto);
 
-    /// <summary>
-    /// Sets the plot-finish end to the state Excel reports (fix plan ruling 2:
-    /// the checkbox honours Excel's pressed state rather than blindly
-    /// toggling). Entering AUTO keeps the last explicit date in memory so it
-    /// is restored when the user returns to explicit, and persists DataRange
-    /// immediately. Unchecking AUTO seeds the edit box from the CURRENT plot
-    /// bound (the month-snapped chart bound the AUTO box was displaying, per
-    /// the owner ruling 2026-10-08) â€” never from the stale stored date â€” and
-    /// persists Explicit immediately, so the next Refresh renders exactly
-    /// what the box shows and no volatile "armed but unpersisted" window
-    /// remains. Only when no current bound is known does the uncheck arm the
-    /// edit box without persisting, because an Explicit mode with no date
-    /// would break the next Refresh. A stored explicit date is read only
-    /// after a user edit: a valid edit replaces it, an invalid edit reverts
-    /// to it. Never refreshes the chart.
-    /// </summary>
-    /// <param name="pressed">True when Excel reports the AUTO box checked.</param>
-    internal void SetPlotFinishAuto(bool pressed)
-    {
-        RibbonState previous = _state;
-        if (pressed)
-        {
-            _state = _state with
-            {
-                PlotFinishAuto = true,
-                PlotFinishDate = _state.PlotFinishDate,
-                EffectivePlotFinishDate = _state.EffectivePlotFinishDate,
-            };
-        }
-        else
-        {
-            // Leaving AUTO: seed BOTH the stored and the display date from
-            // the current plot bound when one is known (see the start-end
-            // note above for why the stored date is not reused).
-            if (PlotRangeResolver.TryParsePlotDate(_state.EffectivePlotFinishDate, out DateOnly bound))
-            {
-                string seeded = GanttDateFormatting.FormatDdMMMyy(bound);
-
-                // The symmetric check: see SetPlotStartAuto for why the range
-                // is checked BEFORE the state is committed.
-                if (!TryAcceptExplicitFinish(seeded, out string? warning))
-                {
-                    PresentWarning(warning!);
-                    InvalidatePlotDateRow(PlotDateRow.Finish);
-                    return;
-                }
-
-                _state = _state with
-                {
-                    PlotFinishAuto = false,
-                    PlotFinishDate = seeded,
-                    EffectivePlotFinishDate = seeded,
-                };
-            }
-            else
-            {
-                _state = _state with
-                {
-                    PlotFinishAuto = false,
-                    PlotFinishDate = _state.PlotFinishDate,
-                    EffectivePlotFinishDate = _state.PlotFinishDate,
-                };
-
-                if (string.IsNullOrWhiteSpace(_state.PlotFinishDate))
-                {
-                    // Nothing coherent to persist yet: the date commit owns the
-                    // Explicit write. The row is still invalidated so the
-                    // unchecked box and the enabled edit box repaint; without this
-                    // the click's visual state never lands because ribbon getters
-                    // only re-query on invalidate.
-                    InvalidatePlotDateRow(PlotDateRow.Finish);
-                    return;
-                }
-            }
-        }
-
-        // R5.1a: a refused write restores the row, so the box cannot show a
-        // date the workbook does not hold.
-        if (!TryPersistPlotRange())
-        {
-            _state = previous;
-        }
-
-        InvalidatePlotDateRow(PlotDateRow.Finish);
-    }
+    internal void SetPlotFinishAuto(bool pressed) => _plotDates.SetPlotFinishAuto(pressed);
 
     /// <summary>
     /// Toggles the plot-finish end between automatic (derived from the data)
@@ -875,185 +707,10 @@ internal partial class RibbonStateService
     protected virtual DateOnly? ShowPlotDatePicker(PlotDatePickerRequest request) =>
         PlotDatePickerForm.Show(request);
 
-    /// <summary>Opens the start-date calendar and commits the picked date (R5.1a).</summary>
-    internal void PickPlotStartDate() => PickPlotDate(PlotDateRow.Start);
+    internal void PickPlotStartDate() => _plotDates.PickPlotStartDate();
+    internal void PickPlotFinishDate() => _plotDates.PickPlotFinishDate();
 
-    /// <summary>Opens the finish-date calendar and commits the picked date (R5.1a).</summary>
-    internal void PickPlotFinishDate() => PickPlotDate(PlotDateRow.Finish);
-
-    /// <summary>
-    /// Shows the picker for one end and commits the result through the normal
-    /// date setter, so parse, inversion check, persistence and scheduling stay one
-    /// path.
-    /// </summary>
-    /// <param name="row">The end being edited.</param>
-    /// <remarks>
-    /// Bounds come from the opposite end's EFFECTIVE date, which is what the
-    /// disabled box already shows; the calendar therefore cannot normally offer an
-    /// inverted pair, and the commit-time check still guards the keyboard path. A
-    /// cancelled dialog, or a pick equal to the date already in force, changes
-    /// nothing: no state, no write, no pass, no invalidation.
-    /// </remarks>
-    private void PickPlotDate(PlotDateRow row)
-    {
-        bool start = row == PlotDateRow.Start;
-        if (start ? _state.PlotStartAuto : _state.PlotFinishAuto)
-        {
-            // The button is disabled in AUTO mode; a callback that still arrives
-            // must not open a picker whose result the row would ignore.
-            return;
-        }
-
-        string effective = start ? _state.EffectivePlotStartDate : _state.EffectivePlotFinishDate;
-        DateOnly initial = PlotRangeResolver.TryParsePlotDate(effective, out DateOnly parsed)
-            ? parsed
-            : Today();
-
-        string opposite = start ? _state.EffectivePlotFinishDate : _state.EffectivePlotStartDate;
-        DateOnly? bound = PlotRangeResolver.TryParsePlotDate(opposite, out DateOnly oppositeDate)
-            ? oppositeDate
-            : null;
-        DateOnly? minimum = start ? null : bound;
-        DateOnly? maximum = start ? bound : null;
-
-        PlotDatePickerRequest request = new(
-            start ? "Plot start date" : "Plot finish date",
-            initial,
-            minimum,
-            maximum);
-
-        if (ShowPlotDatePicker(request) is not DateOnly picked)
-        {
-            return;
-        }
-
-        string text = GanttDateFormatting.FormatDdMMMyy(picked);
-        if (string.Equals(text, effective, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        if (start)
-        {
-            SetPlotStartDate(text);
-        }
-        else
-        {
-            SetPlotFinishDate(text);
-        }
-    }
-
-    /// <summary>
-    /// Commits a user-typed plot-start date in explicit mode. Parses the exact
-    /// plot-date input (dd-MMM-yy, dd/MM/yyyy legacy, plus the bare Excel serial
-    /// the edit box echoes back), normalises it to dd-MMM-yy for storage, and
-    /// pivots the start end to Explicit.
-    /// <para>
-    /// R5.1a D5: a blank entry is a SILENT revert — the stored date and the mode
-    /// are untouched, nothing is written and nothing is scheduled — because
-    /// clearing a box is "no input", not an instruction to switch the end to
-    /// Auto (which would be a settings round-trip plus a full rebuild, and would
-    /// duplicate the Auto checkbox beside it).
-    /// </para>
-    /// <para>
-    /// R5.1a D6: the inversion check runs before the state commit, before the
-    /// write and before any pass is scheduled, so a refused pair never reaches
-    /// the workbook or the renderer. A successful commit persists the plot-range
-    /// keys and schedules the coalesced automatic pass (R5.1a D1); a refused
-    /// write restores the previous row, so the box never shows a date the
-    /// workbook does not hold.
-    /// </para>
-    /// </summary>
-    /// <param name="dateText">The user-entered explicit plot start date text.</param>
-    internal void SetPlotStartDate(string dateText)
-    {
-        if (string.IsNullOrWhiteSpace(dateText))
-        {
-            InvalidatePlotDateRow(PlotDateRow.Start);
-            return;
-        }
-
-        if (!PlotRangeResolver.TryParsePlotDate(dateText, out DateOnly parsed))
-        {
-            // R5.1 D3: a mode-change warning follows the R2.6 message
-            // discipline -- it says what was wrong and what to do. Silently
-            // reverting leaves the user pressing OK on a box that never
-            // took their value, with nothing to say why.
-            PresentWarning(
-                $"'{dateText}' is not a plot start date. Use dd-MMM-yy, for example 10-Jan-26. "
-                + "The previous start date has been kept.");
-            InvalidatePlotDateRow(PlotDateRow.Start);
-            return;
-        }
-
-        string normalised = GanttDateFormatting.FormatDdMMMyy(parsed);
-
-        // The range is checked BEFORE the state is committed, so an inverted
-        // range changes neither the in-memory state nor the workbook, and it
-        // never reaches the write or the refresh.
-        if (!TryAcceptExplicitStart(normalised, out string? warning))
-        {
-            PresentWarning(warning!);
-            InvalidatePlotDateRow(PlotDateRow.Start);
-            return;
-        }
-
-        RibbonState previous = _state;
-        _state = _state with
-        {
-            PlotStartAuto = false,
-            PlotStartDate = normalised,
-            EffectivePlotStartDate = normalised,
-        };
-
-        if (!TryPersistPlotRange())
-        {
-            _state = previous;
-        }
-
-        InvalidatePlotDateRow(PlotDateRow.Start);
-    }
-
-    /// <summary>
-    /// Accepts a candidate explicit plot-start date, or refuses it because it
-    /// would invert the range.
-    /// </summary>
-    /// <param name="normalisedStart">The candidate start date, formatted for storage.</param>
-    /// <param name="warning">The user-facing message when the candidate is refused.</param>
-    /// <returns>Whether the candidate may be committed.</returns>
-    /// <remarks>
-    /// R5.1a D6: the check reads the finish end's <b>effective</b> date, not its
-    /// stored date and not only when that end is explicit. In explicit mode the
-    /// effective date is the stored one; in AUTO mode it is the data-derived
-    /// date the disabled box is already displaying. The rule therefore matches
-    /// what the user can see, and an explicit start later than the derived
-    /// finish is refused here instead of failing an entire refresh later with
-    /// <c>StartAfterFinish</c>.
-    /// <para>
-    /// When the opposite end has no readable date — a freshly initialised
-    /// workbook with an AUTO finish and no data — there is nothing to invert
-    /// against, so the commit proceeds.
-    /// </para>
-    /// </remarks>
-    private bool TryAcceptExplicitStart(string normalisedStart, out string? warning) =>
-        PlotRangeProjection.TryAcceptExplicitStart(_state, normalisedStart, out warning);
-
-    /// <summary>
-    /// Accepts a candidate explicit plot-finish date, or refuses it because it
-    /// would invert the range. The symmetric counterpart of
-    /// <see cref="TryAcceptExplicitStart"/>.
-    /// </summary>
-    /// <param name="normalisedFinish">The candidate finish date, formatted for storage.</param>
-    /// <param name="warning">The user-facing message when the candidate is refused.</param>
-    /// <returns>Whether the candidate may be committed.</returns>
-    /// <remarks>
-    /// R5.1a D6: the start end is read from its <b>effective</b> date, so an
-    /// explicit finish before the data-derived start is refused here instead of
-    /// failing the whole refresh later with <c>StartAfterFinish</c>. See
-    /// <see cref="TryAcceptExplicitStart"/>.
-    /// </remarks>
-    private bool TryAcceptExplicitFinish(string normalisedFinish, out string? warning) =>
-        PlotRangeProjection.TryAcceptExplicitFinish(_state, normalisedFinish, out warning);
+    internal void SetPlotStartDate(string dateText) => _plotDates.SetPlotStartDate(dateText);
 
     /// <summary>
     /// Shows a user-facing warning, degrading to silence when the host refuses
@@ -1147,66 +804,7 @@ internal partial class RibbonStateService
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    /// Commits a user-typed plot-finish date in explicit mode. Parses the exact
-    /// plot-date input (dd-MMM-yy, dd/MM/yyyy legacy, plus the bare Excel serial
-    /// the edit box echoes back), normalises it to dd-MMM-yy for storage, and
-    /// pivots the finish end to Explicit.
-    /// <para>
-    /// R5.1a D5: a blank entry is a silent revert, exactly as on the start end.
-    /// </para>
-    /// <para>
-    /// R5.1a D6: the inversion check runs before the state commit, the write and
-    /// any pass scheduling; a refused write restores the previous row.
-    /// </para>
-    /// </summary>
-    /// <param name="dateText">The user-entered explicit plot finish date text.</param>
-    internal void SetPlotFinishDate(string dateText)
-    {
-        if (string.IsNullOrWhiteSpace(dateText))
-        {
-            InvalidatePlotDateRow(PlotDateRow.Finish);
-            return;
-        }
-
-        if (!PlotRangeResolver.TryParsePlotDate(dateText, out DateOnly parsed))
-        {
-            // R5.1 D3: the same actionable warning the start date gives. See
-            // SetPlotStartDate for why a silent revert is not enough.
-            PresentWarning(
-                $"'{dateText}' is not a plot finish date. Use dd-MMM-yy, for example 10-Jan-26. "
-                + "The previous finish date has been kept.");
-            InvalidatePlotDateRow(PlotDateRow.Finish);
-            return;
-        }
-
-        string normalised = GanttDateFormatting.FormatDdMMMyy(parsed);
-
-        // The symmetric check: see SetPlotStartDate for why the range is
-        // checked BEFORE the state is committed rather than left to
-        // ValidateSettings.
-        if (!TryAcceptExplicitFinish(normalised, out string? warning))
-        {
-            PresentWarning(warning!);
-            InvalidatePlotDateRow(PlotDateRow.Finish);
-            return;
-        }
-
-        RibbonState previous = _state;
-        _state = _state with
-        {
-            PlotFinishAuto = false,
-            PlotFinishDate = normalised,
-            EffectivePlotFinishDate = normalised,
-        };
-
-        if (!TryPersistPlotRange())
-        {
-            _state = previous;
-        }
-
-        InvalidatePlotDateRow(PlotDateRow.Finish);
-    }
+    internal void SetPlotFinishDate(string dateText) => _plotDates.SetPlotFinishDate(dateText);
 
     /// <summary>
     /// Opens the Work day settings dialog and writes its calendar on OK (R5.25).

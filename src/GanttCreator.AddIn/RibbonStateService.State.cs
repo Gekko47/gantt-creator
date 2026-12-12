@@ -53,16 +53,6 @@ internal partial class RibbonStateService
         IReadOnlyDictionary<string, string> values) =>
         _settingsPersistence.WriteSettingsForActiveChart(writer, values);
 
-    /// <summary>The two plot-date rows, so one invalidation helper serves both ends.</summary>
-    private enum PlotDateRow
-    {
-        /// <summary>The Start row: edit box, calendar button and Auto checkbox.</summary>
-        Start,
-
-        /// <summary>The Finish row: edit box, calendar button and Auto checkbox.</summary>
-        Finish,
-    }
-
     /// <summary>
     /// Re-invalidates one plot-date row by control id (R5.1a).
     /// </summary>
