@@ -1004,3 +1004,79 @@ Summary: 10 automatable-now checks (A1–A10), 4 needs-human-idle-session items 
 4. Live gate: code mode runs A1–A10; runs [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1) only if all pass, A4 is empty, and H1–H4 are satisfied by a human idle session. Neither slice requires the live gate (contract suites pin both moves), but the gate remains owed for Candidates 4, 5, 6 and 9 regardless.
 
 Deferred explicitly: [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) phase split (verdict above); unifying the three inline [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) sites into the refusal helpers (would add trace lines — separate decision); the unknown-field arm of [`ResolveColumnIndex()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1416) (unreachable via validator issues, verbatim move only).
+
+---
+
+## Continuation 2 verification
+
+VERDICT: Ship with fixes is not required for the code. Both slices are VERIFIED. The live gate FAIL is PRE-EXISTING-HARNESS, not refactor-caused. The gate remains owed.
+SCOPE: Commits `2a665e1f`, `5b3e7a15`, `66d5e0fd`. The design at [`plans/file-health-refactor-design.md`](plans/file-health-refactor-design.md:786). Targeted tests re-run by this verifier. The live gate was not re-run.
+COUNTS: 0 blockers, 0 high, 0 medium, 1 low (evidence note below).
+
+TOP RISK: None in the moved code. The only open risk is the unproven live gate. It stays owed.
+
+### Slice 3 — VERIFIED
+
+- [`GanttRefreshRefusals.cs`](src/GanttCreator.Office/GanttRefreshRefusals.cs:1) holds [`Refuse()`](src/GanttCreator.Office/GanttRefreshRefusals.cs:20), [`RefuseAfterWrites()`](src/GanttCreator.Office/GanttRefreshRefusals.cs:45), [`OneLine()`](src/GanttCreator.Office/GanttRefreshRefusals.cs:70) and both [`Describe()`](src/GanttCreator.Office/GanttRefreshRefusals.cs:85) overloads.
+- A normalised line compare against the parent block found no missing code line. Extra lines are only usings, namespace, class, constructor and fields.
+- Call-site prefixes counted in [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:71): 14 [`Refuse()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:71), 6 [`RefuseAfterWrites()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:71), 7 [`Describe()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:71). Total 27. No other host line changed in the diff.
+- The three inline [`GanttRefreshOutcome.Refused()`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:241) sites remain at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:631), [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1113) and [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1123). The diff does not touch them.
+- No timestamp call and no port call exists in [`GanttRefreshRefusals.cs`](src/GanttCreator.Office/GanttRefreshRefusals.cs:1). Search found none.
+- LOC re-measured: 1,557 before, 1,430 after. Target was under 1,450. Met.
+
+### Slice 4 — VERIFIED
+
+- [`GanttRefreshValidationReporting.cs`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:1) holds [`ReportValidation()`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:50) and [`ResolveColumnIndex()`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:130).
+- A normalised line compare against the parent block found no missing code line. Extra lines are only usings, namespace, class, constructor, fields and the private [`TraceRefresh()`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:143) delegate the design specified.
+- The sole mutating call is [`ReconcileHighlights()`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:124). It is delegated unchanged. No [`HighlightRow()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:61), [`HighlightCell()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:82) or [`ClearHighlight()`](src/GanttCreator.Office/IRowWarningHighlighter.cs:99) call exists in the new file.
+- One call site exists at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:595). It stays inside the `refresh.validate` stage block. The host `_rowWarningHighlighter` field is deleted. Count in the host is now zero.
+- Guard order is unchanged. The protection query sits at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:412). The validation stage sits at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:593). The guard is still consulted first.
+- No timestamp call exists in [`GanttRefreshValidationReporting.cs`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:1).
+- LOC re-measured: 1,430 before, 1,297 after. Target was under 1,330. Met.
+
+### Pinning tests — VERIFIED
+
+- R1 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:745) covers all 8 config arms plus a cast-unknown default. It asserts the refusal enum and the remedy text per arm.
+- R2 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:767) covers all 4 table arms plus a cast-unknown default. It asserts enum and message per arm.
+- R3 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:786) asserts 160-char truncation plus ellipsis. R3b at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:805) asserts newline flattening. R3c at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:825) asserts `message=none` in trace and verbatim message on the outcome.
+- R4 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:845) asserts the exact plain-refusal trace line.
+- V1 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:862) asserts exactly one target `(1, null, Error)`. It uses `Assert.Single` twice. A cell target would fail it.
+- V2 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:884) asserts the full `gantt.validation` trace format.
+- V3 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:919) uses 13 successive-weekend rows. It asserts `issues=13` and `+1 more` in trace and 13 validation issues on the outcome. It does not assert downstream success. The correction is sound. Identical-date rows refuse the scene build before the bound can be observed. The intent — the 12-issue bound — is unchanged.
+- V4 at [`GanttRefreshOrchestratorTests.cs`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:961) asserts the chart object reaches the fake highlighter.
+- Fake seams are test-only. [`ConfigRefusal`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:720) defaults to `ConfigSheetMissing`. [`FactoryRefusalMessage`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:1069) defaults to `"injected"`. [`LastHighlightChart`](tests/GanttCreator.Office.ContractTests/RefreshFakes.cs:1013) only records. No production file changed for the tests.
+- Mutation reasoning: a changed message arm fails R1 or R2. A changed truncation bound fails R3a. A dropped trace line fails R4 or V2. A changed bound fails V3. A dropped chart argument fails V4. A cell target for a row-level error fails V1. The pins would have caught a behaviour change in either move.
+
+### Registry and hygiene — VERIFIED
+
+- [`ProtectionGuardFirstTests.cs`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:515) gained one read-only entry per slice, same-commit. Each entry states no COM proxy, no timestamp, no mutation. No entry was removed or weakened.
+- Test diffs remove no [`Fact`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:785), no [`Theory`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:733) and no assertion. The only removed test lines are the two hardcoded fake values the new seams replace.
+- No new suppression, no catch-and-ignore, no `Thread.Sleep` and no `Task.Run` around COM appears in either slice diff. Search of both commits found none.
+- [`docs/STATUS.md`](docs/STATUS.md:1) records the live result as FAIL. It does not record a pass. Slice counts and LOC in STATUS match the re-measurement above. The [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) phase-split deferral is restated.
+
+### Live-gate adjudication — PRE-EXISTING-HARNESS
+
+- Shard 0 is the whole gate. [`verify-office.ps1`](scripts/verify-office.ps1:47) defaults to 1 shard. The preserved log at [`scripts/_artifacts/verify-office.txt`](scripts/_artifacts/verify-office.txt:1) states 1 shard, 44 classes, 137 tests, deadline 900 s. Shard partition logic sits at [`verify-office.ps1`](scripts/verify-office.ps1:565). With one shard, shard 0 holds every class.
+- The 900 s failure mode is documented and pre-existing. The comment at [`verify-office.ps1`](scripts/verify-office.ps1:72) records the 2026-12-06 raise to 900 s. It names PowerPoint host lumps of about 61 s. It records two timeouts at 780 s with no trx. That predates both C2 slices.
+- The suite grew under the same deadline. The comment at [`verify-office.ps1`](scripts/verify-office.ps1:73) records a 113-body set at 761.7 s. The gate now discovers 137 tests. About 24 more bodies at the recorded per-body cost exceed 900 s with no refactor effect needed.
+- The preserved forced-kill log holds 88 teardown records for the timed-out run. No single hang is identified. The pattern matches cumulative fixture cost, as the 2026-12-06 note describes.
+- The C2 extractions cannot plausibly cause a shard timeout. Both moves are verbatim. [`GanttRefreshRefusals.cs`](src/GanttCreator.Office/GanttRefreshRefusals.cs:1) is pure outcome construction plus one trace invoke. [`GanttRefreshValidationReporting.cs`](src/GanttCreator.Office/GanttRefreshValidationReporting.cs:1) delegates one call unchanged. The only added live cost is two object allocations at orchestrator construction. No loop, retry, sleep or COM path changed.
+- The retry clipboard failure is not refactor-caused. [`ShapeOwnershipRepairIntegrationTests.cs`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:97) calls `Paste()` after `Copy()`. That class references neither extracted type. Search found zero references. `0x800A03EC` is a generic COM failure. The suite seizes the clipboard by design. This matches a flaky Office signature. It is implementer-reported only. No trx exists to corroborate it, because the shard was killed.
+- Two attempts were correct. [`AGENTS.md`](AGENTS.md:1) allows one recorded retry for a documented flaky Office operation. The implementer ran two attempts and stopped. No third run occurred.
+- Evidence note (P3, nice-to-have): the first attempt artifact was overwritten by the second. [`verify-office.ps1`](scripts/verify-office.ps1:596) deletes shard logs at shard start. The preserved log is the second attempt, started 10:21:06 UTC. It corroborates the second timeout. The first attempt rests on the STATUS record and the commit timeline only.
+- Artifacts are gitignored and uncommitted. [`git status`](plans/file-health-refactor-design.md:786) is clean apart from this appended section. No `EXCEL` or `POWERPNT` process was running when this verifier checked. Both `tasklist` queries returned no tasks.
+- `status-newline.md` is not repo junk. It is not in the repository. `git status --short` shows nothing for it. The editor path points outside the repo. The tree-clean claim holds.
+
+### Gates run by this verifier
+
+- Orchestrator targeted suite: 111 passed, 0 failed. Observed directly.
+- [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:18): 18 passed, 0 failed. Observed directly.
+- Full architecture suite: 185 passed, 0 failed. Observed directly.
+- [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1): Not run. Targeted results did not contradict the claim.
+- [`scripts/verify.ps1`](scripts/verify.ps1:1): Not run. Same reason.
+- [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1): Not run. Per instructions. The FAIL stands as recorded.
+
+QUESTIONS
+- None. No contract question blocks either slice.
+
+NEXT: No code fix is owed for slice 3 or slice 4. A human host owes the live gate. The gate needs a fresh measurement before any deadline change, per [`verify-office.ps1`](scripts/verify-office.ps1:98).
