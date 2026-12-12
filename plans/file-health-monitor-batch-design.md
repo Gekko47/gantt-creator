@@ -283,3 +283,100 @@ Headline reasons, by group: cohesive single-responsibility adapters/families whe
 - **Risk:** Ranking rests on stale churn for files outside the validation top-15; M1–M3 do not depend on churn (structural second-class-in-file evidence read directly), M4/M5 churn is from validation and labelled as such.
 - **Deferred:** 28 MONITOR rows per the table; [`SceneBuilderPhases.cs`](src/GanttCreator.Core/Scene/SceneBuilderPhases.cs:1) flag for the next survey.
 - **Next:** Code mode implements M1 → M5 in the sequence above, one candidate per commit, starting with M1.
+
+## Post-implementation verification
+
+VERDICT: Ship. All five candidates verified. No blocking defect found.
+SCOPE: Commits `06d9dc1c` (M1), `b81f691e` (M2), `61e3f695` (M3), `fa159f97` (M4), `cca577a0` (M5), `599a0f5d` (docs), against the parent `6a8b8b66`. Excluded: full [`scripts/verify.ps1`](scripts/verify.ps1:1) re-run and the live Office gate. Both are stated below.
+COUNTS: 0 blockers, 0 high, 0 medium, 0 low. Two claim-wording observations, neither a defect.
+
+TOP RISK: None open. The only residual risk is the unrun live gate for M4 and M5. It is recorded as owed in [`docs/STATUS.md`](docs/STATUS.md:1).
+
+### How verbatim was proven
+
+For each refactor commit I compared every deleted line with every added line, trimmed, as a multiset. A changed logic token would appear as one deleted-only line and one added-only line. Results:
+
+- M1 [`06d9dc1c`](src/GanttCreator.Core/GanttSheetLayout.cs:37): no deleted-only lines. One added-only line: the namespace declaration in the new file.
+- M2 [`b81f691e`](src/GanttCreator.Core/Scene/FrameBandsBuilder.cs:74): no deleted-only lines. Two added-only lines: one namespace declaration per new file.
+- M3 [`61e3f695`](src/GanttCreator.Core/Scene/DelineatorBuilder.cs:134): no deleted-only lines. One added-only line: the namespace declaration in the new file.
+- M4 [`fa159f97`](src/GanttCreator.Office/ExcelSceneBuildRequestFactory.cs:40): one deleted-only line, the class declaration without `partial`. Added-only lines are the `partial` declarations, namespace and `using` lines for the new files, wrapper braces, registry entries, and header comments. No logic line differs.
+- M5 [`cca577a0`](src/GanttCreator.Office/ExcelConfigCatalogueReader.cs:43): same shape as M4. One deleted-only class declaration line. All other added-only lines are seam lines.
+
+Order check: for M1 and M3 the deleted sequence and the added sequence match in order, line for line. For M2 the two moved blocks sit in two files, so the concatenated order differs by block only. I read both blocks in the diff. Each block is contiguous and identical. For M4 and M5, method order inside a partial type has no semantic effect in C#. The multiset proof plus the passing suites below carry those two. I did not sequence-align the M4 and M5 partials. That is a stated limit, not a hidden one.
+
+### Per-candidate verdicts
+
+| Candidate | Verdict | Evidence |
+|---|---|---|
+| M1 [`GanttSheetLayout.cs`](src/GanttCreator.Core/GanttSheetLayout.cs:37) | VERIFIED | Verbatim per multiset and order checks. Commit touches only the source file and [`GanttSheetLayoutResolutions.cs`](src/GanttCreator.Core/GanttSheetLayoutResolutions.cs:1). Zero caller edits. |
+| M2 [`FrameBandsBuilder.cs`](src/GanttCreator.Core/Scene/FrameBandsBuilder.cs:74) | VERIFIED | Verbatim per multiset check. Commit touches only the source file, [`PlotSpanGeometry.cs`](src/GanttCreator.Core/Scene/PlotSpanGeometry.cs:1), and [`TextWidthMeasurer.cs`](src/GanttCreator.Core/Scene/TextWidthMeasurer.cs:1). Zero caller edits. |
+| M3 [`DelineatorBuilder.cs`](src/GanttCreator.Core/Scene/DelineatorBuilder.cs:134) | VERIFIED | Verbatim per multiset and order checks. Commit touches only the source file and [`DelineatorLayout.cs`](src/GanttCreator.Core/Scene/DelineatorLayout.cs:1). Zero caller edits. |
+| M4 [`ExcelSceneBuildRequestFactory.cs`](src/GanttCreator.Office/ExcelSceneBuildRequestFactory.cs:40) | VERIFIED | Verbatim per multiset check. [`EditableExportRequest`](src/GanttCreator.Office/EditableExportRequest.cs:1) keeps its namespace and type. The factory stays one public type across three partial files. |
+| M5 [`ExcelConfigCatalogueReader.cs`](src/GanttCreator.Office/ExcelConfigCatalogueReader.cs:43) | VERIFIED | Verbatim per multiset check. The reader stays one public type across three partial files. The capability refusal pin already exists at [`Read_refuses_when_a_user_style_capability_is_invalid()`](tests/GanttCreator.Office.ContractTests/ConfigCatalogueReaderTests.cs:1212). No new pin was needed. |
+
+### LOC and type re-measurement
+
+Counting basis: splitlines (the `Get-Content` line count), plus one for the trailing newline. That equals the `read_file` total used in this design and in [`docs/STATUS.md`](docs/STATUS.md:1). Every claimed number matches on that basis.
+
+| File | Before | After (claimed = re-measured) | Target | Met |
+|---|---|---|---|---|
+| [`GanttSheetLayout.cs`](src/GanttCreator.Core/GanttSheetLayout.cs:37) | 645/5 | 544/1 | ~543/1 | Yes |
+| [`GanttSheetLayoutResolutions.cs`](src/GanttCreator.Core/GanttSheetLayoutResolutions.cs:1) | — | 103/4 | ~102/4 | Yes |
+| [`FrameBandsBuilder.cs`](src/GanttCreator.Core/Scene/FrameBandsBuilder.cs:74) | 986/5 | 757/1 | ~758/1 | Yes |
+| [`PlotSpanGeometry.cs`](src/GanttCreator.Core/Scene/PlotSpanGeometry.cs:1) | — | 163/1 | ~161/1 | Yes |
+| [`TextWidthMeasurer.cs`](src/GanttCreator.Core/Scene/TextWidthMeasurer.cs:1) | — | 70/3 | ~67/3 | Yes |
+| [`DelineatorBuilder.cs`](src/GanttCreator.Core/Scene/DelineatorBuilder.cs:134) | 965/10 | 683/5 | ~683/5 | Yes |
+| [`DelineatorLayout.cs`](src/GanttCreator.Core/Scene/DelineatorLayout.cs:1) | — | 284/5 | ~282/5 | Yes |
+| [`ExcelSceneBuildRequestFactory.cs`](src/GanttCreator.Office/ExcelSceneBuildRequestFactory.cs:40) | 1,228/2 | 583/1 | <600/1 | Yes |
+| [`ExcelSceneBuildRequestFactory.RequestBuilding.cs`](src/GanttCreator.Office/ExcelSceneBuildRequestFactory.RequestBuilding.cs:1) | — | 250/1 | — | — |
+| [`ExcelSceneBuildRequestFactory.SettingsResolution.cs`](src/GanttCreator.Office/ExcelSceneBuildRequestFactory.SettingsResolution.cs:1) | — | 366/1 | — | — |
+| [`EditableExportRequest.cs`](src/GanttCreator.Office/EditableExportRequest.cs:1) | — | 50/1 | ~39/1 estimate | Estimate only. The body is ~39 lines. Headers and `using` lines make up the rest. |
+| [`ExcelConfigCatalogueReader.cs`](src/GanttCreator.Office/ExcelConfigCatalogueReader.cs:43) | 1,309/1 | 597/1 | <650/1 | Yes |
+| [`ExcelConfigCatalogueReader.TypesStyles.cs`](src/GanttCreator.Office/ExcelConfigCatalogueReader.TypesStyles.cs:1) | — | 413/1 | ~360 estimate | Estimate only. Headers and `using` lines explain the gap. |
+| [`ExcelConfigCatalogueReader.SettingsConfig.cs`](src/GanttCreator.Office/ExcelConfigCatalogueReader.SettingsConfig.cs:1) | — | 314/1 | ~310 estimate | Yes |
+
+Type counts were confirmed by declaration search, not by raw regex alone. Raw regex also matches words inside comments. [`DelineatorLayout.cs`](src/GanttCreator.Core/Scene/DelineatorLayout.cs:9) holds five real declarations. [`ExcelConfigCatalogueReader.cs`](src/GanttCreator.Office/ExcelConfigCatalogueReader.cs:43) holds one.
+
+### Registry edits (M4 and M5)
+
+Both registry edits are additions only. No line was deleted. No assertion changed. No threshold moved.
+
+- [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:477) in M4: three classification entries for the two new partials and [`EditableExportRequest.cs`](src/GanttCreator.Office/EditableExportRequest.cs:1), placed beside the existing factory entry.
+- [`RefreshOrchestratorAuthorityTests`](tests/GanttCreator.Architecture.Tests/RefreshOrchestratorAuthorityTests.cs:70) in M4: the same three paths, placed beside the existing factory entry.
+- [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:243) in M5: two classification entries for the reader partials, placed beside the existing reader entry.
+
+Batch-wide deletion audit (`git diff --numstat 6a8b8b66..599a0f5d`): deletions occur only in the five source files, and only as moved-out lines. Test files show insertions only: 11 lines in [`ProtectionGuardFirstTests`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:243) across M4 and M5, and 7 lines in [`RefreshOrchestratorAuthorityTests`](tests/GanttCreator.Architecture.Tests/RefreshOrchestratorAuthorityTests.cs:70). No test was deleted, skipped, or weakened. No new suppression was added. The added-line scan found no `Thread.Sleep`, no `Task.Run`, and no `pragma warning` in `src/`.
+
+### Scope discipline
+
+The batch touches 18 files in total. Every file is one of: a design target source file, a new extraction file, a registry test file, [`docs/STATUS.md`](docs/STATUS.md:1), or this design file. The 28 deferred MONITOR rows are untouched. The [`ExcelShapeWriter`](src/GanttCreator.Office/ExcelShapeWriter.cs:74) group is untouched. [`SceneBuilderPhases.cs`](src/GanttCreator.Core/Scene/SceneBuilderPhases.cs:1) is untouched. The docs commit `599a0f5d` contains only [`docs/STATUS.md`](docs/STATUS.md:1) (one added line) and this design file.
+
+Boundaries hold. The M1 to M3 extractions sit in `GanttCreator.Core` and `GanttCreator.Core.Scene`. They add no Office reference. The multiset proof shows their only added lines are namespace declarations. M4 and M5 files sit in `GanttCreator.Office` under the existing namespace.
+
+### Tests re-run by this verifier
+
+Targeted runs only. Full [`scripts/verify.ps1`](scripts/verify.ps1:1) was not re-run, because no targeted result contradicted a claim. The implementer gate claims (`verify-quick.ps1` per candidate, `verify.ps1` PASS on a clean tree) were not independently re-run. They are recorded here as claims, not as observed output.
+
+| Run | Observed | Claimed |
+|---|---|---|
+| Core: [`GanttSheetLayoutTests`](tests/GanttCreator.Core.Tests/GanttSheetLayoutTests.cs:7), [`FrameBandsBuilderTests`](tests/GanttCreator.Core.Tests/Scene/FrameBandsBuilderTests.cs:6), [`DelineatorBuilderTests`](tests/GanttCreator.Core.Tests/Scene/DelineatorBuilderTests.cs:12) | 158 passed, 0 failed | 58 + 47 + 53 = 158 |
+| Office contract: [`ExcelSceneBuildRequestFactoryTests`](tests/GanttCreator.Office.ContractTests/ExcelSceneBuildRequestFactoryTests.cs:15), [`ConfigCatalogueReaderTests`](tests/GanttCreator.Office.ContractTests/ConfigCatalogueReaderTests.cs:15) | 169 passed, 0 failed | 77 + 92 = 169 |
+| Architecture (full project) | 185 passed, 0 failed | 185 |
+
+### Live-gate debt
+
+Honest. [`docs/STATUS.md`](docs/STATUS.md:1) states: **Not run:** `verify-office.ps1` — the live gate remains owed for M4 and M5 to the next scheduled sharded run; no live result is claimed. No commit in the batch claims a live result. The debt stands until a human host runs [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1).
+
+### Tree state and the `.move-tmp` question
+
+`git status --short` is empty. The tree is clean. The `.move-tmp` directory does not exist on disk. `git ls-files` shows no tracked file under it. `git check-ignore` shows no ignore rule for it in [`.gitignore`](.gitignore:1). The editor tab for `.move-tmp/prepend.py` is stale. The temporary script was removed before commit. Had it remained, it would have shown as an untracked file and dirtied the tree. It did not.
+
+### Observations (not defects)
+
+1. The handoff claim listed per-file `using` trims as a seam edit. No `using` line was deleted in any commit. The main files kept their `using` lines. The new files received copies. Behaviour is unchanged. The claim wording was imprecise.
+2. M4 and M5 added short header comments in the new partial files and in the registry entries. These go slightly beyond the claimed seam list of `partial` keyword, `using` lines, and registry lines. They carry no logic. They state why the files are read-only classifications. No action needed.
+
+QUESTIONS
+- None. The contract was clear on every point checked.
+
+NEXT: Human host runs the live gate for M4 and M5 when the next sharded run is scheduled. No code change is owed before that run.
