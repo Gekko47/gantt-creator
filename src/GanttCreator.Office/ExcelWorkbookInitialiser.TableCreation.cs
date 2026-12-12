@@ -107,24 +107,6 @@ public partial class ExcelWorkbookInitialiser
     /// path, so a refused Initialise leaves the user's view untouched.
     /// </para>
     /// </remarks>
-
-    /// <summary>
-    /// Turns the window's gridlines off, so the chart's own frame is the only ruling on
-    /// the sheet.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// A WINDOW setting, not a workbook one: the chart is a composed surface, and empty
-    /// cells inside the frame would otherwise carry Excel's own grid through it. The
-    /// owner asked for it on Initialise (2026-11-15) because the frame is now one clean
-    /// border and the sheet's grid lines were the remaining ruling inside it.
-    /// </para>
-    /// <para>
-    /// Read first, so a window that already hides them is not rewritten, and a host that
-    /// reports no window is left alone rather than failed on. It runs only on the success
-    /// path, so a refused Initialise leaves the user's view untouched.
-    /// </para>
-    /// </remarks>
     private void HideGridlines(Application application)
     {
         if (GetActiveWindow(application) is not { } window || !window.DisplayGridlines)
