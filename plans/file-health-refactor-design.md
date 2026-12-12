@@ -724,3 +724,61 @@ What it needs, precisely:
 3. Re-measure both files and record before/after in [`docs/STATUS.md`](docs/STATUS.md:1) per [`AGENTS.md`](AGENTS.md:1).
 
 Deferred explicitly: C2 refusal-mapping and validation-reporting extractions, and any [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) phase split — each needs its own touching change or classification decision, not a number-driven slice.
+
+---
+
+## Continuation verification
+
+VERDICT: VERIFIED
+SCOPE: Commits [`6fd2d6b8`](plans/file-health-refactor-design.md:1), [`1d03121f`](plans/file-health-refactor-design.md:1), and [`f72aba8b`](plans/file-health-refactor-design.md:1), checked against the continuation design above and the prior verification at [`plans/file-health-refactor-design.md`](plans/file-health-refactor-design.md:443). Targeted tests were re-run by this verifier. Full gates were not re-run. Live Office was not run.
+COUNTS: 0 blockers, 0 high, 0 medium, 0 low
+
+TOP RISK: No behaviour defect was found in either slice. Both moves are verbatim apart from the mechanical renames the design permits.
+
+### C3 date setters — VERIFIED
+
+Commit [`6fd2d6b8`](plans/file-health-refactor-design.md:1) touches three files only. The new file is [`RibbonPlotDates.cs`](src/GanttCreator.AddIn/RibbonPlotDates.cs:16). It holds two types: [`PlotDateRow`](src/GanttCreator.AddIn/RibbonPlotDates.cs:6) and [`RibbonPlotDates`](src/GanttCreator.AddIn/RibbonPlotDates.cs:16).
+
+A normalised sequence comparison against parent [`8fa32134`](plans/file-health-refactor-design.md:1) matched all five moved bodies line for line, in order: [`SetPlotStartAuto()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:61), [`SetPlotFinishAuto()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:156), [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:244), [`SetPlotStartDate()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:315), and [`SetPlotFinishDate()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:378). The only differences are the permitted renames. State reads become [`_getState()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:63). State commits become [`_setState()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:66). The two host wrappers are inlined as the static calls the wrappers delegated to. Order is unchanged: parse, then inversion check, then commit, then persist, then restore on refusal, then invalidate.
+
+Host wiring is at [`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:340). The seven callbacks are method groups, plus the two state accessors the design prescribes. No callback value is captured at construction. [`PresentWarning()`](src/GanttCreator.AddIn/RibbonStateService.cs:721) is passed as a method group. The presenter field is therefore read at call time, inside the host guard. [`ShowPlotDatePicker()`](src/GanttCreator.AddIn/RibbonStateService.cs:707) and [`Today()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:584) stay virtual on the host. A method group bound to the host dispatches virtually at call time. The extracted code calls [`_showPlotDatePicker()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:272) only at the picker site. It calls [`_today()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:257) only in the no-effective-date fallback. Nothing is evaluated eagerly. Nothing is cached.
+
+The [`CA1031`](src/GanttCreator.AddIn/RibbonStateService.cs:721) guard in [`PresentWarning()`](src/GanttCreator.AddIn/RibbonStateService.cs:721) is byte-identical to the parent. [`TryPersistPlotRange()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:39) stays on the host and delegates to [`RibbonSettingsPersistence.TryWriteSettings()`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:133). Scheduling stays inside that call. The extracted type schedules nothing itself. Facades are one-line delegations, for example [`SetPlotStartAuto()`](src/GanttCreator.AddIn/RibbonStateService.cs:681) and [`SetPlotFinishDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:807).
+
+Re-measured sizes match the claims. [`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:41) is 1,061 LOC, down from 1,463 LOC. Target under 1,150 LOC is met. [`RibbonStateService.State.cs`](src/GanttCreator.AddIn/RibbonStateService.State.cs:39) is 2,131 LOC, down from 2,141 LOC. The group is 3,192 LOC, down from 3,604 LOC. Target under 3,300 LOC is met. [`RibbonPlotDates.cs`](src/GanttCreator.AddIn/RibbonPlotDates.cs:1) is 424 LOC with 2 types.
+
+### C2 slice 2 trace publication — VERIFIED
+
+Commit [`1d03121f`](plans/file-health-refactor-design.md:1) touches three files only. The new file is [`GanttRefreshTracePublication.cs`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:9). It holds one type.
+
+A normalised sequence comparison against parent [`6fd2d6b8`](plans/file-health-refactor-design.md:1) matched all five braced bodies line for line, in order: [`TraceRefreshSummary()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:49), [`TraceRefreshPhases()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:115), [`IdSample()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:139), [`TraceReconcileResult()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:169), and [`TraceSceneWarnings()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:225). The only difference is visibility, from private to internal. [`ElapsedMs()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:195) is identical to the parent. [`TraceRefresh()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:200) is identical to the parent helper. The extracted file contains no [`Stopwatch.GetTimestamp()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:195) call. Timestamps are taken by the caller only. [`ElapsedMs()`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:195) does arithmetic on passed values only.
+
+The host change is one field at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:70), built from the immutable trace and delta-cache facts. Four call sites gain the [`_tracePublication`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:70) prefix: [`TraceSceneWarnings()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:869), [`TraceRefreshSummary()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1012), [`TraceReconcileResult()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1038), and [`TraceRefreshPhases()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1055). The diff has seven hunks. No hunk touches [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:322) phases beyond those four prefixes. No hunk touches refusal mapping. No hunk touches [`ReportValidation()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1338). [`IGanttRefreshOrchestrator`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:292) has no diff.
+
+Re-measured size matches the claim. [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46) is 1,557 LOC, down from 1,797 LOC. Target under 1,600 LOC is met. [`GanttRefreshTracePublication.cs`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:1) is 263 LOC with 1 type.
+
+### Architecture registry edit
+
+Commit [`1d03121f`](plans/file-health-refactor-design.md:1) adds five lines to [`ProtectionGuardFirstTests.cs`](tests/GanttCreator.Architecture.Tests/ProtectionGuardFirstTests.cs:510). The edit adds one read-only classification entry for [`GanttRefreshTracePublication.cs`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:9), with a reason comment. No assertion changed. No threshold changed. No test was deleted in any of the three commits. The other two commits touch no test file.
+
+### Boundaries and hygiene
+
+No new suppression was added in code. The only pragma line in the three-commit diff is an unchanged context line in [`PresentWarning()`](src/GanttCreator.AddIn/RibbonStateService.cs:721). No [`Thread.Sleep()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:16) was added. No COM [`Task.Run()`](src/GanttCreator.AddIn/RibbonPlotDates.cs:16) was added. No catch-and-ignore was added. C3 touches the AddIn project only. C2 touches the Office project and one architecture test only. Core is untouched by both extractions. Namespaces are correct in both new files.
+
+Commit messages use Conventional prefixes. Each commit carries the checklist line for sections G and I. One concern per commit holds. [`git status --short`](plans/file-health-refactor-design.md:1) was empty before tests and after tests. The tree is clean.
+
+### Live gate disposition
+
+Not run is correct. [`docs/STATUS.md`](docs/STATUS.md:1) records the live gate as owed to a human host, with the reason stated. No commit message claims a live run. The architect reading of [`verify-office.ps1`](scripts/verify-office.ps1:1) is accurate in substance. Spot-checks confirm the PowerShell 7 requirement at [`verify-office.ps1`](scripts/verify-office.ps1:1), the 900-second deadline at [`verify-office.ps1`](scripts/verify-office.ps1:100), the ClickToRun check at [`verify-office.ps1`](scripts/verify-office.ps1:425), the process snapshot at [`verify-office.ps1`](scripts/verify-office.ps1:465), the build step at [`verify-office.ps1`](scripts/verify-office.ps1:483), and the in-process Excel fixture note at [`verify-office.ps1`](scripts/verify-office.ps1:627).
+
+### Gates run by this verifier
+
+- AddIn filter RibbonState: 136 passed, 0 failed. Observed.
+- Design suites [`RibbonStatePlotTests`](tests/GanttCreator.AddIn.Tests/RibbonStatePlotTests.cs:20), [`PlotDatePickerTests`](tests/GanttCreator.AddIn.Tests/PlotDatePickerTests.cs:26), and [`PlotRangeWarningTests`](tests/GanttCreator.AddIn.Tests/PlotRangeWarningTests.cs:51): 47 passed, 0 failed. Observed. The picker facts prove virtual dispatch through the delegates.
+- Office contract filter GanttRefreshOrchestrator: 88 passed, 0 failed. Observed.
+- Architecture full project: 185 passed, 0 failed. Observed.
+- Full [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1): Not run by this verifier. Targeted results did not contradict the claim.
+- Full [`scripts/verify.ps1`](scripts/verify.ps1:1): Not run by this verifier. Same reason.
+- Live [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1): Not run. Correctly recorded as owed in [`docs/STATUS.md`](docs/STATUS.md:1).
+
+NEXT: No code fix is owed for either slice. The live Office gate remains owed to a human host.
