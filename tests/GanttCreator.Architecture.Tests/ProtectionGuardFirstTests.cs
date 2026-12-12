@@ -507,6 +507,11 @@ public sealed partial class ProtectionGuardFirstTests
         // Duration, StyleKey writers), and the orchestrator consults the guard before
         // calling it, so a protected sheet is refused at the boundary first.
         "src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs",
+        // File-health refactor (C2 slice 2): the extracted trace publication helper.
+        // Pure formatting over passed-in facts - it invokes only the trace sink and
+        // the static ShapeDeltaCache.Signature read, holds no COM proxy, takes no
+        // timestamp and mutates nothing, so there is nothing to guard.
+        "src/GanttCreator.Office/GanttRefreshTracePublication.cs",
         // R4.8A D8: the application-state scope port. An interface declaration plus
         // its no-op implementation - no COM proxy, no statement that mutates
         // anything, and no host call. The SETTING it manipulates is restored, not
