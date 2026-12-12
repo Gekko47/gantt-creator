@@ -1,6 +1,6 @@
 # ADR-0088 — Workbook-session boundary for accepted render facts and deferred work
 
-- **Status:** Draft (pending owner acceptance; drafted 2026-12-12 by architect decision for CR01+CR04+CR05b)
+- **Status:** Accepted (owner acceptance 2026-12-12)
 - **Date:** 2026-12-12
 - **Plan:** [GanttCreator_Remediation_Work_Plan-ARCHITECTURE.md](../../plans/GanttCreator_Remediation_Work_Plan-ARCHITECTURE.md) §1.7
 - **Related:** ADR-0078 D7 (session state keyed by chart), D10 (refresh captures chart at event time)
