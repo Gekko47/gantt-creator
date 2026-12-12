@@ -871,3 +871,76 @@ One low observation, nice-to-have. The V1 entries name only the >600 s twice-con
 None at P0 or P1. One P3 observation stands in section 5 above. It can ride the next touch of [`docs/STATUS.md`](docs/STATUS.md:1).
 
 NEXT: Orchestrator closes ACCEPT-LUMP. No code mode work is commissioned. Revisit only on a stated trigger.
+
+## Live gate verification (M4/M5 closure run)
+
+VERDICT: M4/M5 CLOSED. Flake adjudication: FLAKE-UNRELATED. Trigger accounting confirmed: Y.
+SCOPE: Docs commit `bd96a46f` on `44766a1b`; attempt-1 artifacts stamped `20261212-201624073`; attempt-2 artifacts stamped `20261212-203654461`; [`docs/STATUS.md`](docs/STATUS.md:1) line 1; trigger definitions at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:464). The live gate was not re-run. No full verify was run.
+COUNTS: 0 blockers, 0 high, 0 medium, 1 low.
+
+TOP RISK: None open for M4/M5. The attempt-1 clipboard failure stays an open defect. It does not block closure.
+
+### Artifact counts (fact, counted by this verifier from the trx files)
+
+| Attempt | Shard | Results | Passed | Failed | NotExecuted | Duration sum | Trx span |
+|---|---|---|---|---|---|---|---|
+| 1 | excel | 104 | 103 | 1 | 0 | 587.3 s | 587.5 s |
+| 1 | powerpoint | 45 | 44 | 0 | 1 | 501.3 s | 501.5 s |
+| 2 | excel | 104 | 104 | 0 | 0 | 586.7 s | 586.9 s |
+| 2 | powerpoint | 45 | 44 | 0 | 1 | 500.5 s | 500.5 s |
+
+- Attempt-1 excel file: [`office-20261212-202620193-office-20261212-201624073-excel.trx`](scripts/_artifacts/office-evidence/office-20261212-202620193-office-20261212-201624073-excel.trx:1).
+- Attempt-1 powerpoint file: [`office-20261212-203446032-office-20261212-201624073-powerpoint.trx`](scripts/_artifacts/office-evidence/office-20261212-203446032-office-20261212-201624073-powerpoint.trx:1).
+- Attempt-2 excel file: [`office-20261212-204650520-office-20261212-203654461-excel.trx`](scripts/_artifacts/office-evidence/office-20261212-204650520-office-20261212-203654461-excel.trx:1).
+- Attempt-2 powerpoint file: [`office-20261212-205516332-office-20261212-203654461-powerpoint.trx`](scripts/_artifacts/office-evidence/office-20261212-205516332-office-20261212-203654461-powerpoint.trx:1).
+- Canonical union is 137 in both attempts. Excel contributes 102 distinct names. PowerPoint contributes 35. The method matches the coverage proof at [`$executedNames`](scripts/verify-office.ps1:833).
+- Attempt-2 wall times in [`scripts/_artifacts/verify-office.txt`](scripts/_artifacts/verify-office.txt:1) are 596.0 s for excel and 505.8 s for powerpoint. The trx sums sit about 9 s and 5 s below wall. That gap is host startup overhead. It matches the prior sharded run pattern.
+- Attempt-1 wall times rest on [`docs/STATUS.md`](docs/STATUS.md:1). The attempt-1 report file was overwritten by attempt 2. The trx spans corroborate them within about 9 s.
+- Attempt-2 lumps over 30 s in the powerpoint shard: exactly 5 bodies. They are [`Existing_power_point_with_an_active_slide_proceeds_and_attaches_without_a_start`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:69) at 61.5 s, [`A_foreground_protected_view_is_refused_over_an_open_deck`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:329) at 61.5 s, [`The_slide_sorter_view_is_refused_UnsupportedView`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:130) at 61.4 s, [`A_presentation_with_no_slides_maps_to_NoSlide`](tests/GanttCreator.Office.IntegrationTests/PowerPointTransferFailureIntegrationTests.cs:29) at 61.4 s, and [`Delete_after_copy_keeps_the_clipboard_materialisable_for_an_excel_paste`](tests/GanttCreator.Office.IntegrationTests/CopyAfterDeleteSpikeIntegrationTests.cs:48) at 39.8 s. The grouping in [`docs/STATUS.md`](docs/STATUS.md:1) matches. One value differs by 0.1 s of rounding.
+
+### Attempt-1 sole failure (fact, read in the trx)
+
+- The sole failure is [`The_live_copy_records_its_name_and_the_copied_alternative_text`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:112). Outcome is Failed. Duration is 7.2 s.
+- The message is `COMException 0x800A03EC`. The stack names [`CopyThroughClipboard()`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:90) at line 97. Line 97 is the [`Paste()`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:97) call. The caller frame is line 131.
+- [`docs/STATUS.md`](docs/STATUS.md:1) cites the declaration lines 90 and 112. Those lines are correct as declarations. The stack lines are 97 and 131. This is a low observation only. It changes no verdict.
+
+### Flake adjudication: FLAKE-UNRELATED (fact for the signature; inference for the cause)
+
+- Prior occurrence: the Continuation-2 entry at [`docs/STATUS.md`](docs/STATUS.md:6) records the same class, the same clipboard [`Paste()`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:97) call, and the same `0x800A03EC` failure on its retry. The adjudication at [`plans/file-health-refactor-design.md`](plans/file-health-refactor-design.md:1064) records the same signature and the same reasoning.
+- M4 touched [`ExcelSceneBuildRequestFactory.cs`](src/GanttCreator.Office/ExcelSceneBuildRequestFactory.cs:39) and its two new partial files, plus two host-free test files. M5 touched [`ExcelConfigCatalogueReader.cs`](src/GanttCreator.Office/ExcelConfigCatalogueReader.cs:43) and its two new partial files, plus one host-free test file. Neither commit touches [`ShapeOwnershipRepairIntegrationTests.cs`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:112) or any clipboard path.
+- The failing body uses [`ExcelWorkbookInitialiser`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:123) and [`ExcelShapeWriter`](tests/GanttCreator.Office.IntegrationTests/ShapeOwnershipRepairIntegrationTests.cs:128). It does not call the M4 factory or the M5 reader.
+- The same body passed in attempt 2 on the same tree. A deterministic M4/M5 regression does not pass unchanged on retry. An intermittent clipboard refusal does.
+- Retry protocol: exactly one retry ran. [`docs/STATUS.md`](docs/STATUS.md:1) records the pass-on-retry as a defect. It states the flake remains open. It does not claim a clean pass. That matches the bounded retry rule in [`AGENTS.md`](AGENTS.md:1).
+
+### M4/M5 live coverage in attempt 2 (fact, read in source and trx)
+
+Direct live callers passed in the attempt-2 excel shard:
+
+- Both classes together: [`FullSceneStagingIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/FullSceneStagingIntegrationTests.cs:100) calls [`CreateExport()`](tests/GanttCreator.Office.IntegrationTests/FullSceneStagingIntegrationTests.cs:100) and [`Read()`](tests/GanttCreator.Office.IntegrationTests/FullSceneStagingIntegrationTests.cs:95). [`StagedGroupingIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/StagedGroupingIntegrationTests.cs:91) does the same. [`StagingLifecycleIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/StagingLifecycleIntegrationTests.cs:290) does the same. All 4 bodies passed.
+- M5 reader only: [`ConfigCatalogueIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/ConfigCatalogueIntegrationTests.cs:89), [`ColumnVisibilityRoundTripIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/ColumnVisibilityRoundTripIntegrationTests.cs:106), [`CorruptedSettingsRecoveryIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/CorruptedSettingsRecoveryIntegrationTests.cs:51), [`OpenTimeProtectionReconcileIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/OpenTimeProtectionReconcileIntegrationTests.cs:323), and [`CopyEditableIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/CopyEditableIntegrationTests.cs:263). All 18 bodies passed.
+- The failing class itself passed all 5 bodies in attempt 2, including the body that failed in attempt 1.
+- Debt closed: yes. The attempt-2 excel shard is green on the M4/M5 tree. The direct callers above exercise both split classes live.
+
+### Trigger accounting (fact)
+
+- Definitions sit at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:464). PowerPoint over 600 s twice consecutively fires. Any PowerPoint timeout fires. Excel over 750 s sustained fires.
+- Prior sharded run: PowerPoint 686.1 s. That is observation 1. The record sits at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:561).
+- This run: PowerPoint 505.8 s in both attempts. That is not over 600 s. The streak resets to zero. The trigger does not fire.
+- Excel 596 s is not over 750 s. One run is not sustained in any case. The trigger does not fire.
+- No shard timed out in either attempt. Both attempts produced complete trx files with coverage 137.
+- [`docs/STATUS.md`](docs/STATUS.md:1) states this accounting correctly.
+
+### Hygiene (fact, observed by this verifier)
+
+- [`git show --stat bd96a46f`](docs/STATUS.md:1) lists one file. It is [`docs/STATUS.md`](docs/STATUS.md:1) with one insertion. The commit message carries Checklist I.
+- [`git status --short`](plans/powerpoint-test-duration-diagnosis.md:1) is empty. HEAD is `bd96a46f`.
+- [`scripts/_artifacts/fix-status.ps1`](scripts/_artifacts/fix-status.ps1:1) is gitignored. [`git check-ignore`](.gitignore:470) matches it at [`.gitignore`](.gitignore:470) line 470. [`git ls-files`](plans/powerpoint-test-duration-diagnosis.md:1) returns nothing for it. It is not tracked junk. It does not dirty the tree.
+- The office-evidence tree is gitignored under the same rule at [`.gitignore`](.gitignore:470).
+- [`tasklist`](plans/powerpoint-test-duration-diagnosis.md:1) returned no matching tasks for `EXCEL.EXE`, `POWERPNT.EXE`, or `WINWORD.EXE` at check time.
+- A1–A10 limit: [`scripts/_artifacts/verify-office.txt`](scripts/_artifacts/verify-office.txt:1) corroborates the Office version, platform, discovery, deadlines, and PASS line. The remaining A-item details rest on [`docs/STATUS.md`](docs/STATUS.md:1). No artifact contradicts them. This limit does not affect the M4/M5 verdict, which rests on the trx files.
+
+### Defects
+
+- None at P0, P1, or P2. One P3 observation, nice-to-have: [`docs/STATUS.md`](docs/STATUS.md:1) cites declaration lines 90 and 112 for the failure. The trx stack lines are 97 and 131. The next touch of that entry can cite the stack lines.
+
+NEXT: Orchestrator records M4/M5 CLOSED. The clipboard flake stays an open defect for a future fix slice. No code mode work is commissioned by this verdict.
