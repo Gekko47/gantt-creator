@@ -766,10 +766,44 @@ public sealed partial class ProtectionGuardFirstTests
             Environment.NewLine,
             initialiserPartOrder.Select(part => files[part]));
 
+        // File-health refactor: the row inserter is likewise one adapter split
+        // across partial files, with the guard-first entry point (Insert) in the
+        // primary part. Fold its parts under the primary path in declared order
+        // (primary first), failing by name on an undeclared part.
+        string[] inserterPartOrder =
+        [
+            "ExcelGanttRowInserter.cs",
+            "ExcelGanttRowInserter.ParentDecision.cs",
+            "ExcelGanttRowInserter.BatchAppend.cs",
+        ];
+        foreach (string part in inserterPartOrder)
+        {
+            if (!files.ContainsKey(part))
+            {
+                throw new InvalidOperationException(
+                    $"The declared row-inserter part {part} is missing from {OfficeSourceDirectory}.");
+            }
+        }
+
+        foreach (string name in files.Keys)
+        {
+            if (name.StartsWith("ExcelGanttRowInserter.", StringComparison.Ordinal)
+                && !inserterPartOrder.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"The row-inserter part {name} is not declared in the inserter part order.");
+            }
+        }
+
+        sources[OfficeSourceDirectory + "/" + inserterPartOrder[0]] = string.Join(
+            Environment.NewLine,
+            inserterPartOrder.Select(part => files[part]));
+
         foreach (var file in files)
         {
             if (ShapeWriterPartOrder.Contains(file.Key, StringComparer.Ordinal)
-                || initialiserPartOrder.Contains(file.Key, StringComparer.Ordinal))
+                || initialiserPartOrder.Contains(file.Key, StringComparer.Ordinal)
+                || inserterPartOrder.Contains(file.Key, StringComparer.Ordinal))
             {
                 continue;
             }

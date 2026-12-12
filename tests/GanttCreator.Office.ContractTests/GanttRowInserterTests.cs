@@ -1606,7 +1606,15 @@ public class GanttRowInserterTests
     [Fact]
     public void An_inserted_row_takes_its_format_from_below_so_it_cannot_clone_the_highlight_above()
     {
-        string source = File.ReadAllText(LocateInserterSource());
+        string source = File.ReadAllText(LocateInserterSource())
+            + File.ReadAllText(LocateInserterSource().Replace(
+                "ExcelGanttRowInserter.cs",
+                "ExcelGanttRowInserter.ParentDecision.cs",
+                StringComparison.Ordinal))
+            + File.ReadAllText(LocateInserterSource().Replace(
+                "ExcelGanttRowInserter.cs",
+                "ExcelGanttRowInserter.BatchAppend.cs",
+                StringComparison.Ordinal));
 
         Assert.Contains("_excelFormatFromRightOrBelow = 1", source, StringComparison.Ordinal);
         Assert.Contains(
