@@ -63,11 +63,10 @@ public sealed class GanttRefreshOrchestrator(
     private readonly IConfigCatalogueReader _configReader = dependencies.ConfigReader;
     private readonly IWorksheetProtectionGuard _protectionGuard = dependencies.ProtectionGuard;
     private readonly IPanelGridMeasurementPort _panelMeasurement = dependencies.PanelMeasurement;
-    private readonly IDurationWritePort _durationWriter = dependencies.DurationWriter;
     private readonly IRowHeightNormalisationPort _rowHeightNormaliser = dependencies.RowHeightNormaliser;
-    private readonly IOutlineGroupPort _outlineWriter = dependencies.OutlineWriter;
     private readonly ISceneBuildRequestFactory _requestFactory = dependencies.RequestFactory;
     private readonly IShapeWritePort _shapeWriter = dependencies.ShapeWriter;
+    private readonly GanttRefreshPreMutationWrites _preMutationWrites = new(dependencies.DurationWriter, options?.StyleKeyWriter, dependencies.OutlineWriter, options?.StageScope);
 
     /// <summary>
     /// Compatibility constructor for the existing contract-test fakes. The live
@@ -125,17 +124,6 @@ public sealed class GanttRefreshOrchestrator(
                 repairColumnClassification))
     {
     }
-
-    /// <summary>
-    /// Writes the <c>StyleKey</c> column so column K matches each row's current
-    /// <c>Type</c>, or <see langword="null"/> to skip the step.
-    /// </summary>
-    /// <remarks>
-    /// Optional rather than required so a caller with no Excel application, and a
-    /// test that is not about style-key state, need not construct one. When it is
-    /// absent the pipeline behaves exactly as it did before this row.
-    /// </remarks>
-    private readonly IStyleKeyWritePort? _styleKeyWriter = options?.StyleKeyWriter;
 
     /// <summary>
     /// The row/cell fill highlighter, or <see langword="null"/> to skip row
@@ -677,76 +665,35 @@ public sealed class GanttRefreshOrchestrator(
         // `validation.Events`, which made the plan legitimately contain no group for it and the
         // reset pass clear the rows the insert had just grouped. Validation decides what may be
         // RENDERED; the outline is presentation of the `ParentId` column and follows the column.
-        OutlineGroupOutcome outline;
-        using (EnterStage("refresh.scene"))
-        {
-            outline = _outlineWriter.Apply(
-                HierarchyProjection.FromRows(rows.Rows),
-                chart: chart);
-        }
-
+        GanttRefreshPreMutationWrites.PreMutationResult preMutation = _preMutationWrites.Apply(
+            chart, rows.Rows, durationPlan, events, config.Styles);
+        OutlineGroupOutcome outline = preMutation.Outline;
         if (!outline.Succeeded)
         {
             return Refuse(GanttRefreshRefusal.OutlineRefused, "The row outline groups could not be updated.");
         }
 
-        long outlineCompleted = Stopwatch.GetTimestamp();
-
-        // Step 7. Duration. Calculated in Core and written in one bulk pass; an
-        // already-correct column produces no write at all. The plan was computed before
-        // the validation report so its zero-working-day warnings joined that pass.
-        DurationWriteOutcome duration;
-        using (EnterStage("refresh.scene"))
-        {
-            duration = _durationWriter.Write(durationPlan, chart);
-        }
-
+        long outlineCompleted = preMutation.OutlineCompleted;
+        DurationWriteOutcome duration = preMutation.Duration!;
         if (!duration.Succeeded)
         {
             return Refuse(GanttRefreshRefusal.DurationWriteRefused, "The Duration column could not be written.");
         }
 
-        long durationCompleted = Stopwatch.GetTimestamp();
-
-        // Step 7b. StyleKey: column K matches each row's current Type. A row whose
-        // cell already carries its type's default is absent from the plan, so a
-        // correctly written sheet is not touched; a stale cell (for example K4
-        // stamped As-Planned while the row is now As-Built) is overwritten.
-        //
-        // The style registry is passed so a style-key row whose user-created
-        // style was deleted is HEALED: its cell is rewritten to the type's
-        // code-owned default key, which always resolves. Without the registry
-        // the planner cannot tell a deleted style from a deliberate choice, so
-        // the dangling reference would survive every Refresh and the row
-        // would keep rendering from a style that no longer exists.
-        StyleKeyWritePlan stylePlan = StyleKeyWritePlanner.Plan(events, config.Styles);
-        int styleCellsWritten = 0;
-        if (_styleKeyWriter is { } styleWriter)
+        long durationCompleted = preMutation.DurationCompleted;
+        if (preMutation.Style is { } style && !style.Succeeded)
         {
-            StyleKeyWriteOutcome style;
-            using (EnterStage("refresh.scene"))
-            {
-                style = styleWriter.Write(stylePlan, chart);
-            }
-
-            if (!style.Succeeded)
-            {
-                return RefuseAfterWrites(
-                    GanttRefreshRefusal.StyleKeyWriteRefused,
-                    "The StyleKey column could not be updated.",
-                    validation.Issues,
-                    duration.CellsWritten,
-                    styleKeyCellsWritten: style.CellsWritten);
-            }
-
-            // The sheet now holds the new keys. Mirror them into the events so the
-            // scene renders the corrected style instead of the stale key read at
-            // step 1. Without this a type change needs a second Refresh.
-            events = ApplyStyleKeyToEvents(events, stylePlan.Writes);
-            styleCellsWritten = style.CellsWritten;
+            return RefuseAfterWrites(
+                GanttRefreshRefusal.StyleKeyWriteRefused,
+                "The StyleKey column could not be updated.",
+                validation.Issues,
+                duration.CellsWritten,
+                styleKeyCellsWritten: style.CellsWritten);
         }
 
-        long worksheetWritesCompleted = Stopwatch.GetTimestamp();
+        events = preMutation.Events;
+        int styleCellsWritten = preMutation.StyleCellsWritten;
+        long worksheetWritesCompleted = preMutation.WorksheetWritesCompleted;
 
         // Step 8. Normalize row heights before measuring and building the scene.
         int rowHeightsWritten;
@@ -1277,63 +1224,6 @@ public sealed class GanttRefreshOrchestrator(
             $"gantt.refresh delta={_useDeltaCache} snapshot={previousSnapshot?.Signatures.Count ?? 0} desired={desired.Count} bands={bands} bands-skipped={skippedBands} outline-groups={outline.GroupsApplied} outline-ungrouped={outline.RowsUngrouped} heights-written={rowHeightsWritten} grid-rows={gridRowCount}"));
     }
 
-    /// <summary>Timestamp boundaries of one refresh, for the diagnostic timing line.</summary>
-    /// <param name="Started">When the pipeline started.</param>
-    /// <param name="Read">After the table/configuration reads.</param>
-    /// <param name="Validated">After row validation.</param>
-    /// <param name="WorksheetWrites">After the outline, duration, StyleKey and row-height writes.</param>
-    /// <param name="Measured">After the panel measurement.</param>
-    /// <param name="Built">After the scene was built and translated.</param>
-    /// <param name="Written">After the reconciliation completed.</param>
-    private readonly record struct RefreshTimings(
-        long Started,
-        long Read,
-        long Validated,
-        long WorksheetWrites,
-        long Measured,
-        long Built,
-        long Written);
-
-    /// <summary>
-    /// Timestamp boundaries of one refresh at sub-phase granularity (R4.10).
-    /// </summary>
-    /// <param name="Started">When the pipeline started.</param>
-    /// <param name="TableRead">After the table read.</param>
-    /// <param name="ConfigRead">After the configuration read.</param>
-    /// <param name="Guard">After the protection guard.</param>
-    /// <param name="Columns">After the column presentation check.</param>
-    /// <param name="Identity">After identity repair (and its conditional re-read).</param>
-    /// <param name="Types">After type normalisation (and its conditional re-read).</param>
-    /// <param name="Validated">After row validation.</param>
-    /// <param name="Report">After validation reporting and the all-invalid branch.</param>
-    /// <param name="Outline">After the outline write.</param>
-    /// <param name="Duration">After the Duration write.</param>
-    /// <param name="StyleKey">After the StyleKey write.</param>
-    /// <param name="Heights">After row-height normalisation.</param>
-    /// <param name="Grid">After the panel measurement.</param>
-    /// <param name="Request">After the scene-request composition.</param>
-    /// <param name="Built">After the scene build and translation.</param>
-    /// <param name="ReconcileStarted">Before the first shape mutation.</param>
-    /// <param name="Written">After the reconciliation completed.</param>
-    private readonly record struct PhaseTimings(
-        long Started,
-        long TableRead,
-        long ConfigRead,
-        long Guard,
-        long Columns,
-        long Identity,
-        long Types,
-        long Validated,
-        long Report,
-        long Outline,
-        long Duration,
-        long StyleKey,
-        long Heights,
-        long Grid,
-        long Request,
-        long Built,
-        long ReconcileStarted,
-        long Written);
 
     /// <summary>
     /// Writes the sub-phase timing line and the inputs a churn pass needs to be attributed.
@@ -1537,49 +1427,6 @@ public sealed class GanttRefreshOrchestrator(
         return hidden >= GanttColumnVisibility.ToggleableColumnNames.Count;
     }
 
-    /// <summary>
-    /// Mirrors the written <c>StyleKey</c> cells into the validated events so the
-    /// outline, duration, and scene steps render from the corrected keys rather than
-    /// the stale keys read from the worksheet at step 1. Without this a type change
-    /// takes two Refreshes to take effect.
-    /// </summary>
-    /// <param name="events">The validated events, each carrying the StyleKey read
-    /// from column K at step 1.</param>
-    /// <param name="writes">The StyleKey writes just applied to the worksheet.</param>
-    /// <returns>
-    /// The events with each written row's StyleKey replaced by the value now on the
-    /// sheet, or <paramref name="events"/> unchanged when nothing was written.
-    /// </returns>
-    private static IReadOnlyList<GanttEvent> ApplyStyleKeyToEvents(
-        IReadOnlyList<GanttEvent> events,
-        IReadOnlyList<StyleKeyWrite> writes)
-    {
-        if (writes.Count == 0)
-        {
-            return events;
-        }
-
-        Dictionary<int, string?> byRow = new Dictionary<int, string?>(writes.Count);
-        foreach (StyleKeyWrite write in writes)
-        {
-            byRow[write.RowNumber] = write.NewStyleKey;
-        }
-
-        List<GanttEvent> result = new List<GanttEvent>(events.Count);
-        foreach (GanttEvent @event in events)
-        {
-            if (byRow.TryGetValue(@event.RowNumber, out string? key))
-            {
-                result.Add(@event with { StyleKey = key });
-            }
-            else
-            {
-                result.Add(@event);
-            }
-        }
-
-        return result;
-    }
 
     /// <summary>
     /// Reads the <c>Duration</c> text each row currently shows, so the planner can

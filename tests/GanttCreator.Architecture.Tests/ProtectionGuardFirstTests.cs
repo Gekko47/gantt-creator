@@ -498,6 +498,15 @@ public sealed partial class ProtectionGuardFirstTests
         // through - and that behaviour is pinned by
         // GanttRefreshOrchestratorTests.The_protection_guard_is_consulted_before_any_write.
         "src/GanttCreator.Office/GanttRefreshOrchestrator.cs",
+        // File-health refactor: the extracted timing records. Pure data, no statement
+        // that mutates anything and nothing to guard.
+        "src/GanttCreator.Office/GanttRefreshTimings.cs",
+        // File-health refactor: the extracted pre-mutation writes helper. Like the
+        // orchestrator above it holds no COM proxy and performs no direct mutation
+        // itself - every write is delegated to a registered mutating adapter (outline,
+        // Duration, StyleKey writers), and the orchestrator consults the guard before
+        // calling it, so a protected sheet is refused at the boundary first.
+        "src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs",
         // R4.8A D8: the application-state scope port. An interface declaration plus
         // its no-op implementation - no COM proxy, no statement that mutates
         // anything, and no host call. The SETTING it manipulates is restored, not
