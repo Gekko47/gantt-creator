@@ -799,11 +799,45 @@ public sealed partial class ProtectionGuardFirstTests
             Environment.NewLine,
             inserterPartOrder.Select(part => files[part]));
 
+        // File-health refactor: the catalogue writer is likewise one adapter
+        // split across partial files, with the guard-first entry point (Write)
+        // in the primary part. Fold its parts under the primary path in declared
+        // order (primary first), failing by name on an undeclared part.
+        string[] writerPartOrder =
+        [
+            "ExcelConfigCatalogueWriter.cs",
+            "ExcelConfigCatalogueWriter.Snapshots.cs",
+            "ExcelConfigCatalogueWriter.Tables.cs",
+        ];
+        foreach (string part in writerPartOrder)
+        {
+            if (!files.ContainsKey(part))
+            {
+                throw new InvalidOperationException(
+                    $"The declared catalogue-writer part {part} is missing from {OfficeSourceDirectory}.");
+            }
+        }
+
+        foreach (string name in files.Keys)
+        {
+            if (name.StartsWith("ExcelConfigCatalogueWriter.", StringComparison.Ordinal)
+                && !writerPartOrder.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"The catalogue-writer part {name} is not declared in the writer part order.");
+            }
+        }
+
+        sources[OfficeSourceDirectory + "/" + writerPartOrder[0]] = string.Join(
+            Environment.NewLine,
+            writerPartOrder.Select(part => files[part]));
+
         foreach (var file in files)
         {
             if (ShapeWriterPartOrder.Contains(file.Key, StringComparer.Ordinal)
                 || initialiserPartOrder.Contains(file.Key, StringComparer.Ordinal)
-                || inserterPartOrder.Contains(file.Key, StringComparer.Ordinal))
+                || inserterPartOrder.Contains(file.Key, StringComparer.Ordinal)
+                || writerPartOrder.Contains(file.Key, StringComparer.Ordinal))
             {
                 continue;
             }
