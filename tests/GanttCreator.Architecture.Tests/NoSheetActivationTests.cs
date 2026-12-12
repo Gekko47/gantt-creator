@@ -76,6 +76,7 @@ public sealed class NoSheetActivationTests
     private static readonly string[] PermittedSheetCreators =
     [
         "src/GanttCreator.Office/ExcelWorkbookInitialiser.cs",
+        "src/GanttCreator.Office/ExcelWorkbookInitialiser.Rollback.cs",
         "src/GanttCreator.Office/ExcelWorkbookRecovery.cs",
         "src/GanttCreator.Office/ExcelChartSheetDuplicator.cs",
     ];

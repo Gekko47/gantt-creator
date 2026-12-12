@@ -731,9 +731,45 @@ public sealed partial class ProtectionGuardFirstTests
             Environment.NewLine,
             ShapeWriterPartOrder.Select(part => files[part]));
 
+        // File-health refactor: the workbook initialiser is likewise one adapter
+        // split across partial files, with the guard-first entry point (Initialise)
+        // in the primary part. Fold its parts under the primary path in declared
+        // order (primary first, so the guard read precedes every write), and fail
+        // by name on an undeclared part, exactly as for the shape writer above.
+        string[] initialiserPartOrder =
+        [
+            "ExcelWorkbookInitialiser.cs",
+            "ExcelWorkbookInitialiser.TargetSelection.cs",
+            "ExcelWorkbookInitialiser.TableCreation.cs",
+            "ExcelWorkbookInitialiser.Rollback.cs",
+        ];
+        foreach (string part in initialiserPartOrder)
+        {
+            if (!files.ContainsKey(part))
+            {
+                throw new InvalidOperationException(
+                    $"The declared workbook-initialiser part {part} is missing from {OfficeSourceDirectory}.");
+            }
+        }
+
+        foreach (string name in files.Keys)
+        {
+            if (name.StartsWith("ExcelWorkbookInitialiser.", StringComparison.Ordinal)
+                && !initialiserPartOrder.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"The workbook-initialiser part {name} is not declared in the initialiser part order.");
+            }
+        }
+
+        sources[OfficeSourceDirectory + "/" + initialiserPartOrder[0]] = string.Join(
+            Environment.NewLine,
+            initialiserPartOrder.Select(part => files[part]));
+
         foreach (var file in files)
         {
-            if (ShapeWriterPartOrder.Contains(file.Key, StringComparer.Ordinal))
+            if (ShapeWriterPartOrder.Contains(file.Key, StringComparer.Ordinal)
+                || initialiserPartOrder.Contains(file.Key, StringComparer.Ordinal))
             {
                 continue;
             }

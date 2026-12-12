@@ -181,7 +181,7 @@ public sealed class SheetLayoutAuthorityTests
 
         string[] requiredCallSites =
         [
-            "src/GanttCreator.Office/ExcelWorkbookInitialiser.cs",
+            "src/GanttCreator.Office/ExcelWorkbookInitialiser.TableCreation.cs",
             "src/GanttCreator.Office/ExcelConfigIntegrityChecker.cs",
             "src/GanttCreator.Office/ExcelPlotAnchorRepairer.cs",
         ];
