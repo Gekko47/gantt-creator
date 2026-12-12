@@ -793,3 +793,81 @@ The dead-server half of V1 works exactly as adjudicated: once the process is gon
 
 - ACCEPT-LUMP stands. Revisit trigger unchanged: PowerPoint shard >600 s in two consecutive runs.
 - Not run: the full live gate (`verify-office.ps1`). Targeted class runs only, per the task scope.
+
+## V1 verification
+
+VERDICT: SOUND-REVERT. The V1 failure criteria were applied correctly. The revert is clean. Recommendation: CLOSE-ACCEPT-LUMP. No further variant is worth probing.
+
+SCOPE: The lump probe at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:580), the option-1 attempt at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:654), the prior verification at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:690), the V1 outcome at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:752), current [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) teardown, [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74), and docs commit `76efd1d1`. No live tests were run by this verifier. No build was run. The claimed [`verify-quick.ps1`](scripts/verify-quick.ps1:1) PASS rests on the implementer report. It was not re-run.
+
+TOP RISK: None open. The lump stays accepted under sharding. The revisit trigger governs any future work.
+
+### 1. Revert cleanliness (fact, observed)
+
+- [`git log --oneline -3`](plans/powerpoint-test-duration-diagnosis.md:752) shows `76efd1d1` at HEAD. Its parent is `b6b5fbc8`. No fixture commit sits between them.
+- [`git show --stat 76efd1d1`](plans/powerpoint-test-duration-diagnosis.md:752) lists exactly two files. They are [`docs/STATUS.md`](docs/STATUS.md:1) and [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:752). No fixture file is in the commit. No production file is in the commit.
+- [`git diff HEAD`](plans/powerpoint-test-duration-diagnosis.md:752) is empty. The diff on [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) alone is empty. The diff on [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) alone is empty.
+- [`git status --short`](plans/powerpoint-test-duration-diagnosis.md:752) is empty. The tree is clean.
+- The file [`scripts/_artifacts/status-entry.md`](scripts/_artifacts/status-entry.md:1) is not tracked junk. [`git check-ignore`](.gitignore:470) matches it under [`scripts/_artifacts/`](.gitignore:470) at [`.gitignore`](.gitignore:470) line 470. [`git ls-files`](plans/powerpoint-test-duration-diagnosis.md:752) returns nothing for it. It stays out of status correctly.
+- Current teardown order in [`DisposeAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) is the pre-V1 order. [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) runs first. [`ReleaseProxies()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:758) runs at line 758. The GC passes run at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:759). [`EnsureOwnedProcessesExitedAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853) runs last at line 762.
+- [`EnsureOwnedProcessesExitedAsync()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:853) is one method again. It polls at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:860) and kills at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:880). No split poll phase remains. No kill-count return remains.
+- No instrumentation remains. A search of [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:693) finds no per-teardown timing log. The one [`Stopwatch`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:860) hit is the pre-existing graceful-exit timer.
+- No `POWERPNT.EXE` process was running at check time. No `EXCEL.EXE` process was running at check time. [`tasklist`](plans/powerpoint-test-duration-diagnosis.md:752) returned no matching tasks for both names. This verifier ran that check twice.
+
+### 2. Criteria application (fact, observed)
+
+The binding protocol sits at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:738). Success needs every criterion in both runs. Failure needs any one trigger. The triggers include any kill issued. They also include poll burn in more than one teardown per run.
+
+The V1 numbers sit at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:764). Run 1 shows 0 of 12 polls under 2 s. Run 2 shows 0 of 12 polls under 2 s. Each run shows 11 kills. The allowed burn count is 1 per run. The required fast-poll count is 11 of 12. The observed counts miss by the widest possible margin. No borderline judgement was needed.
+
+The passing criteria do not offset the failures. The protocol requires all criteria together. Zero lumps alone is not success. A 134 s wall time alone is not success. The checklist at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:776) records each criterion correctly. The revert was mandatory under the protocol. It was not discretionary.
+
+### 3. Mechanism soundness (fact for the pattern; inference for the cause)
+
+The refcount explanation fits all three datasets. The baseline shows [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) fast and [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) blocking for about 60 s in lump teardowns. The option-1 data at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:679) puts the full block in the single post-[`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) `Application` release. The V1 data at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:772) shows the process staying alive while proxies are held. It then shows release completing in 0 to 10 ms once the process is gone.
+
+One mechanism explains the whole pattern. Process exit needs the server reference count at zero. Release into a shutting-down server blocks intermittently. Release into a dead server refuses fast. The Excel fixture records the same refcount effect at [`OfficeFixture.cs`](tests/GanttCreator.Office.IntegrationTests/OfficeFixture.cs:1128). It states that unreleased proxies keep the count above zero after [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750).
+
+The one unaided exit fits this mechanism. It polled 2,511 ms in run 1 and 2,501 ms in run 2. The server sometimes finishes shutdown without client releases. That exit still fails the under-2-s criterion. The count of 0 of 12 is correct. It is not 1 of 12.
+
+A poll implementation bug does not fit the data. The same poll reads 0 to 1 ms after release in the current fixture. The comment at [`PowerPointFixture.cs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:69) records that reading. The V1 poll also detected the one unaided exit at about 2.5 s. A broken poll cannot return early once and burn correctly eleven times. The burn times cluster at 10,001 to 10,059 ms. That cluster matches the 10 s bound at [`_gracefulExitTimeout`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:76) plus one 100 ms interval.
+
+The alternative that [`Quit()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:750) alone is incomplete is the same mechanism restated. It is not a competing explanation. Confidence stays high for the pattern. The exact server-side cause of the intermittent 60 s block stays an inference. The diagnosis states that limit at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:790).
+
+### 4. Remaining variants adjudication
+
+#### (a) Background STA thread release with abandon-if-blocked: reject, do not probe
+
+This variant releases the `Application` proxy on a background thread. It abandons that thread if the release blocks. It cannot meet the binding criteria together.
+
+In a lump teardown it faces the same choice as V1. It waits the full block. Or it times out and kills. A kill destroys the graceful-exit proof that [`LastGracefulExitElapsedMs`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:106) exists to record. In a non-lump teardown it keeps the current 2.4 s release baseline. It gains nothing there.
+
+The thread risks are concrete. [`PowerPointProxyOwnership`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:32) states at [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:28) that the tracker is not thread-safe by design. Sharing it across threads breaks the ordering guarantee. [`ReleaseAll()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:74) clears the tracked list at [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:77) before releasing. An abandoned release therefore cannot be retried safely. Its completion state stays unknown. A blocked RPC thread leaks into later teardowns in the same test host. Whether a kill unblocks that RPC promptly is a guess. No evidence in this record settles it.
+
+#### (b) [`Marshal.FinalReleaseComObject()`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:14) for the `Application` proxy: reject, do not probe
+
+This variant breaks a stated invariant. [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:12) states that the tracker never force-releases. It gives the reason at [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:13). A PowerPoint proxy has stable COM identity. The RCW may be shared with another holder.
+
+The mechanism also fails. Force-release still calls `IUnknown::Release` on the server stub. The block sits in that server call during shutdown. Asking more forcefully does not remove the server-side wait. The option-1 data shows one ordinary release blocking for 60,024 to 60,052 ms. A force-release loop has no plausible path to a faster result. It would also need a production helper change or a tracker bypass. Both sit outside the fixture-only boundary.
+
+#### (c) V2 detach without release: rejection stands, do not probe
+
+The prior rejection sits at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:727). V1 data strengthens it. V1 proved the process stays alive while RCWs are held. Skipping release therefore leaves the server alive until finalizers run. [`GC.WaitForPendingFinalizers()`](tests/GanttCreator.Office.IntegrationTests/PowerPointFixture.cs:760) then waits for finalizer-thread releases into the shutting-down server. The block moves into the GC segment. It does not disappear. Finalizer order also breaks the reverse-order guarantee at [`PowerPointProxyOwnership.cs`](src/GanttCreator.Office/PowerPointProxyOwnership.cs:79).
+
+#### (d) Accept the lump under sharding: CLOSE-ACCEPT-LUMP
+
+The sharded gate absorbs the lump today. The PowerPoint shard passed at 686.1 s against a 900 s deadline. The record sits at [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:561). The >600 s trigger has fired once under sharding. It needs two consecutive runs. It has not fired.
+
+Each further probe costs two live runs plus a full host-free gate. No remaining variant has a plausible mechanism that meets all binding criteria at once. Release before exit risks the 60 s block. Exit before release risks the 10 s burn plus a kill. That dilemma is now measured from both sides. Further probing would be hope, not mechanism. Close the lump as accepted. Revisit only when a trigger fires.
+
+### 5. STATUS honesty (fact, observed)
+
+[`docs/STATUS.md`](docs/STATUS.md:1) records the V1 probe as FAILED. It records both run totals. It records 0 of 12 fast polls and 11 kills per run. It claims no fix. It states the full live gate was not run. The numbers match [`plans/powerpoint-test-duration-diagnosis.md`](plans/powerpoint-test-duration-diagnosis.md:764).
+
+One low observation, nice-to-have. The V1 entries name only the >600 s twice-consecutively trigger. The full trigger set sits in the sharding entry in the same file. It includes any PowerPoint timeout and sustained Excel time over 750 s. No evidence shows any trigger changed. This shorthand does not misstate the outcome.
+
+### 6. Defects
+
+None at P0 or P1. One P3 observation stands in section 5 above. It can ride the next touch of [`docs/STATUS.md`](docs/STATUS.md:1).
+
+NEXT: Orchestrator closes ACCEPT-LUMP. No code mode work is commissioned. Revisit only on a stated trigger.
