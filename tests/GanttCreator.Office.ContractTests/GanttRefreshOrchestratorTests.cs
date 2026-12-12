@@ -726,4 +726,135 @@ public partial class GanttRefreshOrchestratorTests
         Assert.Equal(checksAfterFirst, fakes.Shapes.GeometryMatchChecks);
     }
 
+    // C2 pinning tests (file-health Continuation 2): these lock the refusal-message
+    // mapping and the validation-reporting projection BEFORE the verbatim extraction,
+    // so the move is proven behaviour-preserving rather than merely compiling.
+
+    /// <summary>R1: every config-read refusal arm names its remedy.</summary>
+    [Theory]
+    [InlineData(ConfigReadRefusalReason.NoActiveWorkbook, "no active workbook")]
+    [InlineData(ConfigReadRefusalReason.ConfigSheetMissing, "Run Fix to rebuild")]
+    [InlineData(ConfigReadRefusalReason.TableMissing, "missing a catalogue table")]
+    [InlineData(ConfigReadRefusalReason.HeaderMismatch, "have been edited")]
+    [InlineData(ConfigReadRefusalReason.RowCountMismatch, "wrong number of catalogue rows")]
+    [InlineData(ConfigReadRefusalReason.CatalogueMismatch, "does not match this version")]
+    [InlineData(ConfigReadRefusalReason.CatalogueHashMismatch, "earlier version")]
+    [InlineData(ConfigReadRefusalReason.ValueOutOfRange, "not valid. Run Fix")]
+    [InlineData(ConfigReadRefusalReason.BadColourFormat, "not in the required format")]
+    [InlineData((ConfigReadRefusalReason)999, "could not be read from the hidden configuration sheet")]
+    public void Every_config_read_refusal_names_its_remedy(ConfigReadRefusalReason refusal, string remedy)
+    {
+        RefreshFakes fakes = new()
+        {
+            Rows = ValidRows(),
+            ConfigReadRefused = true,
+            ConfigRefusal = refusal,
+        };
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.ConfigurationUnreadable, outcome.Refusal);
+        Assert.Contains(remedy, outcome.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>R2: every table-read refusal arm maps to its enum and message.</summary>
+    [Theory]
+    [InlineData(GanttTableReadRefusalReason.NoActiveWorkbook, GanttRefreshRefusal.NoActiveWorkbook, "no active workbook")]
+    [InlineData(GanttTableReadRefusalReason.TableMissing, GanttRefreshRefusal.TableMissing, "was not found on the active sheet")]
+    [InlineData(GanttTableReadRefusalReason.TableUnreadable, GanttRefreshRefusal.TableMissing, "columns do not match")]
+    [InlineData(GanttTableReadRefusalReason.DateSystemUnsupported, GanttRefreshRefusal.TableMissing, "1904")]
+    [InlineData((GanttTableReadRefusalReason)999, GanttRefreshRefusal.TableMissing, "could not be read")]
+    public void Every_table_read_refusal_maps_to_its_message(
+        GanttTableReadRefusalReason refusal,
+        GanttRefreshRefusal expected,
+        string messagePart)
+    {
+        RefreshFakes fakes = new()
+        {
+            TableReadRefused = true,
+            FirstReadRefusal = refusal,
+        };
+
+        GanttRefreshOutcome outcome = fakes.BuildOrchestrator().Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(expected, outcome.Refusal);
+        Assert.Contains(messagePart, outcome.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>R3a: a long refusal message is truncated to 160 chars plus an ellipsis in the trace.</summary>
+    [Fact]
+    public void A_long_refusal_message_is_truncated_in_the_trace()
+    {
+        RefreshFakes fakes = RowsFakes();
+        fakes.FactoryRefused = true;
+        fakes.FactoryRefusalMessage = new string('x', 200);
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.SceneRequestRefused, outcome.Refusal);
+        Assert.Contains(
+            trace,
+            line => line.Contains(new string('x', 160) + "...", StringComparison.Ordinal));
+    }
+
+    /// <summary>R3b: a refusal message carrying a newline is flattened in the trace.</summary>
+    [Fact]
+    public void A_refusal_message_with_a_newline_is_flattened_in_the_trace()
+    {
+        RefreshFakes fakes = RowsFakes();
+        fakes.FactoryRefused = true;
+        fakes.FactoryRefusalMessage = "first line\nsecond line";
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.SceneRequestRefused, outcome.Refusal);
+        Assert.DoesNotContain(trace, line => line.Contains('\n', StringComparison.Ordinal) || line.Contains('\r', StringComparison.Ordinal));
+        Assert.Contains(
+            trace,
+            line => line.Contains("first line second line", StringComparison.Ordinal));
+    }
+
+    /// <summary>R3c: a whitespace-only refusal message traces as <c>none</c> but stays verbatim on the outcome.</summary>
+    [Fact]
+    public void A_whitespace_refusal_message_traces_as_none_but_stays_verbatim()
+    {
+        RefreshFakes fakes = RowsFakes();
+        fakes.FactoryRefused = true;
+        fakes.FactoryRefusalMessage = "   ";
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.SceneRequestRefused, outcome.Refusal);
+        Assert.Equal("   ", outcome.Message);
+        Assert.Contains(
+            trace,
+            line => line.Contains("message=none", StringComparison.Ordinal));
+    }
+
+    /// <summary>R4: a plain refusal writes its exact trace line.</summary>
+    [Fact]
+    public void A_plain_refusal_traces_its_exact_line()
+    {
+        RefreshFakes fakes = new() { TableReadRefused = true };
+        List<string> trace = [];
+
+        GanttRefreshOutcome outcome = fakes
+            .BuildOrchestratorWithDeltaCache(new ShapeDeltaCache(), trace: trace.Add)
+            .Refresh(RefreshFakes.DefaultContext);
+
+        Assert.Equal(GanttRefreshRefusal.TableMissing, outcome.Refusal);
+        Assert.Contains(
+            "gantt.refresh refusal=TableMissing message=The Gantt table was not found on the active sheet.",
+            trace);
+    }
+
 }

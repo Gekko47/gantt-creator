@@ -69,6 +69,13 @@ internal sealed class RefreshFakes
     public bool ConfigReadRefused { get; set; }
 
     /// <summary>
+    /// The refusal the configuration read reports when <see cref="ConfigReadRefused"/> is set.
+    /// Defaults to <see cref="ConfigReadRefusalReason.ConfigSheetMissing"/>, the value the fake
+    /// hardcoded before this seam existed, so existing tests are unaffected.
+    /// </summary>
+    public ConfigReadRefusalReason ConfigRefusal { get; set; } = ConfigReadRefusalReason.ConfigSheetMissing;
+
+    /// <summary>
     /// The metrics the configuration read returns, so a test can prove the
     /// workbook's own values reach the row-height normalisation.
     /// </summary>
@@ -128,6 +135,12 @@ internal sealed class RefreshFakes
 
     /// <summary>Whether the scene-request factory refuses.</summary>
     public bool FactoryRefused { get; set; }
+
+    /// <summary>
+    /// The message the factory refusal carries when <see cref="FactoryRefused"/> is set.
+    /// Defaults to <c>"injected"</c>, the value the fake hardcoded before this seam existed.
+    /// </summary>
+    public string FactoryRefusalMessage { get; set; } = "injected";
 
     /// <summary>Whether the duration write refuses.</summary>
     public bool DurationRefused { get; set; }
@@ -717,7 +730,7 @@ internal sealed class RefreshFakes
         {
             owner.Steps.Add("Config");
             ConfigReadOutcome outcome = owner.ConfigReadRefused
-                ? ConfigReadOutcome.Refused(ConfigReadRefusalReason.ConfigSheetMissing)
+                ? ConfigReadOutcome.Refused(owner.ConfigRefusal)
 
                 // A registry with one real style. An EMPTY registry is refused by the
                 // scene builder as UnresolvableStyle, which is correct — but it means a
@@ -1068,7 +1081,7 @@ internal sealed class RefreshFakes
             {
                 return SceneBuildRequestOutcome.Refused(
                     SceneBuildRequestRefusal.InvalidSetting,
-                    "injected");
+                    owner.FactoryRefusalMessage);
             }
 
             // The real factory, so the request the orchestrator builds from is the one
