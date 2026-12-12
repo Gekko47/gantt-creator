@@ -411,3 +411,89 @@ Fix: keep the code. Add the controlled-queue live case to the Office gate record
 - [`verify-office.ps1`](../scripts/verify-office.ps1): `Not run`. Live CR04, CR08, CR11, and CR02 cases remain owed to a human host.
 
 NEXT: the commit owner lands the staged diff as-is, updates [`STATUS.md`](../docs/STATUS.md), and tracks D1 plus the live Office cases as follow-up. Code mode takes D1 when the refresh postlude is next touched. This mode re-reviews D1 after that change.
+
+## Outstanding-items verification
+
+VERDICT: CLOSED-WITH-DEFECTS (non-blocking list below; no blocking defect found).
+SCOPE: commits `5ed8f630` (23 files) and `46de106f` (5 files), checked against [`GanttCreator_Remediation_Work_Plan.md`](GanttCreator_Remediation_Work_Plan.md), the Final verification above, and [`GanttCreator_Remediation_Work_Plan-ARCHITECTURE.md`](GanttCreator_Remediation_Work_Plan-ARCHITECTURE.md) §1.3, §1.7, §3. Excluded: live Excel and PowerPoint behaviour. Full [`verify.ps1`](../scripts/verify.ps1) and [`verify-quick.ps1`](../scripts/verify-quick.ps1) were not re-run. Targeted tests did not contradict the claims.
+COUNTS: 0 blockers, 0 high, 2 medium (process and evidence limits), 0 low.
+
+TOP RISK: No product-code risk blocks closure. The residual risk is process. One large commit hides per-CR review boundaries.
+
+| # | Item | Verdict | Evidence |
+|---|------|---------|----------|
+| 1 | D1 identity proof | VERIFIED | [`FinishRefresh()`](../src/GanttCreator.AddIn/RefreshSheetCommand.cs:401) |
+| 2 | D2 extraction and CR07b test | VERIFIED-WITH-DEFECTS | [`CreateOriginBoundPersistFolder()`](../src/GanttCreator.AddIn/ExportPngCommand.cs:397) |
+| 3 | CR11 constants test | VERIFIED | [`The_acceptance_tolerances_reuse_the_existing_constants()`](../tests/GanttCreator.Core.Tests/Scene/CrossRendererFidelityTests.cs:20) |
+| 4 | ADR-0088 | VERIFIED | [`0088-workbook-session-boundary.md`](../docs/adr/0088-workbook-session-boundary.md:1) |
+| 5 | [`STATUS.md`](../docs/STATUS.md:1) entry | VERIFIED | [`STATUS.md`](../docs/STATUS.md:1) |
+| 6 | Two-commit grouping | VERIFIED-WITH-DEFECTS | Commit `5ed8f630` body; [`AGENTS.md`](../AGENTS.md) one-concern rule |
+
+### 1. D1 identity proof (VERIFIED)
+
+Where: [`FinishRefresh()`](../src/GanttCreator.AddIn/RefreshSheetCommand.cs:421) and [`ChartExistsInActiveWorkbook()`](../src/GanttCreator.AddIn/RibbonStateService.State.cs:1298).
+What happens: generation must match first. Then the captured chart must exist by [`GanttChartId`](../src/GanttCreator.Core/GanttChartId.cs) in the active workbook. The origin chart need not be active.
+Why it matters: same-workbook navigation now publishes the origin chart. A foreign chart still drops. Facts stay chart-keyed.
+Proof: fact. [`ActiveChartIdEquals()`](../src/GanttCreator.AddIn/RibbonStateService.State.cs:1298) has zero hits in `src/` and `tests/`. The live caller captures generation at [`RefreshSheetCommand.cs`](../src/GanttCreator.AddIn/RefreshSheetCommand.cs:331) and passes it at [`RefreshSheetCommand.cs`](../src/GanttCreator.AddIn/RefreshSheetCommand.cs:376). A locator exception returns `false` at [`RibbonStateService.State.cs`](../src/GanttCreator.AddIn/RibbonStateService.State.cs:1306). The method has no `await` between proof and publish. Publish is gated at [`RefreshSheetCommand.cs`](../src/GanttCreator.AddIn/RefreshSheetCommand.cs:432).
+Tests: navigation publishes at [`RefreshSheetCommandTests.cs`](../tests/GanttCreator.AddIn.Tests/RefreshSheetCommandTests.cs:377). Foreign chart drops at [`RefreshSheetCommandTests.cs`](../tests/GanttCreator.AddIn.Tests/RefreshSheetCommandTests.cs:416). Stale generation drops at [`RefreshSheetCommandTests.cs`](../tests/GanttCreator.AddIn.Tests/RefreshSheetCommandTests.cs:301). Both directions are asserted.
+Note: with no locator, only the generation proof applies at [`RefreshSheetCommand.cs`](../src/GanttCreator.AddIn/RefreshSheetCommand.cs:419). This matches the improved code in D1 above. Risk (d) above already judged this not a defect. Production sets the locator.
+
+### 2. D2 extraction and CR07b test (VERIFIED-WITH-DEFECTS)
+
+Where: [`CreateOriginBoundPersistFolder()`](../src/GanttCreator.AddIn/ExportPngCommand.cs:397), live wiring at [`ExportPngCommand.cs`](../src/GanttCreator.AddIn/ExportPngCommand.cs:450).
+What happens: the delegate checks generation equality first. It then checks active-chart identity. It traces the skip and writes nothing on failure. It persists only on proof. The body is synchronous. There is no async gap.
+Proof: inference. The parent of `5ed8f630` is `06c73b2f`. That parent had no CR04 proof at all. The pre-extraction staged version is not in git history. Equivalence is therefore judged against the semantics recorded in D2 above. Order, trace text `persist skipped reason=workbook-changed`, and persist-only-on-proof all match. New null guards at [`ExportPngCommand.cs`](../src/GanttCreator.AddIn/ExportPngCommand.cs:405) are unreachable from the live wiring at [`ExportPngCommand.cs`](../src/GanttCreator.AddIn/ExportPngCommand.cs:450).
+Tests: the CR07b fact at [`ExportPngChunkedTests.cs`](../tests/GanttCreator.AddIn.Tests/ExportPngChunkedTests.cs:430) drives the switch through the production factory probes at [`ExportPngChunkedTests.cs`](../tests/GanttCreator.AddIn.Tests/ExportPngChunkedTests.cs:442). The `switched` flag is now read by those probes. Persist is skipped. The committed write stands. The positive control is at [`ExportPngChunkedTests.cs`](../tests/GanttCreator.AddIn.Tests/ExportPngChunkedTests.cs:479), not line 470 as claimed. Line 470 is an assert inside the CR07b fact.
+Defect (non-blocking): the live COM probes themselves ([`ResolveActiveChart()`](../src/GanttCreator.AddIn/RefreshSheetCommand.cs:454) wiring) remain host-free only through injected lambdas. The controlled-queue live case stays owed. [`STATUS.md`](../docs/STATUS.md:1) states this correctly.
+
+### 3. CR11 constants test (VERIFIED)
+
+Where: [`CrossRendererFidelityTests.cs`](../tests/GanttCreator.Core.Tests/Scene/CrossRendererFidelityTests.cs:20) and [`CrossRendererFidelityTests.cs`](../tests/GanttCreator.Core.Tests/Scene/CrossRendererFidelityTests.cs:34).
+What happens: the fact asserts [`PowerPointPasteExpectation.TolerancePt`](../src/GanttCreator.Core/Export/PowerPointPasteExpectation.cs:32) defaults to [`GeometryMatchTolerancePt`](../src/GanttCreator.Core/Scene/HostOwnedGeometry.cs:56). It asserts both tolerances are finite and positive. It asserts host-resize is wider. The second fact asserts beyond-tolerance geometry fails the comparison helper.
+Proof: fact. [`WithinTolerance()`](../tests/GanttCreator.Core.Tests/Scene/CrossRendererFidelityTests.cs:121) is a test-local helper, at line 121 not 118 as claimed. [`PowerPointPasteValidator.Validate()`](../src/GanttCreator.Core/Export/PowerPointPasteValidator.cs:122) has an empty diff in `5ed8f630`. This matches ARCHITECTURE §3.2 and §3.4. Production stays structural. The rejection proven is the test-side helper rejection. It is not a production-validator rejection. [`STATUS.md`](../docs/STATUS.md:1) words this correctly.
+
+### 4. ADR-0088 (VERIFIED)
+
+Where: [`0088-workbook-session-boundary.md`](../docs/adr/0088-workbook-session-boundary.md:3).
+What happens: status is Draft pending owner acceptance. Decision points 1 to 4 match §1.7 at [`GanttCreator_Remediation_Work_Plan-ARCHITECTURE.md`](GanttCreator_Remediation_Work_Plan-ARCHITECTURE.md:102). Context, consequences, and rejected alternatives also match §1.7.
+Proof: fact. Directory listing shows `0087` as the prior maximum and `0088` as the new file. The index row is at [`DECISIONS.md`](../docs/DECISIONS.md:80). No acceptance is claimed.
+
+### 5. [`STATUS.md`](../docs/STATUS.md:1) entry (VERIFIED)
+
+Where: [`STATUS.md`](../docs/STATUS.md:1).
+What happens: the entry names D1, D2, and the CR11 strengthening. It records targeted 32/32 and 3/3. It records [`verify-quick.ps1`](../scripts/verify-quick.ps1) PASS. It lists CR02-live, CR04-live, CR08-live (waived), and CR11-live as owed. It states [`verify-office.ps1`](../scripts/verify-office.ps1) was not run.
+Proof: fact for the text. The targeted counts were re-observed by this verifier (see Gates). The [`verify-quick.ps1`](../scripts/verify-quick.ps1) counts were not re-observed. The entry does not mention [`verify.ps1`](../scripts/verify.ps1) or the mutation gate. Those implementer claims are therefore unverified here, not contradicted.
+
+### 6. Two-commit grouping (VERIFIED-WITH-DEFECTS, non-blocking)
+
+Where: commit `5ed8f630` (23 files, CR01–CR11 plus D1/D2) and commit `46de106f` (5 docs files).
+What happens: [`AGENTS.md`](../AGENTS.md) requires one concern per commit. CR01–CR11 is more than one concern. The commit body states finer splits were not attempted. It cites interleaved hunks and non-compiling intermediate trees.
+Why it matters: a reader cannot review or revert one CR alone. Bisect lands the whole remediation at once.
+Proof: fact. The justification is plausible for the shared files ([`GanttRefreshScheduler.cs`](../src/GanttCreator.AddIn/GanttRefreshScheduler.cs), [`RibbonStateService.State.cs`](../src/GanttCreator.AddIn/RibbonStateService.State.cs)). It is weaker for single-CR files. The docs split in `46de106f` is clean.
+Adjudication: acceptable for closure. Not acceptable as a pattern. Rewriting history would break the no-amend rule in [`AGENTS.md`](../AGENTS.md) without owner instruction. Payback: split future slices before hunks interleave. Behaviour change: none.
+
+### Commit hygiene
+
+- Messages are Conventional: `fix:` and `docs:`. Checklist trailers are present: `B, G, H, I, K` on `5ed8f630`; `G, I` on `46de106f`.
+- `git log --oneline -3` shows `46de106f`, `5ed8f630`, `06c73b2f`. No extra commits.
+- `git status --short` was empty at inspection and after targeted tests. The clean-tree claim is true.
+- `git diff HEAD --check` was clean.
+- `commit-msg2.tmp.txt` is not in the repo root. It is not tracked. It is not listed as untracked. No temp file is in either commit.
+- No unrelated files were found in the two commits. File lists match the claims (23 and 5).
+
+### Live items
+
+- CR02-live, CR04-live, CR08-live (waived), and CR11-live remain owed. [`STATUS.md`](../docs/STATUS.md:1) and commit `46de106f` both say so.
+- No live result is claimed in either commit body, [`STATUS.md`](../docs/STATUS.md:1), or [`0088-workbook-session-boundary.md`](../docs/adr/0088-workbook-session-boundary.md:1). CR08 and CR11 are labelled host-free slices. CR02 is labelled verification only.
+
+### Gates run by this verifier
+
+- AddIn targeted ([`RefreshSheetCommandTests`](../tests/GanttCreator.AddIn.Tests/RefreshSheetCommandTests.cs), [`ExportPngChunkedTests`](../tests/GanttCreator.AddIn.Tests/ExportPngChunkedTests.cs)): observed 32 passed, 0 failed.
+- Core targeted ([`CrossRendererFidelityTests`](../tests/GanttCreator.Core.Tests/Scene/CrossRendererFidelityTests.cs)): observed 3 passed, 0 failed.
+- [`verify-quick.ps1`](../scripts/verify-quick.ps1): not re-run. [`verify.ps1`](../scripts/verify.ps1): not re-run. Mutation gate: not re-run. Reason: targeted results match the claims. Per instructions, full gates are re-run only on contradiction.
+- [`verify-office.ps1`](../scripts/verify-office.ps1): `Not run`. No live host was used.
+
+QUESTIONS
+- None blocking. Default if silent: owner acceptance of ADR-0088 stays pending. Live items stay owed.
+
+NEXT: owner accepts or rejects ADR-0088. Human host runs the four live items. Code mode splits future slices before hunks interleave.
