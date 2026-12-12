@@ -94,8 +94,17 @@ Describe 'ci.yml parity tripwires (W8)' {
         # W15 moved the scan from verify.ps1 to CI. It must still be one script
         # entry point rather than an inline `dotnet list`, for the same W8
         # reason as the build/test/publish steps.
-        $block = Get-CiStep -Text $script:ciText -StepName 'Package vulnerability scan (informational)'
+        $block = Get-CiStep -Text $script:ciText -StepName 'Package vulnerability scan (enforcing)'
         $block | Should -Match 'scan-vulnerable-packages\.ps1'
+    }
+
+    It 'vulnerability scan step passes -FailOnVulnerability so CI enforces the freeze (R10.7)' {
+        # R10.7: the scan was informational (dotnet list exits 0 either way);
+        # the enforcing step must pass the switch or a vulnerable package
+        # would ship green. Asserted on the step block, not the whole file,
+        # so the switch cannot migrate to a comment or a neighbouring step.
+        $block = Get-CiStep -Text $script:ciText -StepName 'Package vulnerability scan (enforcing)'
+        $block | Should -Match 'scan-vulnerable-packages\.ps1\s+-FailOnVulnerability'
     }
 
     It 'workflow does not inline dotnet test/build/publish (must call scripts/*.ps1 or a vetted native command)' {

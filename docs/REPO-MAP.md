@@ -472,11 +472,25 @@ exclusion, byte-identical reruns, and positives for the
 missing-lock-file, injected-extra-entry, missing-purl, set-mismatch,
 wrong-specVersion, duplicate-bom-ref, unsorted, unresolved-version and
 empty-set validators, plus the committed lock files; discovered by
-`test-scripts.ps1`). The inventory-confirmation record is
+`test-scripts.ps1`). The remaining R10.7 slices landed the same day:
+`scripts/generate-third-party-notices.ps1` generates
+[`docs/THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) from the SBOM
+and the restored nuspecs (the PowerPoint PIA, with no licence element,
+is a recorded open question; 7 facts in
+`scripts/generate-third-party-notices.Tests.ps1`);
+`scripts/check-release-inventory.ps1` cross-checks the publish
+directory, SBOM and
+[`docs/evidence/R10.7-approved-inventory.json`](evidence/R10.7-approved-inventory.json)
+(11 facts in `scripts/check-release-inventory.Tests.ps1`, including the
+committed inventory matching the committed-lock SBOM set); CI passes
+`-FailOnVulnerability` to the vulnerability scan, asserted by
+`scripts/ci-parity.Tests.ps1`; and
+`scripts/check-workflow-action-pins.ps1` requires every workflow action
+to be pinned to a full commit SHA (9 facts in
+`scripts/check-workflow-action-pins.Tests.ps1`, including the committed
+workflows). The inventory-confirmation record is
 [`docs/evidence/R10.7-inventory-check.md`](evidence/R10.7-inventory-check.md),
-where confirmation stays `Not recorded — human host`; the notices
-generator, inventory check, CI enforcement and action pinning are not
-started.
+where confirmation stays `Not recorded — human host`.
 
 **R8.9a entry points (2026-11-26).** `src/GanttCreator.Core/ConfigIntegrity/AdditiveSchemaUpgrade.cs` is the pure gate for a one-step, settings-only schema bump: a stored version exactly one behind whose key list is an exact prefix of `GanttCatalogues.Settings` plans the appended rows, and every other shape is refused (ADR-0073). `IConfigCatalogueReader.ObserveSchema`/`ExcelConfigCatalogueReader.ObserveSchema` read the stored version and settings keys without validating the catalogue, and `ExcelConfigIntegrityChecker` turns a successful plan into `SchemaVersionOlderAdditive` (AutoRepair); structural damage stays `SchemaVersionOlder`/`CatalogueHashMismatch`. `IConfigCatalogueWriter.UpgradeAdditiveSchema`/`ExcelConfigCatalogueWriter.UpgradeAdditiveSchema` append the defaults and rewrite only `tblGanttSettings` and `tblGanttConfig` under one guard, preserving `tblGanttMetrics`, `tblGanttStyles`, present values and the workbook ID; `ExcelConfigRepairer` routes the additive finding there instead of the full catalogue write. `SchemaVersionMismatchMessage` names Repair, not Initialise. Tests: `AdditiveSchemaUpgradeTests`, the additive fact in `ConfigIntegrityCheckerTests`, the narrow-writer routing fact in `ConfigRepairerTests`, the preservation and idempotence fact in `ConfigCatalogueWriterTests`, and the updated `GanttSchemaVersionTests`, `GanttConfigCatalogueTests` and `SchemaVersionMismatchMessageTests`.
 
