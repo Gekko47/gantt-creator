@@ -484,3 +484,94 @@ discovery guard, and patches the coverage condition out in the harness copy only
 7. Deferred follow-up (own work item): identify the ~60 s blocking COM call; method-level split only if a §6 trigger fires.
 
 Not run: the live gate, any code change. This section is design only.
+
+## Sharding verification
+
+VERDICT: VERIFIED.
+SCOPE: commits `3bef379a` and `a0119fcf`; [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1); [`scripts/verify-office.Tests.ps1`](scripts/verify-office.Tests.ps1:1); the live run artifacts under [`scripts/_artifacts/office-evidence/`](scripts/_artifacts/office-evidence/office-20261212-124453805-office-20261212-123442632-excel.trx:1). The live gate was not re-run. Full [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1) and [`scripts/verify.ps1`](scripts/verify.ps1:1) were not re-run. Targeted evidence did not contradict any claim.
+COUNTS: 0 blockers, 0 high, 0 medium, 2 low observations.
+
+TOP RISK: None open. The partition is proven complete by the live artifacts. Two low observations are recorded below.
+
+### Partition completeness (fact, counted from the trx files)
+
+- Excel shard file: 104 results, 38 classes, all Passed. Duration sum 604.0 s.
+- PowerPoint shard file: 45 results, 6 classes, 44 Passed and 1 NotExecuted. Duration sum 679.1 s.
+- The NotExecuted result is [`Row_11_powerpoint_attach_refusal_does_not_save_or_close`](tests/GanttCreator.Office.IntegrationTests/ExportCrashRecoveryMatrixTests.cs:281). The design already records row 11 as a skipped fact.
+- Result-level union is 149 distinct test names. No name appears in both shards. No name repeats inside one shard.
+- Canonical union is 137. Excel contributes 102 canonical names. PowerPoint contributes 35. No canonical name appears in both shards.
+- The script counts discovery the same way. [`$listedTestNames`](scripts/verify-office.ps1:541) holds distinct listed names. The coverage proof strips theory arguments on both sides at [`$executedNames`](scripts/verify-office.ps1:833). So 149 results and 137 discovered tests describe the same run. No test is dropped. No test is duplicated.
+- PowerPoint shard classes are exactly the six in [`$powerPointClasses`](scripts/verify-office.ps1:214): [`PowerPointTargetDecisionIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:24), [`PowerPointTransferFailureIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/PowerPointTransferFailureIntegrationTests.cs:29), [`PowerPointPasteSpecialIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/PowerPointPasteSpecialIntegrationTests.cs:36), [`SendToPowerPointIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/SendToPowerPointIntegrationTests.cs:29), [`CopyAfterDeleteSpikeIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/CopyAfterDeleteSpikeIntegrationTests.cs:48), [`ExportCrashRecoveryMatrixTests`](tests/GanttCreator.Office.IntegrationTests/ExportCrashRecoveryMatrixTests.cs:49). Whole-class granularity holds, including the spike and matrix classes.
+- Excel shard holds the other 38 classes, including [`OfficeEnvironmentTests`](tests/GanttCreator.Office.IntegrationTests/OfficeEnvironmentTests.cs:18) with 2 results. 38 plus 6 equals the discovered 44 classes.
+- Assignment code matches the design. [`$powerPointDiscovered`](scripts/verify-office.ps1:567) selects listed classes. [`$excelDiscovered`](scripts/verify-office.ps1:568) selects every other discovered class. The plan order is excel first, powerpoint second at [`$shardPlan`](scripts/verify-office.ps1:605).
+
+### Discovery-drift gate (fact, read and mutation reasoning)
+
+- The drift fact at [`every OfficeIntegration class that drives PowerPoint is in the shard list`](scripts/verify-office.Tests.ps1:589) scans top-level `.cs` files in the integration test project.
+- It matches instantiation only: [`new PowerPointFixture`](scripts/verify-office.Tests.ps1:597) and [`new PowerPointTransferAdapter`](scripts/verify-office.Tests.ps1:597), plus typed-field forms. It excludes the soak class, the fixture unit tests, and the fixture itself.
+- It asserts the scanned set equals the exact six-class list at [`Should -Be`](scripts/verify-office.Tests.ps1:601). A new class file that instantiates the fixture or the adapter joins the scanned set. The exact-match assertion then fails. The gate fires before any live run.
+- Mutation reasoning: rename one listed class in [`$powerPointClasses`](scripts/verify-office.ps1:214) and the pin fact at [`pins the PowerPoint shard class list`](scripts/verify-office.Tests.ps1:515) fails. Add a driving class and the drift fact fails. Both directions are covered.
+- Limit (guess, low): the scan is not recursive. Today the only subdirectories hold no `.cs` files. A future driving class placed in a subdirectory, or built through a helper in another file, would evade the hard gate. The live `WARN` for unlisted `*PowerPoint*` names at [`$discoveredClass`](scripts/verify-office.ps1:591) is only a backstop. It does not catch a non-PowerPoint-named class. The coverage proof still runs such a class, in the excel shard. Nothing is dropped. Only the isolation intent is lost.
+
+### Deadline semantics (fact, read in code)
+
+- Defaults are correct: [`$ShardMode`](scripts/verify-office.ps1:50) is `PowerPointIsolated`. [`$ShardCount`](scripts/verify-office.ps1:52) is 2. [`$ExcelDeadlineSeconds`](scripts/verify-office.ps1:55) is 900. [`$PowerPointDeadlineSeconds`](scripts/verify-office.ps1:56) is 900.
+- Isolated shards do not divide a total. The per-shard value comes from the label switch at [`$perShardDeadlineSeconds`](scripts/verify-office.ps1:639). Each shard gets its own 900 s.
+- An explicitly bound [`-DeadlineSeconds`](scripts/verify-office.ps1:116) overrides both isolated shards uniformly. The check sits first at [`ContainsKey('DeadlineSeconds')`](scripts/verify-office.ps1:640). This matches the design table.
+- [`-Smoke`](scripts/verify-office.ps1:68) keeps its 420 s bound at [`$effectiveDeadlineSeconds`](scripts/verify-office.ps1:224). Smoke discovery contains no PowerPoint class. The partition therefore collapses to one shard at [`collapsed to one shard`](scripts/verify-office.ps1:600). The single shard uses the exact category filter at [`$filterText`](scripts/verify-office.ps1:669). One shard, 420 s, as designed.
+- RoundRobin keeps the legacy division at [`$perShardDeadlineSeconds`](scripts/verify-office.ps1:650). The modulo partition remains only in that branch at [`$planClasses`](scripts/verify-office.ps1:581).
+- [`-ShardCount 1`](scripts/verify-office.ps1:52) keeps the legacy single shard at [`ShardCount is 1`](scripts/verify-office.ps1:576). Mode is logged as ignored.
+- Isolated mode with more than two shards fails fast with exit 2 at [`supports exactly two shards`](scripts/verify-office.ps1:452), before the build.
+
+### Exit aggregation and timeout behaviour (fact, read in code and harness)
+
+- A timed-out shard records its label at [`$timedOutShards`](scripts/verify-office.ps1:758) and continues the loop at [`continue`](scripts/verify-office.ps1:760). The next shard is still attempted.
+- The gate fails on any timed-out shard with exit 124 at [`exceeded their deadline`](scripts/verify-office.ps1:1051). It fails on any non-zero shard exit at [`$failedShards`](scripts/verify-office.ps1:1055).
+- Coverage exit 6 at [`partition is incomplete`](scripts/verify-office.ps1:843) still precedes the 124 check. A timed-out shard produces no trx, so its tests read as missing first. The design states this precedence. The code preserves it.
+- The harness fact [`attempts the second shard after the first times out`](scripts/verify-office.Tests.ps1:781) proves the continue path end to end. It asserts both shard lines, `TIMEOUT`, and exit 124. The harness patches the coverage proof out in its copy only, at [`NewIsolatedHarnessScript`](scripts/verify-office.Tests.ps1:665). That is why 124 is reachable there.
+- The summary line is emitted at [`shard summary:`](scripts/verify-office.ps1:1047). The exact [`verify-office: PASS`](scripts/verify-office.ps1:1110) line is unchanged.
+
+### Artifacts and between-shard sweep (fact, code plus live files)
+
+- Per-shard names use the run stamp and label: [`office-$runStamp-$label.trx`](scripts/verify-office.ps1:687), [`owned-office-pids-$runStamp-$label.json`](scripts/verify-office.ps1:688), [`office-forced-kills-$runStamp-$label.log`](scripts/verify-office.ps1:689). The old `office-shard-$shard` naming is gone. No pre-run removal is needed for stamped paths.
+- Both live trx files exist with distinct names and the same run stamp `20261212-123442632`. Neither overwrote the other. The earlier P3 overwrite defect is fixed.
+- [`Save-Trx`](scripts/verify-office.ps1:232) archives each shard trx under a second stamp. The archived names carry both stamps. The design accepts this cosmetic doubling.
+- The between-shard sweep runs on both paths. Timeout path: [`$timeoutSweepKilled`](scripts/verify-office.ps1:753). Normal path: [`$betweenSweepKilled`](scripts/verify-office.ps1:774). Both accumulate into [`$betweenShardStrays`](scripts/verify-office.ps1:633). The final stray verdict at [`$straysKilled`](scripts/verify-office.ps1:880) includes them. Exit 3 covers inter-shard leaks.
+- Sweep safety is unchanged and sound. Pre-existing user processes are excluded by the before-snapshot at [`$beforeSet`](scripts/verify-office.ps1:385). The primary test requires PID plus start-time identity at [`Test-ManifestProcessIdentity`](scripts/verify-office.ps1:331). A record with no start time fails safe. The parentage fallback at [`$ownedSet`](scripts/verify-office.ps1:422) requires a parent inside the owned tree. Between shards the owned-tree list is empty, so only manifest identity can kill. A user process cannot be killed by name.
+
+### Backward compatibility (fact, grep)
+
+- No workflow calls the script. A search of [`/.github/workflows/`](.github/workflows/ci.yml:1) returns zero hits for the script name. The only hit in the tree is prose in [`office-integration-test.prompt.md`](.github/prompts/office-integration-test.prompt.md:13).
+- [`scripts/verify.ps1`](scripts/verify.ps1:1) and [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1) do not invoke it. No CI caller breaks.
+- A no-argument invocation now gets the isolated two-shard default. This is the documented, intended behaviour change. Legacy single-shard remains available as [`-ShardMode RoundRobin -ShardCount 1`](scripts/verify-office.ps1:46).
+- PSScriptAnalyzer with [`PSScriptAnalyzerSettings.psd1`](scripts/PSScriptAnalyzerSettings.psd1:1) reports 0 findings for [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1) and 0 for [`scripts/verify-office.Tests.ps1`](scripts/verify-office.Tests.ps1:1). Observed by the verifier.
+
+### Tests (fact, diff audit plus verifier re-run)
+
+- The parent commit holds 55 `It` facts in [`scripts/verify-office.Tests.ps1`](scripts/verify-office.Tests.ps1:1). The current file holds 67. The parent script contains zero hits for [`$ShardMode`](scripts/verify-office.ps1:50).
+- Twelve facts are new: ten static facts from [`pins the PowerPoint shard class list`](scripts/verify-office.Tests.ps1:515) through [`collapses to one shard`](scripts/verify-office.Tests.ps1:605), plus two harness facts at [`attempts the second shard`](scripts/verify-office.Tests.ps1:781) and [`collapses to a single shard`](scripts/verify-office.Tests.ps1:800). The smoke harness fact and the shard-duration fact are updated. That makes 13 new or updated facts, matching the claim.
+- Red-first is plausible. Every new fact asserts a string or behaviour absent from the parent script. The claimed pre-change result of 54 of 67 passing fits the arithmetic: 55 baseline facts, minus the updated facts that fail on old code, plus the new facts that fail on old code.
+- No existing fact was weakened or deleted. The test diff removes only three lines: the old unscoped division assertion, one comment, and one harness argument line. The division assertion now lives, scoped, in [`does not divide the total deadline`](scripts/verify-office.Tests.ps1:563) with an exact count of 1. The smoke fact is stronger than before: it now drives the isolated variant and asserts collapse, the 420 s bound, and PASS at [`runs the smoke subset`](scripts/verify-office.Tests.ps1:759).
+- The static facts assert real properties, in the file's existing regex-on-source style. Two carry positive controls: [`keeps round-robin modulo partitioning`](scripts/verify-office.Tests.ps1:532) and [`names per-shard artifacts`](scripts/verify-office.Tests.ps1:571). The harness facts run the real script body against a stub host. They are not tautologies.
+- Low observation (nice-to-have): [`assigns listed classes to the powerpoint shard`](scripts/verify-office.Tests.ps1:524) checks only that the membership test and both labels exist somewhere in the source. It does not by itself prove the excel side receives the complement. The harness facts and the live coverage proof prove the behaviour. The static fact adds little. It misleads no one, because the stronger proofs exist.
+- Verifier re-run: `Invoke-Pester` on [`scripts/verify-office.Tests.ps1`](scripts/verify-office.Tests.ps1:1) observed 67 passed, 0 failed, 0 skipped, in 65.74 s. This matches the claimed post-change count exactly.
+
+### Live evidence (fact, counted from artifacts and the run report)
+
+- The run report at [`scripts/_artifacts/verify-office.txt`](scripts/_artifacts/verify-office.txt:1) records: discovery of 137 tests in 44 classes; `shard excel: 38 class(es), deadline 900 s`; exit 0 after 611.1 s; `shard powerpoint: 6 class(es), deadline 900 s`; exit 0 after 686.1 s; both between-shard sweeps killed 0; coverage of all 137; the shard summary line; and [`verify-office: PASS`](scripts/verify-office.ps1:1110).
+- Trx duration sums corroborate the wall times. Excel bodies sum to 604.0 s against a 611.1 s wall. PowerPoint bodies sum to 679.1 s against a 686.1 s wall. Each gap is about 7 s of host startup and teardown overhead. Consistent.
+- Archive timestamps corroborate the sequence. The excel archive lands at 12:44:52. The powerpoint archive lands at 12:56:17. The run stamp is 12:34:42. Excel start plus 611 s lands at the excel archive time. PowerPoint start plus 686 s lands at its archive time, within 2 s.
+- Lump count is correct under the defined metric. Bodies over 30 s inside [`PowerPointTargetDecisionIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/PowerPointTargetDecisionIntegrationTests.cs:24): exactly 4, at 61.5 s, 61.6 s, 62.0 s, and 62.1 s. The claimed range 61.5 to 62.1 s matches.
+- Low observation (nice-to-have): the metric is narrow. The PowerPoint shard holds 8 bodies over 30 s in total. The other four sit in [`SendToPowerPointIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/SendToPowerPointIntegrationTests.cs:29) at 67.7 s, [`PowerPointTransferFailureIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/PowerPointTransferFailureIntegrationTests.cs:29) at 61.7 s, [`ExportCrashRecoveryMatrixTests`](tests/GanttCreator.Office.IntegrationTests/ExportCrashRecoveryMatrixTests.cs:49) row 12 at 61.5 s, and [`CopyAfterDeleteSpikeIntegrationTests`](tests/GanttCreator.Office.IntegrationTests/CopyAfterDeleteSpikeIntegrationTests.cs:48) at 39.6 s. The design estimate assumed lumps only in the target-decision class. The shard still finished 214 s inside its deadline. The claim as worded in [`docs/STATUS.md`](docs/STATUS.md:1) is accurate. A future reader should know the wider count is 8.
+- Trigger accounting is correct. The revisit trigger needs the PowerPoint shard over 600 s in two consecutive runs. This run is the first such observation under sharding. The trigger has not fired. The claim states exactly this.
+- [`docs/STATUS.md`](docs/STATUS.md:1) and [`docs/04-TEST-STRATEGY.md`](docs/04-TEST-STRATEGY.md:295) match the artifacts on shard order, deadlines, class counts, wall times, and lump count.
+- No `EXCEL` or `POWERPNT` process was running when the verifier checked. The working tree was clean before this append. The diagnosis file was tracked in the fix commit, as the status check requires.
+
+### Gates run by the verifier
+
+- Run: Pester on [`scripts/verify-office.Tests.ps1`](scripts/verify-office.Tests.ps1:1). Result: 67 of 67 passed.
+- Run: PSScriptAnalyzer on both changed script files with repo settings. Result: 0 findings.
+- Run: direct trx counts, run-report read, process check, tree check. Results above.
+- Not run: the live gate. Not run: [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1). Not run: [`scripts/verify.ps1`](scripts/verify.ps1:1). The claimed full-gate passes rest on the implementer report and the [`docs/STATUS.md`](docs/STATUS.md:1) record. Nothing targeted contradicted them.
+
+NEXT: orchestrator records this verdict. No code change is required. The two low observations can ride the next touch of these files.
