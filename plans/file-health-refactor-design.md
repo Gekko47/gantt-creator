@@ -539,3 +539,188 @@ Commit [`2c89ab78`](plans/file-health-refactor-design.md:1) changed exactly two 
 - Live [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1): Not run. Correctly recorded as owed in [`docs/STATUS.md`](docs/STATUS.md:1). No live claim was found.
 
 NEXT: Code mode deletes the duplicated documentation block in finding 3. The live Office gate remains owed to a human host for Candidates 4, 5, 6, and 9.
+
+---
+
+## Continuation design (C3 date setters + C2 slice 2)
+
+Design only. No code changed by this section. Binding bar carried over from the verification above: structural moves only, behaviour unchanged, [`AGENTS.md`](AGENTS.md:1) wins, [`00-ponytail`](docs/00-PONYTAIL.md:1) smallest-diff ladder after tracing the real flow, [`02-architecture`](docs/02-ARCHITECTURE.md:1) boundaries. Deferral evidence: [`docs/STATUS.md`](docs/STATUS.md:1) line 1 records the C3 date setters as DEFERRED for coupling to the date-picker dialog and [`PlotDateRow`](src/GanttCreator.AddIn/RibbonStateService.State.cs:57) invalidation, and the C2 <1,600 LOC target as not reached by the designed steps alone.
+
+### C3 — date setters: DESIGN-READY
+
+#### Dependency inventory (every dependency of the date cluster, as read in current code)
+
+The cluster is [`SetPlotStartAuto()`](src/GanttCreator.AddIn/RibbonStateService.cs:689), [`SetPlotFinishAuto()`](src/GanttCreator.AddIn/RibbonStateService.cs:791), [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:897), [`SetPlotStartDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:968) and [`SetPlotFinishDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:1164), plus the [`TryAcceptExplicitStart()`](src/GanttCreator.AddIn/RibbonStateService.cs:1038) / [`TryAcceptExplicitFinish()`](src/GanttCreator.AddIn/RibbonStateService.cs:1055) wrappers. Dependencies, exhaustively:
+
+| Dependency | How the cluster uses it | Direction needed |
+|---|---|---|
+| [`_state`](src/GanttCreator.AddIn/RibbonStateService.cs:186) snapshot | Read on every path; committed with `with` before persist; restored to `previous` on a refused write | extracted → host: `Func<RibbonState>` getter + `Action<RibbonState>` setter (the [`RibbonPlotSettings`](src/GanttCreator.AddIn/RibbonPlotSettings.cs:19) pattern) |
+| [`TryPersistPlotRange()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:39) | Called AFTER the state commit on every accepted path; `false` restores `previous`. Scheduling lives inside it: [`TryWriteSettings()`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:133) calls the scheduler only on success at [`RibbonSettingsPersistence.cs`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:168) | extracted → host: `Func<bool>` (method group). The extracted type must NOT schedule anything itself |
+| [`PresentWarning()`](src/GanttCreator.AddIn/RibbonStateService.cs:1064) | Every refusal path (unparseable text, inverted range, seeded-bound inversion). Its `CA1031` guard at [`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:1067) wraps the mutable [`_warningPresenter`](src/GanttCreator.AddIn/RibbonStateService.cs:377) field, mutated by [`SetWarningPresenter()`](src/GanttCreator.AddIn/RibbonStateService.cs:390) | extracted → host: `Action<string>` method group `PresentWarning`. Capturing `_warningPresenter` by value at construction would break [`SetWarningPresenter()`](src/GanttCreator.AddIn/RibbonStateService.cs:390) — forbidden |
+| [`InvalidatePlotDateRow()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:77) | Every exit path except the picker cancel/no-op returns in [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:897), which invalidate nothing | extracted → host: `Action<PlotDateRow>` method group. The helper itself stays on the host (it owns the three [`InvalidateControl()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:1866) calls) |
+| [`PlotDateRow`](src/GanttCreator.AddIn/RibbonStateService.State.cs:57) enum | Private nested enum; referenced only inside the two [`RibbonStateService`](src/GanttCreator.AddIn/RibbonStateService.cs:41) partial files (18 hits, all in those files) | Move the enum to the new file as a top-level `internal enum`; host helper signature unchanged in shape |
+| [`ShowPlotDatePicker()`](src/GanttCreator.AddIn/RibbonStateService.cs:875) | `protected virtual`, called once in [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:925); overridden by `PickService` in [`PlotDatePickerTests.cs`](tests/GanttCreator.AddIn.Tests/PlotDatePickerTests.cs:467) | extracted → host: `Func<PlotDatePickerRequest, DateOnly?>` method group. A method-group delegate bound to `this` dispatches virtually at call time, so the override still fires |
+| [`Today()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:594) | `internal virtual`, called once in [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:910) as the no-effective-date fallback; overridden at [`PlotDatePickerTests.cs`](tests/GanttCreator.AddIn.Tests/PlotDatePickerTests.cs:473) | extracted → host: `Func<DateOnly>` method group, same virtual-dispatch rule |
+| [`PlotRangeProjection.TryAcceptExplicitStart()`](src/GanttCreator.AddIn/PlotRangeProjection.cs:177) / `TryAcceptExplicitFinish` | Static, pure, takes a [`RibbonState`](src/GanttCreator.AddIn/RibbonState.cs:228) snapshot. The host wrappers exist only for the cluster | No callback: extracted type calls the static directly with `_getState()`. Host wrappers are deleted with the cluster |
+| [`PlotRangeResolver.TryParsePlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:976), [`GanttDateFormatting.FormatDdMMMyy()`](src/GanttCreator.AddIn/RibbonStateService.cs:989) | Static Core helpers | No callback; direct calls, verbatim |
+| Scheduler / refresh trigger | None directly. Reached only through [`TryPersistPlotRange()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:39) → [`RibbonSettingsPersistence.TryWriteSettings()`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:133) | None. Do not add a scheduler callback |
+| Ribbon-state publication | `_setState` commit + [`InvalidatePlotDateRow()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:77) (three targeted [`InvalidateControl()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:1866) calls). Never the blanket [`Invalidate()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:1857) | Covered by the setter + invalidation callbacks above |
+
+No other field is touched: no `_catalogueWriter`, no `_eventWiring`, no `_commandBoundary` access from the cluster. The two `CA1031` guards that protect this path stay exactly where they are — [`PresentWarning()`](src/GanttCreator.AddIn/RibbonStateService.cs:1064) on the host and [`TryWriteSettings()`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:152) inside [`RibbonSettingsPersistence`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:8). The date setters themselves contain no `try`/`catch`; extraction adds none and adds no suppression.
+
+#### Extracted type (declarations)
+
+New file [`src/GanttCreator.AddIn/RibbonPlotDates.cs`](src/GanttCreator.AddIn/RibbonPlotDates.cs:1), namespace `GanttCreator.AddIn`, following the [`RibbonPlotSettings`](src/GanttCreator.AddIn/RibbonPlotSettings.cs:7) / [`RibbonSettingsPersistence`](src/GanttCreator.AddIn/RibbonSettingsPersistence.cs:8) / [`RibbonPlotMeasurement`](src/GanttCreator.AddIn/RibbonPlotMeasurement.cs:40) shape: `internal sealed`, constructor-injected delegates, no captured mutable instance.
+
+```csharp
+internal enum PlotDateRow { Start, Finish }
+
+internal sealed class RibbonPlotDates
+{
+    internal RibbonPlotDates(
+        Func<RibbonState> getState,
+        Action<RibbonState> setState,
+        Func<bool> persistPlotRange,
+        Action<string> presentWarning,
+        Action<PlotDateRow> invalidatePlotDateRow,
+        Func<PlotDatePickerRequest, DateOnly?> showPlotDatePicker,
+        Func<DateOnly> today);
+
+    internal void SetPlotStartAuto(bool pressed);
+    internal void SetPlotFinishAuto(bool pressed);
+    internal void PickPlotStartDate();
+    internal void PickPlotFinishDate();
+    internal void SetPlotStartDate(string dateText);
+    internal void SetPlotFinishDate(string dateText);
+    private void PickPlotDate(PlotDateRow row);
+}
+```
+
+Direction is one-way: host → extracted calls (the six public methods above, through the facade), extracted → host callbacks only (the seven constructor delegates). The extracted type never references [`RibbonStateService`](src/GanttCreator.AddIn/RibbonStateService.cs:41).
+
+Host wiring, in the [`RibbonStateService()`](src/GanttCreator.AddIn/RibbonStateService.cs:307) constructor beside the existing collaborators at [`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:329), as method groups — never lambdas capturing a value:
+
+```csharp
+_plotDates = new RibbonPlotDates(
+    () => _state,
+    state => _state = state,
+    TryPersistPlotRange,
+    PresentWarning,
+    InvalidatePlotDateRow,
+    ShowPlotDatePicker,
+    Today);
+```
+
+Facade preserved on [`RibbonStateService`](src/GanttCreator.AddIn/RibbonStateService.cs:41) with identical signatures, each a one-line delegation: [`SetPlotStartAuto(bool)`](src/GanttCreator.AddIn/RibbonStateService.cs:689), [`SetPlotFinishAuto(bool)`](src/GanttCreator.AddIn/RibbonStateService.cs:791), [`SetPlotStartDate(string)`](src/GanttCreator.AddIn/RibbonStateService.cs:968), [`SetPlotFinishDate(string)`](src/GanttCreator.AddIn/RibbonStateService.cs:1164), [`PickPlotStartDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:879), [`PickPlotFinishDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:882), [`TogglePlotStartAuto()`](src/GanttCreator.AddIn/RibbonStateService.cs:772), [`TogglePlotFinishAuto()`](src/GanttCreator.AddIn/RibbonStateService.cs:865). [`ShowPlotDatePicker()`](src/GanttCreator.AddIn/RibbonStateService.cs:875) and [`Today()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:594) stay on the host as the virtual seams. [`InvalidatePlotDateRow()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:77) stays on the host. Deleted from the host: the five bodies, [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:897), and the two `TryAcceptExplicit*` wrappers.
+
+Ordering preserved verbatim, because the bodies move unchanged apart from the mechanical renames `_state` → `_getState()` / `_setState(...)`, `PresentWarning` → `_presentWarning`, `TryPersistPlotRange()` → `_persistPlotRange()`, `InvalidatePlotDateRow(row)` → `_invalidatePlotDateRow(row)`, `ShowPlotDatePicker(request)` → `_showPlotDatePicker(request)`, `Today()` → `_today()`: parse → inversion check → state commit → persist → restore-on-refusal → invalidate. The picker path still commits through the extracted [`SetPlotStartDate(string)`](src/GanttCreator.AddIn/RibbonStateService.cs:968) / [`SetPlotFinishDate(string)`](src/GanttCreator.AddIn/RibbonStateService.cs:1164), so parse, inversion, persistence and scheduling remain one path.
+
+STA/threading: unchanged. The extracted type is called only from ribbon callbacks on Excel's STA/main thread; [`PlotDatePickerForm.Show()`](src/GanttCreator.AddIn/RibbonStateService.cs:876) still runs modally on the calling thread through the delegate. No `Task.Run`, no async, no new thread anywhere in the design.
+
+#### Steps
+
+| Step | Change | Proof |
+|---|---|---|
+| 1 | Pin: run the AddIn date suites before any move — [`RibbonStatePlotTests`](tests/GanttCreator.AddIn.Tests/RibbonStatePlotTests.cs:20), [`PlotDatePickerTests`](tests/GanttCreator.AddIn.Tests/PlotDatePickerTests.cs:26) (its `PickService` overrides both virtual seams), [`PlotRangeWarningTests`](tests/GanttCreator.AddIn.Tests/PlotRangeWarningTests.cs:51), date facts in [`GanttRibbonChartTests`](tests/GanttCreator.AddIn.Tests/GanttRibbonChartTests.cs:785) | All green at the pre-move count |
+| 2 | Create [`RibbonPlotDates.cs`](src/GanttCreator.AddIn/RibbonPlotDates.cs:1) with the moved [`PlotDateRow`](src/GanttCreator.AddIn/RibbonStateService.State.cs:57) enum and the six bodies verbatim (mechanical renames only, listed above) | Compiles against the new constructor; host bodies still present and still called |
+| 3 | Rewire the host: construct `_plotDates` with method groups, replace the six bodies + [`PickPlotDate()`](src/GanttCreator.AddIn/RibbonStateService.cs:897) + the two wrappers with facade delegations, delete the nested enum | Same suites; `PickService` facts prove virtual dispatch through the delegates |
+| 4 | Guard/re-measure: [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1); re-measure LOC/types | AddIn suite + architecture suite |
+
+#### Blast radius
+
+Production callers of the setters are only the ribbon callbacks in [`GanttRibbon.Callbacks.cs`](src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:372) — [`OnPlotStartAutoClick()`](src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:361), [`OnPlotFinishAutoClick()`](src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:387), [`OnPlotStartDateChange()`](src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:412), [`OnPlotFinishDateChange()`](src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:437), [`OnPlotStartCalendarClick()`](src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:2100), [`OnPlotFinishCalendarClick()`](src/GanttCreator.AddIn/GanttRibbon.Callbacks.cs:2123) — all through the unchanged facade, so zero caller edits. Test callers (71 hits across [`RibbonStatePlotTests`](tests/GanttCreator.AddIn.Tests/RibbonStatePlotTests.cs:38), [`PlotDatePickerTests`](tests/GanttCreator.AddIn.Tests/PlotDatePickerTests.cs:26), [`PlotRangeWarningTests`](tests/GanttCreator.AddIn.Tests/PlotRangeWarningTests.cs:51), [`GanttRibbonChartTests`](tests/GanttCreator.AddIn.Tests/GanttRibbonChartTests.cs:785)) also go through the facade; the only test-surface risk is the two virtual overrides, pinned in step 1. Projects: AddIn only. Schema/public-API impact: none ([`RibbonStateService`](src/GanttCreator.AddIn/RibbonStateService.cs:41) is `internal`).
+
+#### Risks
+
+- Capturing a value instead of a method group for [`ShowPlotDatePicker()`](src/GanttCreator.AddIn/RibbonStateService.cs:875) / [`Today()`](src/GanttCreator.AddIn/RibbonStateService.State.cs:594) / [`PresentWarning()`](src/GanttCreator.AddIn/RibbonStateService.cs:1064) would silently break test overrides and [`SetWarningPresenter()`](src/GanttCreator.AddIn/RibbonStateService.cs:390). Mitigation: method groups only, as written above; step 1's `PickService` facts fail loudly if dispatch is lost.
+- Persist-before-commit or commit-before-inversion reordering would change behaviour. Mitigation: bodies move verbatim; the rename list above is the only permitted edit.
+- The enum move touches [`RibbonStateService.State.cs`](src/GanttCreator.AddIn/RibbonStateService.State.cs:57) references. Mitigation: verified above that all 18 [`PlotDateRow`](src/GanttCreator.AddIn/RibbonStateService.State.cs:57) hits are inside the two partial files.
+
+#### Re-measure target
+
+[`RibbonStateService.cs`](src/GanttCreator.AddIn/RibbonStateService.cs:41): 1,464 LOC → <1,150 LOC. [`RibbonStateService.State.cs`](src/GanttCreator.AddIn/RibbonStateService.State.cs:9): 2,142 LOC → <2,135 LOC (enum only). Group: 3,604 LOC → <3,300 LOC. New [`RibbonPlotDates.cs`](src/GanttCreator.AddIn/RibbonPlotDates.cs:1): ~420 LOC, 2 types. Types/file: main 2 → 2, State 4 → 3 (enum leaves).
+
+### C2 slice 2 — trace publication extraction: DESIGN-READY (trace block only)
+
+#### Assessment of what remains in [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46) at 1,797 LOC
+
+[`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) is a ~826-line pipeline (Steps 1–13) with locals threaded through every step, early `return Refuse(...)` / `return RefuseAfterWrites(...)` exits, and `Stopwatch.GetTimestamp()` captures interleaved at [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:326) and throughout. Extracting any pipeline phase from it would require threading that local set plus the refusal outcome plus the timestamp set — not a move, and explicitly not designed here. The tail helpers after [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) split into three groups:
+
+| Block | Lines | Verdict |
+|---|---|---|
+| Trace publication: [`TraceRefreshSummary()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1181), [`TraceRefreshPhases()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1248), [`IdSample()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1272), [`TraceReconcileResult()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1302), [`ElapsedMs()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1328), [`TraceSceneWarnings()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1358) | ~241 incl. docs | DESIGN-READY: pure formatting over passed-in facts; no port calls, no mutation, no timestamp taken inside (only [`ElapsedMs()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1328) arithmetic on passed longs) |
+| Refusal mapping: [`Refuse()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1669), [`OneLine()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1687), [`RefuseAfterWrites()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1725), both [`Describe()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1751) overloads | ~130 incl. docs | DEFER in this slice: slice 1 deliberately kept refusal mapping in the orchestrator; it is moveable later as its own step if a touching change needs it. Not bundled here (one concern per commit) |
+| Validation reporting: [`ReportValidation()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1578), [`ResolveColumnIndex()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1656), [`_rowLevelIssueCodes`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1549), [`MergeDurationWarnings()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1497), [`ProjectTypeTexts()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1452), [`SettingHidesEveryColumn()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1410) | ~260 incl. docs | DEFER: [`ReportValidation()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1578) drives the mutating [`IRowWarningHighlighter`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1582) port, so extraction needs architecture classification work, not just a move. The static helpers are moveable but splitting them from their caller buys nothing this slice |
+
+#### Extracted type (declarations)
+
+New file [`src/GanttCreator.Office/GanttRefreshTracePublication.cs`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:1), following [`GanttRefreshPreMutationWrites`](src/GanttCreator.Office/GanttRefreshPreMutationWrites.cs:7):
+
+```csharp
+internal sealed class GanttRefreshTracePublication
+{
+    internal GanttRefreshTracePublication(Action<string>? trace, bool useDeltaCache);
+
+    internal void TraceRefreshSummary(
+        List<OfficeShapeRequest> desired,
+        ShapeDeltaSnapshot? previousSnapshot,
+        OutlineGroupOutcome outline,
+        int rowHeightsWritten,
+        int gridRowCount);
+    internal void TraceRefreshPhases(
+        ShapeReconcileOutcome reconcile,
+        IReadOnlyDictionary<string, string> settings,
+        PhaseTimings timings);
+    internal void TraceReconcileResult(
+        ShapeReconcileOutcome reconcile,
+        int desiredCount,
+        RefreshTimings timings);
+    internal void TraceSceneWarnings(IReadOnlyList<SceneWarning> warnings);
+}
+```
+
+Constructor facts are both immutable for the orchestrator's life: [`_trace`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:191) is `readonly` from `options?.Trace`, and [`_useDeltaCache`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:163) is `readonly` from `options?.UseDeltaCache ?? true` — capturing them by value at construction cannot go stale, unlike the mutable presenters in C3. The [`_splitterBandRoleSuffix`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:200) constant moves into the extracted type as a private const (its only use is [`TraceRefreshSummary()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1181)). [`IdSample()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1272) and [`ElapsedMs()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1328) move as private statics; [`ElapsedMs()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1328) has no other caller in the file. Each method keeps its verbatim `if (_trace is null) return;` guard and its exact format strings, invariant culture included.
+
+Host changes: one field beside [`_preMutationWrites`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:69) — `private readonly GanttRefreshTracePublication _tracePublication = new(options?.Trace, options?.UseDeltaCache ?? true);` — and four call-site prefixes: [`TraceSceneWarnings()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:871), [`TraceRefreshSummary()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1014), [`TraceReconcileResult()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1040), [`TraceRefreshPhases()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1057). The host keeps its own [`TraceRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1333) for the remaining direct call sites in [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) and [`ReportValidation()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1643). [`IGanttRefreshOrchestrator`](src/GanttCreator.Office/IGanttRefreshOrchestrator.cs:292) unchanged; pipeline order, short-circuits and every timestamp capture point in [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) unchanged.
+
+#### Steps
+
+| Step | Change | Proof |
+|---|---|---|
+| 1 | Pin: [`GanttRefreshOrchestratorTests`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.cs:24) + [`GanttRefreshOrchestratorTests.Pipeline`](tests/GanttCreator.Office.ContractTests/GanttRefreshOrchestratorTests.Pipeline.cs:5) green (88/88 at slice 1) | Pre-move count recorded |
+| 2 | Create [`GanttRefreshTracePublication.cs`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:1) with the six members verbatim; rewire the four call sites; delete the old block | Same suites; trace-line assertions unchanged |
+| 3 | Guard/re-measure: architecture suite ([`RefreshOrchestratorAuthorityTests`](tests/GanttCreator.Architecture.Tests/RefreshOrchestratorAuthorityTests.cs:36) restricts only factory/reconciler callers — the new type calls neither, so no registry change is expected; if the source-classification gate requires an entry for the new file, add it read-only in the same commit); [`scripts/verify-quick.ps1`](scripts/verify-quick.ps1:1) | Architecture + contract suites |
+
+#### Blast radius
+
+One production construction site pattern (field initializer, mirroring [`_preMutationWrites`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:69)); four private call sites; zero caller edits outside [`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46). No test references the four method names (verified by search). Projects: Office only. Schema/public-API impact: none.
+
+#### Risks
+
+- Format-string drift would change log lines that tests assert. Mitigation: verbatim move; step 1 pin.
+- A new Office source file may trip the every-file-classified architecture gate. Mitigation: step 3 names the same-commit read-only registration if required; the type performs no mutation shape (it invokes only the trace `Action` and the static [`ShapeDeltaCache.Signature()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:1205) read).
+
+#### Re-measure target
+
+[`GanttRefreshOrchestrator.cs`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:46): 1,797 LOC / 1 type → <1,600 LOC / 1 type (expected ~1,560). New [`GanttRefreshTracePublication.cs`](src/GanttCreator.Office/GanttRefreshTracePublication.cs:1): ~250 LOC, 1 type.
+
+### Live gate — [`scripts/verify-office.ps1`](scripts/verify-office.ps1:1) prerequisites (read, not run)
+
+What it needs, precisely:
+
+- **Shell and build:** PowerShell 7 (`#requires -Version 7` at [`verify-office.ps1`](scripts/verify-office.ps1:1)); a prior restore, because the build step is `dotnet build --no-restore -warnaserror` at [`verify-office.ps1`](scripts/verify-office.ps1:483); discovery via `dotnet test --list-tests` at [`verify-office.ps1`](scripts/verify-office.ps1:491), failing closed with exit 6 when no tests list at [`verify-office.ps1`](scripts/verify-office.ps1:519).
+- **Office install:** a real Microsoft 365 x64 install, proven by the ClickToRun registry key at [`verify-office.ps1`](scripts/verify-office.ps1:425); absent key exits 2 at [`verify-office.ps1`](scripts/verify-office.ps1:433). The synopsis names the self-hosted runner host per [`ADR-0001`](docs/adr/0001-self-hosted-office-runner.md:6): this machine is that runner, and the gate is excluded from the routine gates by design.
+- **Interactive session:** the tests launch real Excel/PowerPoint COM in-process (the fixture comment at [`verify-office.ps1`](scripts/verify-office.ps1:627)); COM Office automation requires an interactive logged-on desktop session. Nothing in the script creates or checks a session — a Session-0/service context will fail or hang inside the fixtures, not at a script guard.
+- **Excel/PowerPoint instance state:** pre-existing user-owned `EXCEL`/`POWERPNT` processes are snapshotted at [`verify-office.ps1`](scripts/verify-office.ps1:465) and are never killed — the sweep kills only harness-owned processes proven by recorded PID **and** start time at [`verify-office.ps1`](scripts/verify-office.ps1:364), with parentage as fallback at [`verify-office.ps1`](scripts/verify-office.ps1:385). But "not killed" is not "unaffected": a user PowerPoint open during the run makes the zero-deck attach tests attach to the user's deck and fail (recorded in [`docs/STATUS.md`](docs/STATUS.md:1) R8.8 close-out), and a user Excel holding the packed XLL blocks the build's pack step — the preflight sweep at [`verify-office.ps1`](scripts/verify-office.ps1:454) clears only the previous run's recorded harness processes, never the user's.
+- **Duration:** default deadline 900 s per shard at [`verify-office.ps1`](scripts/verify-office.ps1:100) (smoke subset 420 s at [`verify-office.ps1`](scripts/verify-office.ps1:196)), plus build and discovery time. Observed green runs measure ~741 s of test time (12 m 14 s) at [`verify-office.ps1`](scripts/verify-office.ps1:95); budget ~15–20 minutes end to end, and a timeout kills the owned test tree at [`verify-office.ps1`](scripts/verify-office.ps1:636).
+- **Side effects:** creates/overwrites `scripts/_artifacts/office-evidence/` (owned-PID manifest, forced-kill log, archived `.trx` per verdict path at [`verify-office.ps1`](scripts/verify-office.ps1:204)) and `scripts/_artifacts/verify-office.txt`; deletes stale trx/manifest files before each shard; sets `GANTTCREATOR_OWNED_PIDS_PATH` / `GANTTCREATOR_FORCED_KILLS_PATH` for its child processes; launches and force-kills harness-owned Excel/PowerPoint processes (`taskkill /T /F` at [`verify-office.ps1`](scripts/verify-office.ps1:368)); the tests themselves seize the clipboard and open real workbooks. It never saves a user workbook and never kills a user-owned Office process.
+
+**Verdict: unattended-safe — N** for a dev machine in active use. It is safe to run unattended only under all of: interactive logged-on session, no user `EXCEL.EXE`/`POWERPNT.EXE` running (or none holding the packed XLL / a deck the attach tests would find), machine otherwise idle for ~15–20 minutes, and no modal host dialog pending. Code mode instruction: do not fire it-and-forget during interactive work; run it as a deliberate idle-session gate (or `-Smoke` for the ~3.5-minute subset), and record `Not run` with that reason otherwise. This matches the standing record in [`docs/STATUS.md`](docs/STATUS.md:1): the live gate remains owed to a human host for Candidates 4, 5, 6 and 9.
+
+### Continuation sequence
+
+1. C3 date setters (above) — one `refactor:` commit, AddIn only, no live gate needed (host-free suites pin both virtual seams).
+2. C2 slice 2 trace publication — one `refactor:` commit, Office only, contract + architecture suites; live gate not required for a formatting-only move, but the already-owed live gate for Candidates 4/5/6/9 remains owed regardless.
+3. Re-measure both files and record before/after in [`docs/STATUS.md`](docs/STATUS.md:1) per [`AGENTS.md`](AGENTS.md:1).
+
+Deferred explicitly: C2 refusal-mapping and validation-reporting extractions, and any [`RunRefresh()`](src/GanttCreator.Office/GanttRefreshOrchestrator.cs:324) phase split — each needs its own touching change or classification decision, not a number-driven slice.
