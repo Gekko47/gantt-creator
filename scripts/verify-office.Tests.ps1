@@ -18,6 +18,15 @@ Describe 'verify-office.ps1' {
 if "%VERIFY_OFFICE_STUB_BEHAVIOR%"=="hang" (
   powershell -NoProfile -Command "Start-Sleep -Seconds 10"
 )
+if "%VERIFY_OFFICE_STUB_BEHAVIOR%"=="hang-first" goto hang_first_check
+goto stub_pass
+:hang_first_check
+echo %* | findstr /C:"list-tests" >nul
+if not errorlevel 1 goto stub_pass
+if exist "%VERIFY_OFFICE_STUB_COUNTER%" goto stub_pass
+echo x> "%VERIFY_OFFICE_STUB_COUNTER%"
+powershell -NoProfile -Command "Start-Sleep -Seconds 10"
+:stub_pass
 rem A real run WRITES its trx. VERIFY_OFFICE_STUB_TRX names where, so a test can model
 rem "this run produced results" instead of pre-creating a stale file that the harness
 rem would then archive as if it came from this run.
@@ -320,7 +329,9 @@ exit /b 0
         $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
         $codeOnly | Should -Match '\$effectiveDeadlineSeconds = if \(\$Smoke -and -not \$PSBoundParameters\.ContainsKey\(''DeadlineSeconds''\)\) \{ 420 \}'
         $codeOnly | Should -Match 'Log "Deadline: \$effectiveDeadlineSeconds s"'
-        $codeOnly | Should -Match '\[int\]\(\$effectiveDeadlineSeconds / \$effectiveShardCount\)'
+        # The total-divided-by-count expression is scoped to the RoundRobin/single path by the
+        # 'does not divide the total deadline in the isolated branch' fact below; it must not be
+        # the smoke path's deadline any more (isolated smoke collapses to one 420 s shard).
     }
 
     It 'fails the gate when a shard ran a test that discovery did not list' {
@@ -352,6 +363,9 @@ exit /b 0
         $raw = Get-Content -LiteralPath $script:scriptPath -Raw
         $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
         $codeOnly | Should -Match 'shard \{0\}: exit \{1\} after'
+        # Label format (PowerPoint-isolated sharding): the shard label, not the index, is logged.
+        $codeOnly | Should -Match '-f \$label, \$testProc\.ExitCode'
+        $codeOnly | Should -Match 'shard summary:'
         $codeOnly | Should -Match 'coverage: all \$\(\$listedTestNames\.Count\)'
         $codeOnly | Should -Not -Match 'coverage: all \$\(\$listedTests\.Count\)'
     }
@@ -498,6 +512,103 @@ exit /b 0
         $codeOnly | Should -Not -Match 'survived the test run and had to be killed'
     }
 
+    It 'pins the PowerPoint shard class list to the six driving classes' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $codeOnly | Should -Match '\$powerPointClasses\s*=\s*@\('
+        foreach ($name in @('PowerPointTargetDecisionIntegrationTests','PowerPointTransferFailureIntegrationTests','PowerPointPasteSpecialIntegrationTests','SendToPowerPointIntegrationTests','CopyAfterDeleteSpikeIntegrationTests','ExportCrashRecoveryMatrixTests')) {
+            $codeOnly | Should -Match ([regex]::Escape($name))
+        }
+    }
+
+    It 'assigns listed classes to the powerpoint shard and every other discovered class to the excel shard' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $codeOnly | Should -Match '\$powerPointClasses -contains \$_'
+        $codeOnly | Should -Match '''powerpoint'''
+        $codeOnly | Should -Match '''excel'''
+    }
+
+    It 'keeps round-robin modulo partitioning only in the RoundRobin branch' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        ([regex]::Matches($codeOnly, '% \$effectiveShardCount -eq \$shard')).Count | Should -Be 1
+        $rrIndex = $codeOnly.IndexOf("`$ShardMode -eq 'RoundRobin'")
+        $modIndex = $codeOnly.IndexOf('% $effectiveShardCount -eq $shard')
+        $rrIndex | Should -BeGreaterThan 0
+        $modIndex | Should -BeGreaterThan $rrIndex
+        ($modIndex - $rrIndex) | Should -BeLessThan 600
+        # Positive control: a modulo with no RoundRobin scoping must not satisfy the scoping assertion.
+        $flagged = "`$x = @(`$gateClasses | Where-Object { (`$gateClasses.IndexOf(`$_)) % `$effectiveShardCount -eq `$shard })`n"
+        $flagged | Should -Not -Match 'ShardMode -eq ''RoundRobin''[\s\S]{0,600}% \$effectiveShardCount'
+    }
+
+    It 'defaults to PowerPointIsolated with two shards and 900 s per-shard deadlines' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $codeOnly | Should -Match "ValidateSet\('RoundRobin', 'PowerPointIsolated'\)"
+        $codeOnly | Should -Match '\[string\]\$ShardMode = ''PowerPointIsolated'''
+        $codeOnly | Should -Match '\[int\]\$ShardCount = 2'
+        $codeOnly | Should -Match '\[int\]\$ExcelDeadlineSeconds = 900'
+        $codeOnly | Should -Match '\[int\]\$PowerPointDeadlineSeconds = 900'
+    }
+
+    It 'rejects PowerPointIsolated with a shard count above two' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $codeOnly | Should -Match 'PowerPointIsolated.*exactly two shards'
+        $codeOnly | Should -Match 'exit 2'
+    }
+
+    It 'does not divide the total deadline in the isolated branch' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        ([regex]::Matches($codeOnly, '\[int\]\(\$effectiveDeadlineSeconds / \$effectiveShardCount\)')).Count | Should -Be 1
+        $codeOnly | Should -Match '\$ExcelDeadlineSeconds'
+        $codeOnly | Should -Match '\$PowerPointDeadlineSeconds'
+    }
+
+    It 'names per-shard artifacts with the run stamp and shard label' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $codeOnly | Should -Match 'office-\$runStamp-\$label\.trx'
+        $codeOnly | Should -Match 'owned-office-pids-\$runStamp-\$label\.json'
+        $codeOnly | Should -Match 'office-forced-kills-\$runStamp-\$label\.log'
+        $codeOnly | Should -Not -Match 'office-shard-\$shard'
+        $flagged = "`$trxName = `"office-shard-`$shard.trx`"`n"
+        $flagged | Should -Match 'office-shard-\$shard'
+    }
+
+    It 'keeps the legacy single-shard category filter for ShardCount 1' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $codeOnly | Should -Match '\$effectiveShardCount -eq 1'
+        $codeOnly | Should -Match '\$filterText = \$categoryFilter'
+    }
+
+    It 'every OfficeIntegration class that drives PowerPoint is in the shard list' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $testRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'tests\GanttCreator.Office.IntegrationTests'
+        $driving = @()
+        foreach ($file in @(Get-ChildItem -LiteralPath $testRoot -Filter '*.cs')) {
+            if ($file.Name -in @('PowerPointTransferSoakIntegrationTests.cs','PowerPointFixtureTests.cs','PowerPointFixture.cs')) { continue }
+            $content = Get-Content -LiteralPath $file.FullName -Raw
+            if ($content -match 'new\s+PowerPointFixture|PowerPointFixture\s+\w+\s*=\s*new|new\s+PowerPointTransferAdapter|PowerPointTransferAdapter\s+\w+\s*=\s*new') {
+                $driving += [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+            }
+        }
+        @($driving | Sort-Object) | Should -Be @('CopyAfterDeleteSpikeIntegrationTests','ExportCrashRecoveryMatrixTests','PowerPointPasteSpecialIntegrationTests','PowerPointTargetDecisionIntegrationTests','PowerPointTransferFailureIntegrationTests','SendToPowerPointIntegrationTests')
+        foreach ($name in $driving) { $codeOnly | Should -Match ([regex]::Escape($name)) }
+    }
+
+    It 'collapses to one shard when a side of the partition is empty' {
+        $raw = Get-Content -LiteralPath $script:scriptPath -Raw
+        $codeOnly = $raw -replace '(?m)^\s*#.*$', ''
+        $codeOnly | Should -Match 'collapsed to one shard'
+        $codeOnly | Should -Match 'WARN:.*collapsed'
+    }
+
     Context 'watchdog deadline (isolated harness)' {
         BeforeEach {
             # Registry/build steps would run for real, so strip them and point
@@ -549,6 +660,18 @@ exit /b 0
             )
             $script:harnessScript = Join-Path $script:harnessScripts 'verify-office.ps1'
             $body | Set-Content -LiteralPath $script:harnessScript -Encoding utf8NoBOM
+            # Isolated-shard variant builder: forces the discovery else-branch with a fake
+            # $gateClasses list and patches the coverage proof out in the harness copy only.
+            $script:NewIsolatedHarnessScript = {
+                param([string]$GateClassesLiteral, [string]$Name)
+                $variant = Get-Content -LiteralPath $script:harnessScript -Raw
+                $variant = $variant.Replace('if ($listedTests.Count -eq 0) {', 'if ($false) {')
+                $variant = $variant.Replace('$gateClasses = @($listedTests', "`$gateClasses = @($GateClassesLiteral) #")
+                $variant = $variant.Replace('if ($gateClasses.Count -gt 0) {', 'if ($false) {')
+                $path = Join-Path $script:harnessScripts $Name
+                $variant | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+                return $path
+            }
         }
 
         AfterEach {
@@ -634,13 +757,14 @@ exit /b 0
         }
 
         It 'runs the smoke subset under its own bound when -Smoke is passed (positive control)' {
-            # End-to-end: the stub path still exercises the script's own category label and
-            # deadline derivation, which is where a wrong default would show.
+            # End-to-end via the isolated variant with excel-only fake classes: smoke has no
+            # PowerPoint class, so PowerPointIsolated must collapse to one 420 s shard.
+            $variantScript = & $script:NewIsolatedHarnessScript -GateClassesLiteral "'ExcelOnlyTests','OtherExcelTests'" -Name 'verify-office-smoke.ps1'
             $outFile = Join-Path $script:harnessRoot 'out.txt'
             $errFile = Join-Path $script:harnessRoot 'err.txt'
             $sep = [System.IO.Path]::PathSeparator
             $proc = Start-Process -FilePath pwsh -ArgumentList @(
-                '-NoProfile', '-File', $script:harnessScript,
+                '-NoProfile', '-File', $variantScript,
                 '-Smoke'
             ) -NoNewWindow -Wait -PassThru `
                 -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
@@ -650,6 +774,47 @@ exit /b 0
             $output | Should -Match 'test OfficeSmoke in 1 shard\(s\)'
             $output | Should -Match 'Deadline: 420 s'
             $output | Should -Not -Match 'Deadline: 780 s'
+            $output | Should -Match 'collapsed to one shard'
+            $output | Should -Match 'verify-office: PASS'
+        }
+
+        It 'attempts the second shard after the first times out under PowerPointIsolated' {
+            $variantScript = & $script:NewIsolatedHarnessScript -GateClassesLiteral "'ExcelOnlyTests','PowerPointTargetDecisionIntegrationTests'" -Name 'verify-office-isolated.ps1'
+            $outFile = Join-Path $script:harnessRoot 'out.txt'
+            $errFile = Join-Path $script:harnessRoot 'err.txt'
+            $counter = Join-Path $script:harnessRoot 'stub-counter.txt'
+            $sep = [System.IO.Path]::PathSeparator
+            $proc = Start-Process -FilePath pwsh -ArgumentList @(
+                '-NoProfile', '-File', $variantScript,
+                '-ShardMode', 'PowerPointIsolated', '-ShardCount', '2', '-DeadlineSeconds', '2'
+            ) -NoNewWindow -Wait -PassThru `
+                -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
+                -Environment @{ VERIFY_OFFICE_STUB_BEHAVIOR = 'hang-first'; VERIFY_OFFICE_STUB_COUNTER = $counter; PATH = ($script:stubDir + $sep + $env:PATH) }
+            $output = (Get-Content -LiteralPath $outFile -Raw) + (Get-Content -LiteralPath $errFile -Raw)
+            $proc.ExitCode | Should -Be 124
+            $output | Should -Match 'shard excel:'
+            $output | Should -Match 'shard powerpoint:'
+            $output | Should -Match 'TIMEOUT'
+        }
+
+        It 'collapses to a single shard when no PowerPoint class is discovered' {
+            $variantScript = & $script:NewIsolatedHarnessScript -GateClassesLiteral "'ExcelOnlyTests','OtherExcelTests'" -Name 'verify-office-collapse.ps1'
+            $outFile = Join-Path $script:harnessRoot 'out.txt'
+            $errFile = Join-Path $script:harnessRoot 'err.txt'
+            $sep = [System.IO.Path]::PathSeparator
+            $proc = Start-Process -FilePath pwsh -ArgumentList @(
+                '-NoProfile', '-File', $variantScript,
+                '-ShardMode', 'PowerPointIsolated', '-ShardCount', '2', '-DeadlineSeconds', '60'
+            ) -NoNewWindow -Wait -PassThru `
+                -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
+                -Environment @{ VERIFY_OFFICE_STUB_BEHAVIOR = 'pass'; PATH = ($script:stubDir + $sep + $env:PATH) }
+            $output = (Get-Content -LiteralPath $outFile -Raw) + (Get-Content -LiteralPath $errFile -Raw)
+            $proc.ExitCode | Should -Be 0
+            $output | Should -Match 'collapsed to one shard'
+            $output | Should -Match 'test OfficeIntegration in 1 shard\(s\)'
+            $output | Should -Not -Match 'shard powerpoint:'
+            ([regex]::Matches($output, 'class\(es\), deadline')).Count | Should -Be 1
+            $output | Should -Match 'verify-office: PASS'
         }
 
         It 'archives the per-run trx before the verdict (positive control)' {

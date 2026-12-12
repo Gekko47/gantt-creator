@@ -34,17 +34,26 @@ param(
     # that finishes keeps its own trx. Each shard is a fresh test host, which is also what
     # lets a finished shard close cleanly instead of being taken down with the run.
     #
-    # DEFAULT 1, and the reason is measured. Shards are now selected with self-contained
+    # DEFAULT 2 in PowerPointIsolated mode (changed 2026-12-12 on the measurement in
+    # plans/powerpoint-test-duration-diagnosis.md: the single 900 s shard timed out twice
+    # because the suite grew to 137 tests in 44 classes and the PowerPoint host adds ~57 s
+    # per lump, 0-4 per run). Shards are selected with self-contained
     # `Category=OfficeIntegration&FullyQualifiedName~Class` terms, because VSTest's filter
     # grammar has no grouping (`Category=...&(A|B|C)` ran 82 of 106 while every shard exited 0,
     # 2026-11-25) and a bare OR list matches by substring (a rehearsal split ran 143 tests
     # against the gate's 103, including the excluded TransferSoak body). The coverage check
-    # now fails on either direction, so an under- or over-wide partition cannot pass silently.
-    # The default still stays 1 until a multi-shard run is MEASURED to be faster: the 68-body
-    # run shows a position effect (mean 2.7 s over the first half, 6.7 s over the second), but
-    # nothing yet shows that splitting removes it.
+    # fails on either direction, so an under- or over-wide partition cannot pass silently.
+    # Legacy single-shard is `-ShardMode RoundRobin -ShardCount 1`; round-robin multi-shard
+    # remains the fallback partition. Shards always run sequentially, never in parallel:
+    # one interactive session, STA COM, and the clipboard is a single shared resource.
+    [ValidateSet('RoundRobin', 'PowerPointIsolated')]
+    [string]$ShardMode = 'PowerPointIsolated',
     [ValidateRange(1, 8)]
-    [int]$ShardCount = 1,
+    [int]$ShardCount = 2,
+    # Per-shard deadlines for PowerPointIsolated mode (900 s each, 1800 s total budget).
+    # An explicitly bound -DeadlineSeconds overrides both shards uniformly in isolated mode.
+    [int]$ExcelDeadlineSeconds = 900,
+    [int]$PowerPointDeadlineSeconds = 900,
     # Discovery normally proves the gate ran what it claims: every listed test must run, and nothing
     # else may. When the host cannot list its tests -- a wedged Excel, a test host that refuses to
     # start, a changed `--list-tests` banner -- that proof cannot run, and a gate that cannot prove
@@ -97,6 +106,13 @@ param(
     # bisect and the remaining ~61 s lump moves between PowerPoint bodies run to run, so
     # keep 900 s; one more such lump still fits. Do not raise this number again without a
     # fresh measurement.
+    #
+    # SHARDED 2026-12-12 (plans/powerpoint-test-duration-diagnosis.md): the suite grew to
+    # 137 tests in 44 classes; the zero-lump baseline is ~833 s and each PowerPoint lump
+    # adds ~57 s (0-4 observed), so a single 900 s shard fails on lump-heavy runs. The
+    # default is now two sequential PowerPoint-isolated shards (excel ~591 s, powerpoint
+    # 241 s zero-lump to 469 s at 4 lumps), 900 s each. Revisit triggers: PowerPoint shard
+    # >600 s in two consecutive runs, any PowerPoint timeout, or Excel shard >750 s sustained.
     [int]$DeadlineSeconds = 900,
     # Ratchet on the forced-exit signal. What the number MEANS was corrected on
     # 2026-11-18 by a body bisect, and what is GATED was corrected earlier the same
@@ -191,6 +207,18 @@ $report = Join-Path $artifacts 'verify-office.txt'
 # wearing the proof's own verdict.
 $categoryFilter = if ($Smoke) { 'Category=OfficeSmoke' } else { 'Category=OfficeIntegration' }
 $categoryLabel  = if ($Smoke) { 'OfficeSmoke' } else { 'OfficeIntegration' }
+# The six whole classes that drive a real PowerPoint host (verified 2026-12-12 against
+# source: each instantiates PowerPointFixture or constructs PowerPointTransferAdapter).
+# The drift gate in scripts/verify-office.Tests.ps1 fails verify-quick when a new
+# PowerPoint-driving class appears without being added here.
+$powerPointClasses = @(
+    'PowerPointTargetDecisionIntegrationTests',
+    'PowerPointTransferFailureIntegrationTests',
+    'PowerPointPasteSpecialIntegrationTests',
+    'SendToPowerPointIntegrationTests',
+    'CopyAfterDeleteSpikeIntegrationTests',
+    'ExportCrashRecoveryMatrixTests'
+)
 # The smoke subset's bound is the plan's 420 s; an explicit -DeadlineSeconds still wins, because
 # the diagnostic runs need to widen or shorten the bound deliberately.
 $effectiveDeadlineSeconds = if ($Smoke -and -not $PSBoundParameters.ContainsKey('DeadlineSeconds')) { 420 } else { $DeadlineSeconds }
@@ -420,6 +448,11 @@ Log "Solution: $Solution"
 Log "Configuration: $Configuration"
 Log "Deadline: $effectiveDeadlineSeconds s"
 
+if ($ShardMode -eq 'PowerPointIsolated' -and $ShardCount -gt 2) {
+    Log "FAIL: -ShardMode PowerPointIsolated supports exactly two shards; use -ShardMode RoundRobin for more than 2 shards, or -ShardCount 2 for isolation."
+    exit 2
+}
+
 # Record the actual Office build. Per docs/adr/0001 this is the
 # self-hosted runner's Microsoft 365 install.
 $cfg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue
@@ -483,8 +516,6 @@ Log 'build Release -warnaserror'
 dotnet build $Solution -c $Configuration --no-restore -warnaserror
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Log "test $categoryLabel in $ShardCount shard(s) (per-shard external watchdog; blame collector omitted per L12)"
-
 # Discover the gate's tests from the test host before running them, so the shard
 # partition below covers every class the trait selects. A class added later is inside
 # a shard by construction; nothing has to remember to add it to a table here.
@@ -524,15 +555,67 @@ if ($listedTests.Count -eq 0) {
     Log 'WARN: discovery was unavailable and -AllowUnprovenDiscovery was passed; running one unsharded pass with NO coverage proof.'
 } else {
     $gateClasses = @($listedTests | ForEach-Object { ($_ -split '\.')[-2] } | Sort-Object -Unique)
-    $effectiveShardCount = $ShardCount
     Log "gate discovered $($listedTestNames.Count) test(s) in $($gateClasses.Count) class(es)"
 }
 
+# Shard plan, built once from the discovered classes. PowerPointIsolated assigns listed
+# classes to the powerpoint shard and every other discovered class to the excel shard
+# (excel first, powerpoint second); an empty side collapses to one shard. RoundRobin is
+# the legacy modulo partition. The coverage proof below remains the authoritative check
+# that the union is exact and disjoint.
+$runStamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
+$powerPointDiscovered = @($gateClasses | Where-Object { $powerPointClasses -contains $_ })
+$excelDiscovered = @($gateClasses | Where-Object { $powerPointClasses -notcontains $_ })
+$shardPlan = @()
+$isIsolatedPlan = $false
+if ($gateClasses.Count -eq 0) {
+    $effectiveShardCount = 1
+    $shardPlan = @([pscustomobject]@{ Label = 'legacy'; Classes = @() })
+} elseif ($ShardCount -eq 1) {
+    $effectiveShardCount = 1
+    Log "ShardMode $ShardMode ignored because ShardCount is 1; running the legacy single shard."
+    $shardPlan = @([pscustomobject]@{ Label = 'roundrobin-0'; Classes = @($gateClasses) })
+} elseif ($ShardMode -eq 'RoundRobin') {
+    $effectiveShardCount = $ShardCount
+    for ($shard = 0; $shard -lt $effectiveShardCount; $shard++) {
+        $planClasses = @($gateClasses | Where-Object { ($gateClasses.IndexOf($_)) % $effectiveShardCount -eq $shard })
+        $shardPlan += [pscustomobject]@{ Label = "roundrobin-$shard"; Classes = $planClasses }
+    }
+} else {
+    foreach ($listedClass in $powerPointClasses) {
+        if ($gateClasses -notcontains $listedClass) {
+            Log "WARN: PowerPoint shard class '$listedClass' was not discovered; it is in neither shard."
+        }
+    }
+    foreach ($discoveredClass in $gateClasses) {
+        if ($discoveredClass -like '*PowerPoint*' -and $powerPointClasses -notcontains $discoveredClass) {
+            Log "WARN: discovered class '$discoveredClass' contains PowerPoint but is not in the PowerPoint shard list; it runs in the excel shard."
+        }
+    }
+    if ($powerPointDiscovered.Count -eq 0 -or $excelDiscovered.Count -eq 0) {
+        $effectiveShardCount = 1
+        $isIsolatedPlan = $true
+        $collapsedLabel = if ($powerPointDiscovered.Count -gt 0) { 'powerpoint' } else { 'excel' }
+        $collapsedClasses = if ($powerPointDiscovered.Count -gt 0) { $powerPointDiscovered } else { $excelDiscovered }
+        Log "WARN: PowerPointIsolated partition collapsed to one shard because one side of the partition is empty; running a single shard with the exact category filter."
+        $shardPlan = @([pscustomobject]@{ Label = $collapsedLabel; Classes = @($collapsedClasses) })
+    } else {
+        $effectiveShardCount = 2
+        $isIsolatedPlan = $true
+        $shardPlan = @(
+            [pscustomobject]@{ Label = 'excel'; Classes = @($excelDiscovered) },
+            [pscustomobject]@{ Label = 'powerpoint'; Classes = @($powerPointDiscovered) }
+        )
+    }
+}
+Log "test $categoryLabel in $effectiveShardCount shard(s) (per-shard external watchdog; blame collector omitted per L12)"
+
 $watchdogIntervalSeconds = 5
 $dotnetExe = 'dotnet'
-# A floor of 1 s, not 60: the isolated harness drives this script with a deliberately short
-# -DeadlineSeconds, and a fixed floor would make its timeout cases unreachable.
-$perShardDeadlineSeconds = [math]::Max(1, [int]($effectiveDeadlineSeconds / $effectiveShardCount))
+# The per-shard deadline is computed inside the loop: isolated shards read their own
+# parameter (or an explicitly bound -DeadlineSeconds uniformly), every other mode keeps
+# the legacy total-divided-by-count arithmetic. A floor of 1 s, not 60: the isolated
+# harness drives this script with a deliberately short -DeadlineSeconds.
 
 # Discovery itself invokes dotnet, so anything a stub (or a previous run) wrote to the two
 # signal paths before it is not this run's measurement. Reset after discovery, not only
@@ -546,9 +629,27 @@ $timedOutShards = @()
 # Sum of the test processes' own wall time, so the phase breakdown below can say how
 # much of it the fixtures account for and how much is the runner's own overhead.
 $shardElapsedMsTotal = [long]0
+$shardSummaryParts = @()
+$betweenShardStrays = 0
 
 for ($shard = 0; $shard -lt $effectiveShardCount; $shard++)
 {
+    $label = $shardPlan[$shard].Label
+    $shardClasses = @($shardPlan[$shard].Classes)
+    if ($isIsolatedPlan) {
+        if ($PSBoundParameters.ContainsKey('DeadlineSeconds')) {
+            $perShardDeadlineSeconds = [math]::Max(1, $DeadlineSeconds)
+        } elseif ($Smoke) {
+            $perShardDeadlineSeconds = $effectiveDeadlineSeconds
+        } elseif ($label -eq 'powerpoint') {
+            $perShardDeadlineSeconds = [math]::Max(1, $PowerPointDeadlineSeconds)
+        } else {
+            $perShardDeadlineSeconds = [math]::Max(1, $ExcelDeadlineSeconds)
+        }
+    } else {
+        $perShardDeadlineSeconds = [math]::Max(1, [int]($effectiveDeadlineSeconds / $effectiveShardCount))
+    }
+
     if ($gateClasses.Count -eq 0) {
         # Unsharded fallback: the legacy single pass, with the legacy paths and the legacy
         # pre-run trx removal (a stale trx must never be archived as this run's).
@@ -560,10 +661,6 @@ for ($shard = 0; $shard -lt $effectiveShardCount; $shard++)
         $shardOwnedPidPath = $ownedPidsPath
         $shardForcedKillPath = $forcedKillsPath
     } else {
-        # Round-robin over the sorted class list: deterministic, and it spreads the heavy
-        # classes rather than letting alphabetical order pile them into one shard.
-        $shardClasses = @($gateClasses | Where-Object { ($gateClasses.IndexOf($_)) % $effectiveShardCount -eq $shard })
-
         if ($effectiveShardCount -eq 1) {
             # One shard is the whole gate, so use the exact category filter. An OR list of
             # every class would also pull in tests that share a class with an
@@ -585,15 +682,11 @@ for ($shard = 0; $shard -lt $effectiveShardCount; $shard++)
                 ForEach-Object { "$categoryFilter&FullyQualifiedName~$_" }) -join '|'
         }
 
-        # Remove this shard's trx from a previous run BEFORE starting, so a take-over
-        # archive can never present an old run's results as this run's.
-        $trxName = "office-shard-$shard.trx"
-        $trxPath = Join-Path (Split-Path -Parent $PSScriptRoot) "tests/GanttCreator.Office.IntegrationTests/TestResults/$trxName"
-        if (Test-Path -LiteralPath $trxPath) { Remove-Item -LiteralPath $trxPath -Force -ErrorAction SilentlyContinue }
-
-        $shardOwnedPidPath = Join-Path $evidence "owned-office-pids-shard-$shard.json"
-        $shardForcedKillPath = Join-Path $evidence "office-forced-kills-shard-$shard.log"
-        Remove-Item -LiteralPath $shardOwnedPidPath, $shardForcedKillPath -Force -ErrorAction SilentlyContinue
+        # Stamped per-shard artifact names are unique per invocation, so no pre-run
+        # removal is needed and no shard or rerun can overwrite another's evidence.
+        $trxName = "office-$runStamp-$label.trx"
+        $shardOwnedPidPath = Join-Path $evidence "owned-office-pids-$runStamp-$label.json"
+        $shardForcedKillPath = Join-Path $evidence "office-forced-kills-$runStamp-$label.log"
         $shardTrxNames += $trxName
         $shardOwnedPidPaths += $shardOwnedPidPath
         $shardForcedKillPaths += $shardForcedKillPath
@@ -604,7 +697,7 @@ for ($shard = 0; $shard -lt $effectiveShardCount; $shard++)
     $env:GANTTCREATOR_OWNED_PIDS_PATH = $shardOwnedPidPath
     $env:GANTTCREATOR_FORCED_KILLS_PATH = $shardForcedKillPath
 
-    Log "shard ${shard}: $($shardClasses.Count) class(es), deadline $perShardDeadlineSeconds s"
+    Log "shard ${label}: $($shardClasses.Count) class(es), deadline $perShardDeadlineSeconds s"
     $testArgs = @(
         'test', $Solution, '-c', $Configuration, '--no-build', '--no-restore',
         '--filter', $filterText,
@@ -657,19 +750,30 @@ for ($shard = 0; $shard -lt $effectiveShardCount; $shard++)
         # this script's own sweep. Ownership is primary from the fixture's own
         # recorded PID, with parentage as a fallback; user-owned Office is never
         # killed.
-        Remove-HarnessOwnedOfficeProcesses -BeforeSnapshot $officeBeforeSnapshot -OwnedTreePids $ownedTreePids -FixtureManifest $fixtureManifest | Out-Null
+        $timeoutSweepKilled = Remove-HarnessOwnedOfficeProcesses -BeforeSnapshot $officeBeforeSnapshot -OwnedTreePids $ownedTreePids -FixtureManifest $fixtureManifest
+        $betweenShardStrays += $timeoutSweepKilled
+        Log "between-shard sweep after shard $label`: $timeoutSweepKilled harness-owned Office process(es) killed"
         Save-Trx -TrxName $trxName
-        Log "TIMEOUT: shard ${shard} exceeded its $perShardDeadlineSeconds s deadline and was stopped; the other shards' results are kept. Evidence preserved under $evidence."
-        $timedOutShards += $shard
+        Log "TIMEOUT: shard ${label} exceeded its $perShardDeadlineSeconds s deadline and was stopped; the other shards' results are kept. Evidence preserved under $evidence."
+        $timedOutShards += $label
+        $shardSummaryParts += ("{0}=exit 124/{1:N0} s" -f $label, $watchdog.Elapsed.TotalSeconds)
         continue
     }
 
     Save-Trx -TrxName $trxName
     # The duration is logged because shard count is a performance decision: a one-shard run and a
     # two-shard run are only comparable if each shard's own wall time is in the report.
-    Log ("shard {0}: exit {1} after {2:N1} s" -f $shard, $testProc.ExitCode, $watchdog.Elapsed.TotalSeconds)
+    Log ("shard {0}: exit {1} after {2:N1} s" -f $label, $testProc.ExitCode, $watchdog.Elapsed.TotalSeconds)
+    $shardSummaryParts += ("{0}=exit {1}/{2:N0} s" -f $label, $testProc.ExitCode, $watchdog.Elapsed.TotalSeconds)
     $shardElapsedMsTotal += [long]$watchdog.Elapsed.TotalMilliseconds
     $shardExitCodes += [int]$testProc.ExitCode
+
+    # Between-shard sweep: a leaked harness-owned process from this shard must not
+    # silently enter the next shard. Ownership stays PID + start-time identity.
+    $shardManifest = Read-OwnedPidManifest $shardOwnedPidPath
+    $betweenSweepKilled = Remove-HarnessOwnedOfficeProcesses -BeforeSnapshot $officeBeforeSnapshot -OwnedTreePids @() -FixtureManifest $shardManifest
+    $betweenShardStrays += $betweenSweepKilled
+    Log "between-shard sweep after shard $label`: $betweenSweepKilled harness-owned Office process(es) killed"
 }
 
 # The runner's OWN test time, summed from the trx results the coverage proof reads. It is the
@@ -773,6 +877,7 @@ $env:GANTTCREATOR_FORCED_KILLS_PATH = $forcedKillsPath
 # killed.
 $finalManifest = Read-OwnedPidManifest $ownedPidsPath
 $straysKilled = Remove-HarnessOwnedOfficeProcesses -BeforeSnapshot $officeBeforeSnapshot -OwnedTreePids @() -FixtureManifest $finalManifest
+$straysKilled = [int]$straysKilled + $betweenShardStrays
 
 # Report the forced-exit signal. Every record is ONE fixture teardown, so its
 # Count is how many owned processes that teardown had to kill after Quit()
@@ -936,6 +1041,10 @@ if ($quitOutcomes.Count -gt 0) {
     foreach ($entry in ($quitOutcomes.GetEnumerator() | Sort-Object -Property Key)) {
         Log ("  {0,3}  {1}" -f $entry.Value, $entry.Key)
     }
+}
+
+if ($shardSummaryParts.Count -gt 0) {
+    Log "shard summary: $($shardSummaryParts -join ' ')"
 }
 
 if ($timedOutShards.Count -gt 0) {

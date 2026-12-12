@@ -295,7 +295,16 @@ Required live tests:
 > **Phase-7 gate split (2026-11-21).** The routine `verify-office.ps1` selects
 > `Category=OfficeIntegration` and keeps its own deadline — 900 s since 2026-12-06
 > (raised from 780 s on a measured 761.7 s suite and PowerPoint's 22–281 s host-stall
-> spread). The 25-transfer soak is
+> spread). **Sharded 2026-12-12** (`plans/powerpoint-test-duration-diagnosis.md`): the
+> default is now two sequential PowerPoint-isolated shards — `excel` (38 classes, ~591 s
+> measured) then `powerpoint` (the six PowerPoint-driving classes, 241 s zero-lump to
+> 469 s at four ~57 s lumps) — 900 s each, 1800 s total budget, never in parallel.
+> `-ShardMode RoundRobin` remains the fallback partition and `-ShardCount 1` the legacy
+> single shard; an explicitly bound `-DeadlineSeconds` overrides both isolated shards
+> uniformly. The six-class list is pinned by a source-scan drift gate in
+> `scripts/verify-office.Tests.ps1`, so a new PowerPoint-driving class fails
+> `verify-quick.ps1` until it is listed. Revisit triggers: PowerPoint shard >600 s in
+> two consecutive runs, any PowerPoint timeout, or Excel shard >750 s sustained. The 25-transfer soak is
 > tagged `TransferSoak` **only** and runs through the dedicated
 > `scripts/verify-transfer-soak.ps1` (created in R7.7) with its own measured deadline; a
 > soak body that also carries `OfficeIntegration` is a defect because it would enter the
