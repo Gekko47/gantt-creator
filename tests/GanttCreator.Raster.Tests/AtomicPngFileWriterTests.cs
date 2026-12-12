@@ -32,6 +32,27 @@ public class AtomicPngFileWriterTests
     }
 
     [Fact]
+    public void Technical_records_carry_no_path_or_filename()
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("Confidential Claimant Report.png");
+
+        PngWriteOutcome success = AtomicPngFileWriter.Write(png, target);
+        Assert.True(success.Succeeded);
+        Assert.DoesNotContain("path=", success.TechnicalRecord, StringComparison.Ordinal);
+        Assert.DoesNotContain("Confidential", success.TechnicalRecord, StringComparison.Ordinal);
+        Assert.DoesNotContain("Claimant", success.TechnicalRecord, StringComparison.Ordinal);
+        Assert.DoesNotContain(directory.Path, success.TechnicalRecord, StringComparison.Ordinal);
+
+        PngWriteOutcome failure = AtomicPngFileWriter.Write(png, target, new FailingWriteSeam(10));
+        Assert.False(failure.Succeeded);
+        Assert.DoesNotContain("path=", failure.TechnicalRecord, StringComparison.Ordinal);
+        Assert.DoesNotContain("Confidential", failure.TechnicalRecord, StringComparison.Ordinal);
+        Assert.DoesNotContain(directory.Path, failure.TechnicalRecord, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_successful_write_replaces_an_existing_target_atomically()
     {
         using TestTempDirectory directory = new();
@@ -325,6 +346,47 @@ public class AtomicPngFileWriterTests
         Assert.False(string.IsNullOrWhiteSpace(outcome.TechnicalRecord));
         Assert.Equal(original, File.ReadAllBytes(target));
         Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+    }
+
+    /// <summary>CR07a: a temp-delete failure after a successful write is a secondary
+    /// outcome; the primary success stands and no path is reported.</summary>
+    [Fact]
+    public void A_temp_delete_failure_after_success_is_reported_without_replacing_it()
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(png, target, new DeleteFailingSeam());
+
+        Assert.True(outcome.Succeeded);
+        Assert.Null(outcome.Refusal);
+        Assert.Equal("IOException", outcome.CleanupFailure);
+        Assert.Contains("cleanup-failed exception=IOException", outcome.TechnicalRecord, StringComparison.Ordinal);
+        Assert.DoesNotContain(directory.Path, outcome.TechnicalRecord, StringComparison.Ordinal);
+        Assert.Equal(png.Bytes.ToArray(), File.ReadAllBytes(target));
+    }
+
+    /// <summary>CR07a: a temp-delete failure after a refused write preserves the primary
+    /// refusal and still reports the cleanup failure.</summary>
+    [Fact]
+    public void A_temp_delete_failure_after_a_refusal_preserves_the_primary_outcome()
+    {
+        using TestTempDirectory directory = new();
+        PngExportBytes png = PngTestSupport.Encode(_dimensions);
+        string target = directory.File("export.png");
+        int checkpointCalls = 0;
+        OperationBudget budget = new(
+            TimeSpan.FromMinutes(1),
+            cancelRequested: () => Interlocked.Increment(ref checkpointCalls) > 1);
+
+        PngWriteOutcome outcome = AtomicPngFileWriter.Write(png, target, new DeleteFailingSeam(), budget);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(PngWriteRefusal.Cancelled, outcome.Refusal);
+        Assert.Equal("IOException", outcome.CleanupFailure);
+        Assert.Contains("cleanup-failed exception=IOException", outcome.TechnicalRecord, StringComparison.Ordinal);
+        Assert.False(File.Exists(target));
     }
 
     private static OperationBudget CancellingBudget() =>

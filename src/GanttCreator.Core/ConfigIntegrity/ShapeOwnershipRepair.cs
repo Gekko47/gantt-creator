@@ -42,7 +42,8 @@ public sealed record OwnedShapeDuplicateFinding(
 /// </param>
 /// <param name="DeferredDuplicateChecks">
 /// How many duplicate candidates could not be evaluated because no accepted scene identifier set
-/// was available. A deferred proof fabricates no duplicate.
+/// was available, or because the shared tag belongs to no accepted scene entity (or to more than
+/// one), so no survivor can be proven. A deferred proof fabricates no duplicate.
 /// </param>
 public sealed record ShapeOwnershipAssessment(
     IReadOnlyList<OwnedShapeDuplicateFinding> Duplicates,
@@ -187,7 +188,11 @@ public static class ShapeOwnershipClassifier
                 || sceneIdentifierCount != 1)
             {
                 // The tag belongs to no accepted scene entity, or to more than one; neither can
-                // prove which shape is the entity's shape.
+                // prove which shape is the entity's shape. Deferred (CR03): an exact copy whose
+                // tag matches its own name is neither unexplained nor proven, so without this
+                // count the command would report nothing to repair. A refresh/reconcile may
+                // resolve the group; the proof itself fabricates no duplicate.
+                deferred += group.Count - 1;
                 continue;
             }
 

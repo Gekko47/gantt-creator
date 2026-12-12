@@ -326,6 +326,10 @@ internal static class RefreshSheetCommand
     {
         ArgumentNullException.ThrowIfNull(context, nameof(context));
 
+        // CR01 proof point (3): capture the workbook generation at pass origin; the
+        // postlude may publish accepted facts only if it is unchanged at publication.
+        int generation = RibbonStateService.Instance.WorkbookGeneration;
+
         long commandStarted = Stopwatch.GetTimestamp();
 
         object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
@@ -367,7 +371,9 @@ internal static class RefreshSheetCommand
                 commandStarted,
                 refreshCompleted,
                 policy.Automatic ? RibbonStatusBar.Warn : CommandErrorDialog.Show,
-                automatic: policy.Automatic);
+                automatic: policy.Automatic,
+                chart: context.Chart,
+                generation: generation);
         }
     }
 
@@ -387,6 +393,10 @@ internal static class RefreshSheetCommand
     /// <param name="refreshCompleted">The timestamp taken when the pipeline returned.</param>
     /// <param name="failurePresenter">The channel a non-success outcome is presented on.</param>
     /// <param name="automatic">Whether this was a scheduled pass rather than a click.</param>
+    /// <param name="chart">The chart the pass rendered; accepted facts publish against it, never
+    /// the active chart at postlude time (CR01). Null keeps the legacy active-chart behaviour.</param>
+    /// <param name="generation">The workbook generation captured at pass origin; a mismatch at
+    /// publication refuses the accepted-fact publish (CR01 proof point 3).</param>
     /// <exception cref="ArgumentNullException"><paramref name="stateService"/> is <see langword="null"/>.</exception>
     internal static void FinishRefresh(
         RibbonStateService stateService,
@@ -394,26 +404,46 @@ internal static class RefreshSheetCommand
         long commandStarted,
         long refreshCompleted,
         Action<string> failurePresenter,
-        bool automatic)
+        bool automatic,
+        GanttChartRef? chart = null,
+        int? generation = null)
     {
         ArgumentNullException.ThrowIfNull(stateService);
 
+        // CR01 proof point (3): a deferred pass that completes after a workbook switch must
+        // not republish foreign facts. Generation unchanged AND (when a locator can enumerate
+        // the active workbook) the captured chart still existing there, by identity
+        // (ARCHITECTURE §1.3). The origin chart need not be active: same-workbook navigation
+        // to another chart still publishes the origin chart's facts, chart-keyed (D1).
+        bool proofOk = generation is null || generation.Value == stateService.WorkbookGeneration;
+        if (proofOk && chart is not null && stateService.HasChartLocator)
+        {
+            proofOk = stateService.ChartExistsInActiveWorkbook(chart);
+        }
+
         long ribbonStarted = Stopwatch.GetTimestamp();
-        stateService.UpdateCurrentValidationIssues(outcome.ValidationIssues);
+        // Validation issues are the pass chart's table facts: published against that chart
+        // (CR01), never against whichever chart is active at postlude time.
+        stateService.UpdateCurrentValidationIssues(outcome.ValidationIssues, chart);
 
         // Store scene warnings in the Ribbon state service so the warnings panel can
         // surface them. Row-level validation issues are reported through row/cell fill
         // colours; scene-level warnings surface here.
-        if (outcome.Succeeded)
+        if (outcome.Succeeded && proofOk)
         {
-            stateService.UpdateWarnings(outcome.Warnings);
-            stateService.MarkChartRenderCurrent();
+            stateService.UpdateWarnings(outcome.Warnings, chart);
+            stateService.MarkChartRenderCurrent(chart);
 
             // R9.4: publish the accepted scene's identifiers AFTER the render-current flag, so a
             // current render always carries its identifier set. The duplicate proof treats a
             // missing set as unprovable and defers rather than fabricating a duplicate.
-            stateService.SetCurrentScenePrimitiveIds(outcome.ScenePrimitiveIds);
+            stateService.SetCurrentScenePrimitiveIds(outcome.ScenePrimitiveIds, chart);
             RibbonStateService.ClearStatusBar();
+        }
+        else if (outcome.Succeeded)
+        {
+            CommandBoundary.Instance.WriteTechnicalRecord(
+                $"gantt.refresh drop reason=workbook-changed chart={chart?.Id.Value ?? "none"}");
         }
         else
         {

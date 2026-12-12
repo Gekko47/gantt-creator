@@ -34,25 +34,25 @@ namespace GanttCreator.AddIn;
 /// </remarks>
 internal static class TypeChangeHealCommand
 {
-    internal static void RunForExcel()
+    internal static void RunForExcel(GanttChartRef? chart)
     {
         // CA1031: this runs inside the scheduler's queued macro. A failure must degrade to
         // the next pass, which applies the same Core rules, not escape into Excel.
 #pragma warning disable CA1031
         try
         {
-            object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
-            if (application is null)
+            // CR05a: the heal follows the chart captured when the Type edit landed, never the
+            // active chart at heal time. A burst that captured no chart cannot be healed
+            // safely (ADR-0078 D4) and is skipped rather than healing the first table.
+            if (chart is null)
             {
+                CommandBoundary.Instance.WriteTechnicalRecord("gantt.types heal skipped no-chart");
                 return;
             }
 
-            // ADR-0078 D4: the heal follows the active chart sheet. From any other sheet it is a
-            // no-op rather than a heal of the workbook's first table (owner report 2026-11-30).
-            GanttChartRef? chart = RefreshSheetCommand.ResolveActiveChart(application);
-            if (chart is null)
+            object? application = ExcelDna.Integration.ExcelDnaUtil.Application;
+            if (application is null)
             {
-                CommandBoundary.Instance.WriteTechnicalRecord("gantt.types heal skipped no-active-chart");
                 return;
             }
 

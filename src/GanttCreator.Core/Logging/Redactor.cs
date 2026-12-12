@@ -15,7 +15,12 @@ public sealed partial class Redactor : IRedactor
     // lookbehind as UnixPathPattern: without it "p:" inside a scheme URL
     // such as "http://example.com" would match as the start of a drive path
     // (the p + ':' + '/') and get masked as [path].
-    [GeneratedRegex(@"(?:\\\\[^\s]+|(?<![\w/])[A-Za-z]:[\\/][^\s]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    // Defence in depth (CR06): quoted paths and unquoted paths whose segments
+    // contain spaces (ending in a file extension) are matched whole, so no
+    // segment after the first space survives. The plain [^\s]+ alternative
+    // remains for extensionless paths. Primary fix is dropping path= fields
+    // at log construction; arbitrary free text cannot be perfectly redacted.
+    [GeneratedRegex(@"\x22(?:\\\\|(?<![\w/])[A-Za-z]:[\\/])[^\x22]*\x22|(?:\\\\|(?<![\w/])[A-Za-z]:[\\/])[^\s\x22\\/]+(?:[\\/][^\s\x22\\/]+)*(?:\s+[^\s\x22\\/]+(?:[\\/][^\s\x22\\/]+)*)*\.[A-Za-z0-9]{1,8}\b|(?:\\\\[^\s]+|(?<![\w/])[A-Za-z]:[\\/][^\s]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex WindowsPathPattern();
 
     // The leading lookbehind requires the '/' to begin a token: it must not

@@ -141,6 +141,21 @@ public sealed class ShapeOwnershipClassifierTests
     }
 
     [Fact]
+    public void An_exact_copy_whose_tag_is_absent_from_the_scene_is_deferred_not_silent()
+    {
+        // CR03: both shapes carry the same name and a tag matching that name, but the accepted
+        // scene contains no such primitive. Neither proven nor unexplained; the group defers.
+        ShapeOwnershipAssessment assessment = Classify(
+            Scene("1:Other"),
+            Shape("1:Baz", TagFor("1:Baz"), 1),
+            Shape("1:Baz", TagFor("1:Baz"), 2));
+
+        Assert.Empty(assessment.Duplicates);
+        Assert.Empty(assessment.UnexplainedDamagedNames);
+        Assert.Equal(1, assessment.DeferredDuplicateChecks);
+    }
+
+    [Fact]
     public void A_blank_tag_never_forms_a_duplicate_group()
     {
         ShapeOwnershipAssessment assessment = Classify(

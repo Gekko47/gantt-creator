@@ -69,7 +69,7 @@ public sealed record PinnedFontObservation(
     public string ToEvidenceLine() =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{Family}/{PostScriptName} name='{NameTableVersion}' head={HeadRevision:0.0000} upem={UnitsPerEm} sha256={Sha256} file={FilePath ?? "<system>"}");
+            $"{Family}/{PostScriptName} name='{NameTableVersion}' head={HeadRevision:0.0000} upem={UnitsPerEm} sha256={Sha256} file-present={FilePath is not null}");
 }
 
 /// <summary>

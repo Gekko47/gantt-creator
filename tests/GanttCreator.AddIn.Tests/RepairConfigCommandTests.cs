@@ -234,7 +234,7 @@ public sealed class RepairConfigCommandTests
             records,
             record => string.Equals(
                 record,
-                "gantt.repair outcome repaired=1 confirm-skipped=0 refused=0 quarantined=0",
+                "gantt.repair outcome repaired=1 confirm-skipped=0 refused=0 quarantined=0 duplicates-removed=0 duplicates-refused=0",
                 StringComparison.Ordinal));
     }
 

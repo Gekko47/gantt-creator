@@ -1274,9 +1274,41 @@ internal partial class RibbonStateService
     /// <summary>
     /// Records that a refresh completed (R8.8), so the next Export PNG click knows the
     /// chart on the sheet matches the table. Store-only: nothing queries this during a
-    /// ribbon refresh, so it costs no invalidation.
+    /// ribbon refresh, so it costs no invalidation. Marks the active chart (CR01).
     /// </summary>
-    internal void MarkChartRenderCurrent() => ChartRenderCurrent = true;
+    internal void MarkChartRenderCurrent() => MarkChartRenderCurrent(ActiveChart());
+
+    /// <summary>Records that a refresh completed for the pass's chart (CR01).</summary>
+    internal void MarkChartRenderCurrent(GanttChartRef? chart) =>
+        FactsFor(chart, create: true)!.RenderCurrent = true;
+
+    /// <summary>Whether this composition can resolve an active chart (CR01 publish-time proof).</summary>
+    internal bool HasChartLocator => _chartLocator is not null;
+
+    /// <summary>
+    /// Whether the named chart still exists, by identity, in the active workbook
+    /// (CR01 proof point 3, ARCHITECTURE §1.3): the origin chart need not be the
+    /// active chart — same-workbook navigation to another chart still proves
+    /// existence — but a chart absent from the active workbook never proves.
+    /// A locator failure is unprovable and returns <see langword="false"/>, the
+    /// safe direction.
+    /// </summary>
+    /// <param name="chart">The captured chart whose existence is being proven.</param>
+    /// <returns><see langword="true"/> only when a chart with the same identity is enumerated.</returns>
+    internal bool ChartExistsInActiveWorkbook(GanttChartRef chart)
+    {
+#pragma warning disable CA1031 // A locator failure leaves the chart unproven, which drops the publish.
+        try
+        {
+            IReadOnlyList<GanttChartRef>? charts = _chartLocator?.FindAllCharts();
+            return charts is not null && charts.Any(candidate => candidate.Id.Equals(chart.Id));
+        }
+        catch
+        {
+            return false;
+        }
+#pragma warning restore CA1031
+    }
 
     /// <summary>
     /// Publishes the primitive identifiers of the last accepted scene (R9.4).
@@ -1285,15 +1317,19 @@ internal partial class RibbonStateService
     /// The accepted scene's identifiers in scene order, or <see langword="null"/> to clear them.
     /// </param>
     /// <remarks>
-    /// Called by the refresh postlude after <see cref="MarkChartRenderCurrent"/>, so a current
+    /// Called by the refresh postlude after <see cref="MarkChartRenderCurrent()"/>, so a current
     /// render always carries its identifier set. The set is cleared wherever
     /// <see cref="ChartRenderCurrent"/> is cleared, which is what keeps the invariant
     /// "render current implies identifiers present" true across a workbook change. The list is
     /// copied into an ordinal set so a later mutation of the caller's list cannot change a proof.
     /// </remarks>
-    internal void SetCurrentScenePrimitiveIds(IReadOnlyList<string>? ids)
+    internal void SetCurrentScenePrimitiveIds(IReadOnlyList<string>? ids) =>
+        SetCurrentScenePrimitiveIds(ids, ActiveChart());
+
+    /// <summary>Publishes the accepted scene's identifiers for the pass's chart (CR01).</summary>
+    internal void SetCurrentScenePrimitiveIds(IReadOnlyList<string>? ids, GanttChartRef? chart)
     {
-        _currentScenePrimitiveIds = ids is null
+        FactsFor(chart, create: true)!.SceneIds = ids is null
             ? null
             : new HashSet<string>(ids, StringComparer.Ordinal);
     }
@@ -1306,9 +1342,14 @@ internal partial class RibbonStateService
     /// <see langword="true"/> when a set was published; <see langword="false"/> when no render has
     /// been accepted for this workbook, in which case the duplicate proof must defer.
     /// </returns>
-    internal bool TryGetCurrentScenePrimitiveIds(out IReadOnlySet<string> ids)
+    internal bool TryGetCurrentScenePrimitiveIds(out IReadOnlySet<string> ids) =>
+        TryGetCurrentScenePrimitiveIds(ActiveChart(), out ids);
+
+    /// <summary>Retrieves the named chart's accepted scene identifiers (CR01): a chart with no
+    /// accepted render in this generation defers, never borrowing another chart's set.</summary>
+    internal bool TryGetCurrentScenePrimitiveIds(GanttChartRef? chart, out IReadOnlySet<string> ids)
     {
-        if (_currentScenePrimitiveIds is { } current)
+        if (FactsFor(chart, create: false)?.SceneIds is { } current)
         {
             ids = current;
             return true;
@@ -1320,9 +1361,6 @@ internal partial class RibbonStateService
 
     private static readonly IReadOnlySet<string> _noScenePrimitiveIds =
         new HashSet<string>(StringComparer.Ordinal);
-
-    /// <summary>The last accepted scene's primitive identifiers, or null when none is current.</summary>
-    private IReadOnlySet<string>? _currentScenePrimitiveIds;
 
     /// <summary>
     /// Selects the PNG-export target from the pressed menu toggle (R8.8), persists it in the
@@ -2311,10 +2349,13 @@ internal partial class RibbonStateService
     /// entered, and <see cref="Refresh"/> then restores the add-in tab when the
     /// Gantt sheet is the active one. Never throws.
     /// </summary>
+    /// <remarks>
+    /// CR05a: pending accepted work is NOT cancelled here. An edit accepted for chart A
+    /// still completes for A after the user activates chart B; navigation alone renders
+    /// nothing. Workbook activation/state-change still cancel pending work (CR05b).
+    /// </remarks>
     private void OnSheetActivated()
     {
-        _eventWiring?.CancelPendingRefresh();
-
         // The read happens first, so the chart-entry reconcile sees the entered chart's marker
         // (R5.26 D3/D4). Refresh is a snapshot read, not a chart render, so entry still renders
         // nothing (ADR-0058).
@@ -2362,11 +2403,8 @@ internal partial class RibbonStateService
         // The persisted switches and the chart-current fact belong to the workbook that is now
         // active, exactly as on any other workbook change.
         _seedPersistedSwitches = true;
-        ChartRenderCurrent = false;
-        SetCurrentScenePrimitiveIds(null);
-        _lastSuccessfulSceneWarnings = [];
-        _currentValidationIssues = [];
-        _lastSuccessfulRenderAtUtc = null;
+        AdvanceWorkbookGeneration();
+        ClearAcceptedFacts();
 
         RefreshSheetCommand.ResetProtectionArming();
         ProtectionPreferences.Shared.Reset();
@@ -2411,11 +2449,9 @@ internal partial class RibbonStateService
         // R9.4: the scene identifiers are cleared with it, because a current render must always
         // carry its identifier set and a stale set from the previous workbook would be a false
         // authority for the duplicate proof.
-        ChartRenderCurrent = false;
-        SetCurrentScenePrimitiveIds(null);
-        _lastSuccessfulSceneWarnings = [];
-        _currentValidationIssues = [];
-        _lastSuccessfulRenderAtUtc = null;
+        AdvanceWorkbookGeneration();
+        ClearAcceptedFacts();
+
         Refresh();
     }
 
@@ -2478,8 +2514,8 @@ internal partial class RibbonStateService
         AutoRefreshPreferences.Shared.AutoRefreshEnabled = true;
 
         _state = RibbonState.Initial;
-        _lastSuccessfulSceneWarnings = [];
-        _currentValidationIssues = [];
-        _lastSuccessfulRenderAtUtc = null;
+        AdvanceWorkbookGeneration();
+        ClearAcceptedFacts();
+
     }
 }

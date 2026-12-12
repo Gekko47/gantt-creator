@@ -388,7 +388,7 @@ public sealed class GanttRefreshSchedulerTests
             preferences: null,
             autoRefresh,
             stateRefresh: () => order.Add("project"),
-            typeHeal: () => order.Add("heal"));
+            typeHeal: _ => order.Add("heal"));
         scheduler.Activate();
         autoRefresh.AutoRefreshEnabled = false;
 
@@ -439,7 +439,7 @@ public sealed class GanttRefreshSchedulerTests
             autoRefresh,
             trace: null,
             stateRefresh: null,
-            typeHeal: () => healed++);
+            typeHeal: _ => healed++);
         scheduler.Activate();
 
         Assert.NotNull(onChanged);
@@ -944,6 +944,240 @@ public sealed class GanttRefreshSchedulerTests
         Assert.False(chartRefreshed, "A burst with no chart must not render the first chart.");
         Assert.Null(transported);
         Assert.Equal(0, plainRefreshes);
+    }
+
+    /// <summary>CR05a: edits accepted for two charts inside one debounce window each keep
+    /// their own pending burst; navigation between them cancels neither.</summary>
+    [Fact]
+    public void Edits_for_two_charts_in_one_window_each_render_their_own_chart()
+    {
+        GanttChartRef chartA = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef chartB = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        var rendered = new List<GanttChartRef>();
+        Action<string?>? onChanged = null;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<IExcelApplicationAdapter> adapter = new();
+        _ = adapter
+            .Setup(a => a.SubscribeSheetChanged(It.IsAny<Action<string?>>()))
+            .Callback<Action<string?>>(handler => onChanged = handler)
+            .Returns(Mock.Of<IDisposable>());
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ShouldAutoRefresh(It.IsAny<string?>())).Returns(true);
+        _ = analyzer
+            .Setup(a => a.ResolveChangedChart(It.IsAny<string?>()))
+            .Returns((string? address) => address is not null && address.Contains("SheetB", StringComparison.Ordinal) ? chartB : chartA);
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(true);
+
+        using GanttRefreshScheduler scheduler = new(
+            adapter.Object,
+            analyzer.Object,
+            macros.Enqueue,
+            () => { },
+            chartRefresh: chart => rendered.Add(chart));
+        scheduler.Activate();
+
+        Assert.NotNull(onChanged);
+        onChanged!("\"Book|SheetA\"!D5");
+        onChanged!("\"Book|SheetB\"!D5");
+        onChanged!("\"Book|SheetA\"!D6");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The two-chart burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal([chartA, chartB], rendered);
+    }
+
+    /// <summary>CR05a: a Type edit heals the chart captured at edit time, passed explicitly.</summary>
+    [Fact]
+    public void A_type_edit_heals_the_captured_chart()
+    {
+        GanttChartRef chartA = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef? healedChart = null;
+        Action<string?>? onChanged = null;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<IExcelApplicationAdapter> adapter = new();
+        _ = adapter
+            .Setup(a => a.SubscribeSheetChanged(It.IsAny<Action<string?>>()))
+            .Callback<Action<string?>>(handler => onChanged = handler)
+            .Returns(Mock.Of<IDisposable>());
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ShouldAutoRefresh(It.IsAny<string?>())).Returns(true);
+        _ = analyzer.Setup(a => a.ResolveChangedChart(It.IsAny<string?>())).Returns(chartA);
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(true);
+        _ = analyzer.Setup(a => a.IsTypeColumnChange(It.IsAny<string?>())).Returns(true);
+
+        using GanttRefreshScheduler scheduler = new(
+            adapter.Object,
+            analyzer.Object,
+            macros.Enqueue,
+            () => { },
+            typeHeal: chart => healedChart = chart,
+            chartRefresh: _ => { });
+        scheduler.Activate();
+
+        Assert.NotNull(onChanged);
+        onChanged!("\"Book|SheetA\"!C5");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The Type burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal(chartA, healedChart);
+    }
+
+    /// <summary>CR05a: a chart deleted inside the debounce window is dropped before heal
+    /// as well as before render; no heal write lands anywhere.</summary>
+    [Fact]
+    public void A_deleted_chart_is_dropped_before_the_type_heal()
+    {
+        GanttChartRef chartA = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        int heals = 0;
+        int renders = 0;
+        var lines = new List<string>();
+        Action<string?>? onChanged = null;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<IExcelApplicationAdapter> adapter = new();
+        _ = adapter
+            .Setup(a => a.SubscribeSheetChanged(It.IsAny<Action<string?>>()))
+            .Callback<Action<string?>>(handler => onChanged = handler)
+            .Returns(Mock.Of<IDisposable>());
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ShouldAutoRefresh(It.IsAny<string?>())).Returns(true);
+        _ = analyzer.Setup(a => a.ResolveChangedChart(It.IsAny<string?>())).Returns(chartA);
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(false);
+        _ = analyzer.Setup(a => a.IsTypeColumnChange(It.IsAny<string?>())).Returns(true);
+
+        using GanttRefreshScheduler scheduler = new(
+            adapter.Object,
+            analyzer.Object,
+            macros.Enqueue,
+            () => { },
+            trace: line => lines.Add(line),
+            typeHeal: _ => heals++,
+            chartRefresh: _ => renders++);
+        scheduler.Activate();
+
+        Assert.NotNull(onChanged);
+        onChanged!("\"Book|SheetA\"!C5");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The deleted-chart Type burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal(0, heals);
+        Assert.Equal(0, renders);
+        Assert.Contains(
+            lines,
+            line => line.Contains("gantt.refresh drop reason=chart-deleted", StringComparison.Ordinal));
+    }
+
+    /// <summary>CR05a: a command's pending burst suppresses only its own chart's writes,
+    /// never a genuine change to another chart.</summary>
+    [Fact]
+    public void A_command_burst_does_not_suppress_a_genuine_change_to_another_chart()
+    {
+        GanttChartRef chartA = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef chartB = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        var rendered = new List<GanttChartRef>();
+        Action<string?>? onChanged = null;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<IExcelApplicationAdapter> adapter = new();
+        _ = adapter
+            .Setup(a => a.SubscribeSheetChanged(It.IsAny<Action<string?>>()))
+            .Callback<Action<string?>>(handler => onChanged = handler)
+            .Returns(Mock.Of<IDisposable>());
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ShouldAutoRefresh(It.IsAny<string?>())).Returns(true);
+        _ = analyzer
+            .Setup(a => a.ResolveChangedChart(It.IsAny<string?>()))
+            .Returns((string? address) => address is not null && address.Contains("SheetB", StringComparison.Ordinal) ? chartB : chartA);
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(true);
+
+        using GanttRefreshScheduler scheduler = new(
+            adapter.Object,
+            analyzer.Object,
+            macros.Enqueue,
+            () => { },
+            chartRefresh: chart => rendered.Add(chart));
+        scheduler.Activate();
+
+        scheduler.ScheduleCommandRefresh(chartA);
+        Assert.NotNull(onChanged);
+        onChanged!("\"Book|SheetA\"!D5");
+        onChanged!("\"Book|SheetB\"!D5");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The command-plus-genuine burst queued nothing.");
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal([chartA, chartB], rendered);
+    }
+
+    /// <summary>CR05b: a workbook switch between burst acceptance and macro execution drops
+    /// the burst whole — no Type heal, no render, no retargeting (ARCHITECTURE §1 proof 1-2).</summary>
+    [Fact]
+    public void A_workbook_switch_before_the_macro_drops_the_burst_without_heal_or_render()
+    {
+        GanttChartRef chartA = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        int generation = 1;
+        int heals = 0;
+        int renders = 0;
+        var lines = new List<string>();
+        Action<string?>? onChanged = null;
+        ConcurrentQueue<ExcelAction> macros = new();
+
+        Mock<IExcelApplicationAdapter> adapter = new();
+        _ = adapter
+            .Setup(a => a.SubscribeSheetChanged(It.IsAny<Action<string?>>()))
+            .Callback<Action<string?>>(handler => onChanged = handler)
+            .Returns(Mock.Of<IDisposable>());
+        Mock<ISheetChangeAnalyzer> analyzer = new();
+        _ = analyzer.Setup(a => a.ShouldAutoRefresh(It.IsAny<string?>())).Returns(true);
+        _ = analyzer.Setup(a => a.ResolveChangedChart(It.IsAny<string?>())).Returns(chartA);
+        _ = analyzer.Setup(a => a.ChartStillExists(It.IsAny<GanttChartRef>())).Returns(true);
+        _ = analyzer.Setup(a => a.IsTypeColumnChange(It.IsAny<string?>())).Returns(true);
+
+        using GanttRefreshScheduler scheduler = new(
+            adapter.Object,
+            analyzer.Object,
+            macros.Enqueue,
+            () => { },
+            trace: line => lines.Add(line),
+            typeHeal: _ => heals++,
+            chartRefresh: _ => renders++,
+            workbookGeneration: () => generation);
+        scheduler.Activate();
+
+        Assert.NotNull(onChanged);
+        onChanged!("\"Book|SheetA\"!C5");
+
+        Assert.True(
+            SpinWait.SpinUntil(() => macros.Count == 1, TimeSpan.FromSeconds(5)),
+            "The burst queued nothing.");
+
+        // The workbook switches after the debounce fired but before the macro runs.
+        generation = 2;
+        Assert.True(macros.TryDequeue(out ExcelAction? macro));
+        macro!();
+
+        Assert.Equal(0, heals);
+        Assert.Equal(0, renders);
+        Assert.Contains(
+            lines,
+            line => line.Contains("gantt.refresh drop reason=workbook-changed", StringComparison.Ordinal));
     }
 
     private static GanttRefreshScheduler CreateScheduler(

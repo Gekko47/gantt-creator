@@ -91,13 +91,73 @@ internal partial class RibbonStateService
     /// </summary>
     private HashSet<string> _hiddenColumns = new(StringComparer.Ordinal);
 
+    /// <summary>Accepted render facts for one chart (CR01, ARCHITECTURE §1.3): keyed by chart
+    /// identity within the current workbook generation, never shared across charts.</summary>
+    private sealed class AcceptedChartFacts
+    {
+        public bool RenderCurrent;
+        public IReadOnlySet<string>? SceneIds;
+        public IReadOnlyList<SceneWarning> Warnings = [];
+        public IReadOnlyList<GanttValidationIssue> ValidationIssues = [];
+        public DateTimeOffset? LastRenderAtUtc;
+    }
+
+    private readonly Dictionary<GanttChartId, AcceptedChartFacts> _acceptedByChart = [];
+    private AcceptedChartFacts? _unkeyedAcceptedFacts;
+    private int _workbookGeneration;
+
     /// <summary>
-    /// Gets a value indicating whether a refresh has completed since the workbook state
-    /// last changed (R8.8). The Export PNG command consumes it to decide whether the chart
-    /// it would export matches the sheet: false after a workbook switch or before the first
-    /// completed render, true after one. Workbook-scoped like the warnings snapshots.
+    /// The workbook-activation generation (CR01/CR04/CR05b, ARCHITECTURE §1.3): incremented on
+    /// every workbook activation, workbook-state change and teardown; never persisted and never
+    /// decremented. Deferred work captures it at origin time and must prove it unchanged at
+    /// publication time.
     /// </summary>
-    internal bool ChartRenderCurrent { get; private set; }
+    internal int WorkbookGeneration => Volatile.Read(ref _workbookGeneration);
+
+    /// <summary>Advances the workbook-activation generation, invalidating every deferred
+    /// capture taken under the previous generation.</summary>
+    internal void AdvanceWorkbookGeneration() =>
+        _ = Interlocked.Increment(ref _workbookGeneration);
+
+    /// <summary>Returns the accepted facts for a chart (the unkeyed slot when no chart identity
+    /// is available, as in locator-less test compositions), optionally creating them.</summary>
+    private AcceptedChartFacts? FactsFor(GanttChartRef? chart, bool create)
+    {
+        if (chart is null)
+        {
+            if (create)
+            {
+                _unkeyedAcceptedFacts ??= new AcceptedChartFacts();
+            }
+
+            return _unkeyedAcceptedFacts;
+        }
+
+        if (!_acceptedByChart.TryGetValue(chart.Id, out AcceptedChartFacts? facts) && create)
+        {
+            facts = new AcceptedChartFacts();
+            _acceptedByChart[chart.Id] = facts;
+        }
+
+        return facts;
+    }
+
+    private AcceptedChartFacts? ActiveFacts(bool create) => FactsFor(ActiveChart(), create);
+
+    /// <summary>Drops every chart's accepted facts (workbook boundary, CR01).</summary>
+    internal void ClearAcceptedFacts()
+    {
+        _acceptedByChart.Clear();
+        _unkeyedAcceptedFacts = null;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a refresh has completed for the ACTIVE chart since the
+    /// workbook state last changed (R8.8, CR01). The Export PNG command consumes it to decide
+    /// whether the chart it would export matches the sheet: false after a workbook switch or
+    /// before the first completed render of that chart, true after one.
+    /// </summary>
+    internal bool ChartRenderCurrent => ActiveFacts(create: false)?.RenderCurrent ?? false;
 
     /// <summary>
     /// Whether the next successful settings read should re-seed the persisted session switches
@@ -124,9 +184,6 @@ internal partial class RibbonStateService
     /// </remarks>
     private bool? _activeChartProtectsGanttSheet;
     private RibbonState _state = RibbonState.Initial;
-    private IReadOnlyList<SceneWarning> _lastSuccessfulSceneWarnings = [];
-    private IReadOnlyList<GanttValidationIssue> _currentValidationIssues = [];
-    private DateTimeOffset? _lastSuccessfulRenderAtUtc;
 
     /// <summary>
     /// Replaces the command boundary the setting writers report through. A test
@@ -138,18 +195,25 @@ internal partial class RibbonStateService
     internal void SetCommandBoundary(CommandBoundary? boundary) =>
         _commandBoundary = boundary ?? CommandBoundary.Instance;
 
-    /// <summary>Stores warnings only after a complete successful render.</summary>
-    internal void UpdateWarnings(IReadOnlyList<SceneWarning> warnings)
+    /// <summary>Stores warnings only after a complete successful render, for the active chart.</summary>
+    internal void UpdateWarnings(IReadOnlyList<SceneWarning> warnings) =>
+        UpdateWarnings(warnings, ActiveChart());
+
+    /// <summary>Stores warnings only after a complete successful render, for the pass's chart (CR01).</summary>
+    internal void UpdateWarnings(IReadOnlyList<SceneWarning> warnings, GanttChartRef? chart)
     {
         ArgumentNullException.ThrowIfNull(warnings);
-        _lastSuccessfulSceneWarnings = [.. warnings];
-        _lastSuccessfulRenderAtUtc = DateTimeOffset.UtcNow;
+        AcceptedChartFacts facts = FactsFor(chart, create: true)!;
+        facts.Warnings = [.. warnings];
+        facts.LastRenderAtUtc = DateTimeOffset.UtcNow;
     }
 
-    /// <summary>Gets warnings from the most recent successful render.</summary>
-    internal IReadOnlyList<SceneWarning> GetLastSuccessfulSceneWarnings() => _lastSuccessfulSceneWarnings;
+    /// <summary>Gets warnings from the active chart's most recent successful render.</summary>
+    internal IReadOnlyList<SceneWarning> GetLastSuccessfulSceneWarnings() =>
+        ActiveFacts(create: false)?.Warnings ?? [];
 
-    internal DateTimeOffset? GetLastSuccessfulRenderAtUtc() => _lastSuccessfulRenderAtUtc;
+    internal DateTimeOffset? GetLastSuccessfulRenderAtUtc() =>
+        ActiveFacts(create: false)?.LastRenderAtUtc;
 
     /// <summary>
     /// Refreshes the displayed automatic plot dates from a completed pass (R5.1a).
@@ -206,19 +270,24 @@ internal partial class RibbonStateService
         }
     }
 
-    internal void UpdateCurrentValidationIssues(IReadOnlyList<GanttValidationIssue> issues)
+    internal void UpdateCurrentValidationIssues(IReadOnlyList<GanttValidationIssue> issues) =>
+        UpdateCurrentValidationIssues(issues, ActiveChart());
+
+    /// <summary>Publishes validation issues for the pass's chart (CR01), never the active chart's.</summary>
+    internal void UpdateCurrentValidationIssues(IReadOnlyList<GanttValidationIssue> issues, GanttChartRef? chart)
     {
         ArgumentNullException.ThrowIfNull(issues);
-        _currentValidationIssues = [.. issues];
+        FactsFor(chart, create: true)!.ValidationIssues = [.. issues];
     }
 
-    internal IReadOnlyList<GanttValidationIssue> GetCurrentValidationIssues() => _currentValidationIssues;
+    internal IReadOnlyList<GanttValidationIssue> GetCurrentValidationIssues() =>
+        ActiveFacts(create: false)?.ValidationIssues ?? [];
 
-    /// <summary>Opens the read-only list for the last successful rendered scene.</summary>
+    /// <summary>Opens the read-only list for the active chart's last successful rendered scene.</summary>
     internal void ShowWarningsPanel()
     {
         using WarningsPanelForm dialog = new(
-            _lastSuccessfulSceneWarnings, _lastSuccessfulRenderAtUtc, _currentValidationIssues);
+            GetLastSuccessfulSceneWarnings(), GetLastSuccessfulRenderAtUtc(), GetCurrentValidationIssues());
         _ = ShowWarningsPanelDialog(dialog);
     }
 

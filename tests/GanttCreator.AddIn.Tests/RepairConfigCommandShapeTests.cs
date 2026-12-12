@@ -441,6 +441,231 @@ public sealed class RepairConfigCommandShapeTests
     }
 
     [Fact]
+    public void An_exact_copy_with_no_scene_and_no_findings_still_carries_the_remedy()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(
+            Check([], [Surviving(), new ShapeOwnershipObservation(Survivor, _survivorTag, 2)]));
+        var repairer = new Mock<IConfigRepairer>(MockBehavior.Strict);
+        var port = new Mock<IShapeWritePort>(MockBehavior.Strict);
+        var messages = new List<string>();
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => true,
+            messages.Add,
+            shapeWriter: port.Object,
+            currentScenePrimitiveIds: () => null);
+
+        string summary = Assert.Single(messages);
+        Assert.Contains(RepairConfigCommand.DeferredDuplicateRemedy, summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("needed no repair", summary, StringComparison.Ordinal);
+        port.Verify(
+            p => p.DeleteDuplicateOwnedShape(
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void An_exact_copy_whose_tag_is_absent_from_the_scene_carries_the_remedy()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(
+            Check([], [Surviving(), new ShapeOwnershipObservation(Survivor, _survivorTag, 2)]));
+        var messages = new List<string>();
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            NoOpRepairer().Object,
+            _ => true,
+            messages.Add,
+            currentScenePrimitiveIds: () => Scene("1:Other"));
+
+        Assert.Contains(
+            RepairConfigCommand.DeferredDuplicateRemedy,
+            Assert.Single(messages),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_declined_confirmation_reports_the_duplicates_not_removed()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(DuplicateOnly());
+        var messages = new List<string>();
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            NoOpRepairer(expectedConfirmation: false).Object,
+            _ => false,
+            messages.Add,
+            shapeWriter: new Mock<IShapeWritePort>(MockBehavior.Strict).Object,
+            currentScenePrimitiveIds: () => Scene(Survivor));
+
+        Assert.Contains(
+            "1 duplicate chart shape(s) were not removed because the repair was declined.",
+            Assert.Single(messages),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Refused_and_removed_duplicate_counts_reach_the_summary_and_trace()
+    {
+        const string SecondDuplicate = "1:Bar (3)";
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(
+            Check(
+                [DamagedFinding(Duplicate, 2), DamagedFinding(SecondDuplicate, 3)],
+                [Surviving(), Copied(), new ShapeOwnershipObservation(SecondDuplicate, _survivorTag, 3)]));
+        var port = new Mock<IShapeWritePort>();
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(3, 1, Survivor, _survivorTag))
+            .Returns(ShapeWriteOutcome.Refused(ShapeWriteRefusal.HostRejected));
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(2, 1, Survivor, _survivorTag))
+            .Returns(ShapeWriteOutcome.Ok());
+        var messages = new List<string>();
+        var records = new List<string>();
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            NoOpRepairer().Object,
+            _ => true,
+            messages.Add,
+            trace: records.Add,
+            shapeWriter: port.Object,
+            currentScenePrimitiveIds: () => Scene(Survivor));
+
+        string summary = Assert.Single(messages);
+        Assert.Contains("1 duplicate chart shape(s) removed.", summary, StringComparison.Ordinal);
+        Assert.Contains(
+            "1 duplicate chart shape(s) could not be removed.",
+            summary,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            records,
+            record => record.Contains("duplicates-removed=1", StringComparison.Ordinal)
+                && record.Contains("duplicates-refused=1", StringComparison.Ordinal));
+    }
+
+    /// <summary>CR02 verification (already fixed by 4393ab46): a stateful fake whose
+    /// collection genuinely shifts on delete proves the survivor and sentinels survive
+    /// two consecutive index-shifting deletes. The live copy/paste case remains owed to
+    /// verify-office.ps1.</summary>
+    [Fact]
+    public void Two_proven_duplicates_survive_a_genuinely_shifting_collection()
+    {
+        const string SecondDuplicate = "1:Bar (3)";
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(
+            Check(
+                [DamagedFinding(Duplicate, 2), DamagedFinding(SecondDuplicate, 3)],
+                [Surviving(), Copied(), new ShapeOwnershipObservation(SecondDuplicate, _survivorTag, 3)]));
+        var port = new Mock<IShapeWritePort>();
+        // 1-based collection positions: survivor at 1, duplicates at 2 and 3, sentinel at 4.
+        var collection = new List<int> { 1, 2, 3, 4 };
+        var failures = new List<string>();
+        _ = port.Setup(p => p.DeleteDuplicateOwnedShape(
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<string>(),
+                It.IsAny<string>()))
+            .Callback<int, int, string, string>((index, survivorIndex, _, _) =>
+            {
+                if (index < 1 || index > collection.Count)
+                {
+                    failures.Add($"index {index} out of range for count {collection.Count}");
+                    return;
+                }
+
+                if (collection[index - 1] != index || collection[survivorIndex - 1] != survivorIndex)
+                {
+                    failures.Add($"positional proof broken at index {index}");
+                    return;
+                }
+
+                collection.RemoveAt(index - 1);
+            })
+            .Returns(ShapeWriteOutcome.Ok());
+        var messages = new List<string>();
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            NoOpRepairer().Object,
+            _ => true,
+            messages.Add,
+            shapeWriter: port.Object,
+            currentScenePrimitiveIds: () => Scene(Survivor));
+
+        Assert.Empty(failures);
+        Assert.Equal([1, 4], collection);
+        Assert.Contains(
+            "2 duplicate chart shape(s) removed.",
+            Assert.Single(messages),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>CR09 (R9.4 Option A carve-out): structural recovery commits under its own
+    /// confirmation, then a later Refuse finding stops every plan mutation — no config
+    /// repair, no duplicate delete — and the terminal wording names both facts.</summary>
+    [Fact]
+    public void Recovery_then_a_refusal_commits_recovery_and_mutates_no_plan()
+    {
+        var checker = new Mock<IConfigIntegrityChecker>();
+        _ = checker.Setup(c => c.Check()).Returns(
+            Check(
+                [
+                    DamagedFinding(Duplicate, 2),
+                    new ConfigIntegrityFinding(ConfigIntegrityFindingKind.SecondHelperSheet, "extra"),
+                ],
+                [Surviving(), Copied()]));
+        var repairer = new Mock<IConfigRepairer>(MockBehavior.Strict);
+        var port = new Mock<IShapeWritePort>(MockBehavior.Strict);
+        var recovery = new Mock<IWorkbookRecovery>();
+        var inspection = new WorkbookRecoveryInspection(
+            TableReadable: false,
+            TablePresent: false,
+            ConfigurationPresent: true,
+            NeedsRecovery: true,
+            TargetSheetName: "Gantt Data",
+            BodyRowCount: 2,
+            HeaderPlan: null,
+            StructurePlan: null,
+            RequiresConfirmation: true,
+            ConfirmationMessage: "Adopt 2 rows?",
+            Refusal: null);
+        _ = recovery.Setup(r => r.Inspect()).Returns(inspection);
+        _ = recovery.Setup(r => r.Recover(inspection, true))
+            .Returns(new WorkbookRecoveryOutcome(true, true, false, 2, null));
+        var messages = new List<string>();
+        int refreshes = 0;
+
+        RepairConfigCommand.Run(
+            checker.Object,
+            repairer.Object,
+            _ => true,
+            messages.Add,
+            recovery: recovery.Object,
+            onChanged: () => refreshes++,
+            shapeWriter: port.Object,
+            currentScenePrimitiveIds: () => Scene(Survivor));
+
+        // The carve-out: recovery committed before the check.
+        recovery.Verify(r => r.Recover(inspection, true), Times.Once);
+        // Zero plan mutations after the refusal.
+        repairer.Verify(r => r.Repair(It.IsAny<ConfigIntegrityPlan>(), It.IsAny<bool>()), Times.Never);
+        port.Verify(
+            p => p.DeleteDuplicateOwnedShape(
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>()),
+            Times.Never);
+
+        string summary = Assert.Single(messages);
+        Assert.Contains("Rebuilt tblGanttData", summary, StringComparison.Ordinal);
+        Assert.Contains("1 refused", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("needed no repair", summary, StringComparison.Ordinal);
+        Assert.Equal(1, refreshes);
+    }
+
+    [Fact]
     public void Classify_is_called_with_the_prefix_tag_factory_and_public_owned_name_predicate()
     {
         string source = File.ReadAllText(Path.Combine(

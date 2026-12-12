@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Windows.Forms;
 using GanttCreator.Core;
+using GanttCreator.Core.Operations;
 using GanttCreator.Core.Scene;
 using GanttCreator.Office;
 using GanttCreator.Raster;
@@ -14,6 +15,7 @@ namespace GanttCreator.AddIn.Tests;
 /// the scene carries no text, so the session resolves no pinned faces, and the
 /// encode/write seams are in-memory.
 /// </summary>
+[Collection("OfficeBuildInfo")]
 public sealed class ExportPngChunkedTests
 {
     /// <summary>130 primitives at 64 per chunk is exactly three chunks.</summary>
@@ -186,6 +188,61 @@ public sealed class ExportPngChunkedTests
         Assert.Equal(0, placed);
     }
 
+    /// <summary>CR08 host-free: a cancel pressed during the encode is honoured before the
+    /// file write too — no write, no folder persist, silent cancelled outcome.</summary>
+    [Fact]
+    public void Cancelling_during_the_encode_stops_the_file_write_and_persist()
+    {
+        GanttScene scene = RectScene();
+        RecordingProgressView view = new();
+        int writes = 0;
+        int persists = 0;
+        ExportPngRequest request = Request(
+            scene,
+            encodeBudgeted: (result, budget) =>
+            {
+                PngExportBytes png = PngExportEncoder.Encode(result, budget);
+                view.Cancel();
+                return png;
+            },
+            writeBudgeted: (png, path, budget) =>
+            {
+                // Mirror the real writer's first checkpoint (png.write.before).
+                OperationCheckpointResult checkpoint = budget.Checkpoint("png.write.before");
+                if (checkpoint.ShouldAbort)
+                {
+                    return new PngWriteOutcome(
+                        false, PngWriteRefusal.Cancelled, "cancelled", "record");
+                }
+
+                writes++;
+                return OkWrite();
+            },
+            persistFolder: _ => persists++);
+
+        (_, ExportPngOutcome outcome) = RunArm(request, new RecordingContinuation(), view);
+
+        Assert.True(outcome.Cancelled);
+        Assert.Equal(0, writes);
+        Assert.Equal(0, persists);
+    }
+
+    /// <summary>CR08 host-free: the progress seam repaints once per chunk (plus the initial
+    /// show) and names each stage in order.</summary>
+    [Fact]
+    public void The_progress_view_repaints_per_chunk_and_names_each_stage()
+    {
+        GanttScene scene = RectScene();
+
+        (RecordingProgressView view, ExportPngOutcome outcome) =
+            RunArm(Request(scene), new RecordingContinuation());
+
+        Assert.True(outcome.Succeeded);
+        // 130 primitives at 64 per chunk = 3 chunks, plus the initial show paint.
+        Assert.Equal(4, view.Refreshes);
+        Assert.Equal(["Encoding the PNG...", "Saving the PNG..."], view.Stages);
+    }
+
     [Fact]
     public void The_real_progress_form_reports_a_cancel_click_and_disables_its_button()
     {
@@ -273,6 +330,184 @@ public sealed class ExportPngChunkedTests
         Assert.Equal(1, view.Closes);
     }
 
+    /// <summary>CR07a: a throw from the FIRST continuation post routes through Fail, so the
+    /// session is disposed, the boundary reports once, and the guard is released.</summary>
+    [Fact]
+    public void A_throwing_first_post_is_contained_and_releases_the_guard()
+    {
+        GanttScene scene = RectScene();
+        List<string> presented = [];
+        CommandBoundary boundary = new(TimeProvider.System, presented.Add);
+        RecordingProgressView view = new();
+        ExportPngOutcome? outcome = null;
+        int completions = 0;
+
+        ExportPngCommand.RunChunked(
+            Request(scene),
+            new ThrowingContinuation(),
+            result =>
+            {
+                completions++;
+                outcome = result;
+            },
+            () => view,
+            boundary);
+
+        Assert.Equal(1, completions);
+        Assert.NotNull(outcome);
+        Assert.Equal(ExportPngRefusal.UnexpectedFailure, outcome!.Refusal);
+        Assert.Single(presented);
+        Assert.Equal(1, view.Shows);
+        Assert.Equal(1, view.Closes);
+
+        // The guard was released: a fresh export runs to success.
+        RecordingContinuation continuation = new();
+        ExportPngOutcome? second = null;
+        ExportPngCommand.RunChunked(
+            Request(scene),
+            continuation,
+            result => second = result,
+            () => new RecordingProgressView(),
+            boundary);
+        continuation.Drain();
+        Assert.NotNull(second);
+        Assert.True(second!.Succeeded);
+    }
+
+    /// <summary>CR07a: a second chunked invocation while one is in flight is refused with
+    /// AlreadyRunning and never reaches preflight; after completion a new export runs.</summary>
+    [Fact]
+    public void A_second_invocation_while_one_is_running_is_refused()
+    {
+        GanttScene scene = RectScene();
+        RecordingContinuation continuation = new();
+        RecordingProgressView firstView = new();
+        RecordingProgressView secondView = new();
+        ExportPngOutcome? first = null;
+        ExportPngOutcome? second = null;
+
+        ExportPngCommand.RunChunked(
+            Request(scene),
+            continuation,
+            result => first = result,
+            () => firstView);
+        Assert.Null(first);
+
+        ExportPngCommand.RunChunked(
+            Request(scene),
+            continuation,
+            result => second = result,
+            () => secondView);
+
+        Assert.NotNull(second);
+        Assert.Equal(ExportPngRefusal.AlreadyRunning, second!.Refusal);
+        Assert.Contains("already running", second.Message, StringComparison.Ordinal);
+        Assert.Equal(0, secondView.Shows);
+
+        continuation.Drain();
+        Assert.NotNull(first);
+        Assert.True(first!.Succeeded);
+
+        RecordingContinuation thirdContinuation = new();
+        ExportPngOutcome? third = null;
+        ExportPngCommand.RunChunked(
+            Request(scene),
+            thirdContinuation,
+            result => third = result,
+            () => new RecordingProgressView());
+        thirdContinuation.Drain();
+        Assert.NotNull(third);
+        Assert.True(third!.Succeeded);
+    }
+
+    /// <summary>CR07b (ARCHITECTURE §1): a workbook switch mid-export does not disturb the
+    /// committed file delivery or the single terminal outcome; the folder persist is decided
+    /// exactly once, at delivery, by the origin-bound delegate (CR04 proof point 4). The
+    /// <c>switched</c> flag is consumed by that production delegate's probes (D2): after the
+    /// switch the generation has advanced and another chart is active, so the persist is
+    /// skipped with its trace while the committed write still stands.</summary>
+    [Fact]
+    public void A_workbook_switch_mid_export_still_delivers_and_skips_the_persist_at_delivery()
+    {
+        GanttScene scene = RectScene();
+        GanttChartRef chart = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef other = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        bool switched = false;
+        int persistCalls = 0;
+        List<string> traces = [];
+        int writes = 0;
+        RecordingContinuation continuation = new();
+        ExportPngOutcome? outcome = null;
+
+        Action<string?> persistFolder = ExportPngCommand.CreateOriginBoundPersistFolder(
+            originGeneration: 7,
+            chart,
+            currentGeneration: () => switched ? 8 : 7,
+            resolveActiveChart: () => switched ? other : chart,
+            persist: _ => persistCalls++,
+            trace: traces.Add);
+
+        ExportPngCommand.RunChunked(
+            Request(
+                scene,
+                writeBudgeted: (_, _, _) =>
+                {
+                    writes++;
+                    return OkWrite();
+                },
+                persistFolder: persistFolder),
+            continuation,
+            result => outcome = result,
+            () => new RecordingProgressView());
+
+        // Simulate the switch after the first chunk is posted, before delivery. The
+        // origin-bound delegate reads the flag through its probes at delivery time.
+        switched = true;
+        continuation.Drain();
+
+        Assert.NotNull(outcome);
+        Assert.True(outcome!.Succeeded);
+        Assert.Equal(1, writes);
+        Assert.Equal(0, persistCalls);
+        Assert.Contains("persist skipped reason=workbook-changed", Assert.Single(traces), StringComparison.Ordinal);
+    }
+
+    /// <summary>D2 positive control: the origin-bound persist delegate persists exactly once
+    /// while the origin is current, and skips (with its trace) once the switch flag flips —
+    /// the decision the live <c>RunForExcel</c> wiring makes through the same factory.</summary>
+    [Fact]
+    public void The_origin_bound_persist_delegate_persists_only_while_the_origin_is_current()
+    {
+        GanttChartRef chart = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef other = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        bool switched = false;
+        int persistCalls = 0;
+        string? persistedFolder = null;
+        List<string> traces = [];
+
+        Action<string?> persist = ExportPngCommand.CreateOriginBoundPersistFolder(
+            originGeneration: 7,
+            chart,
+            currentGeneration: () => switched ? 8 : 7,
+            resolveActiveChart: () => switched ? other : chart,
+            persist: folder =>
+            {
+                persistCalls++;
+                persistedFolder = folder;
+            },
+            trace: traces.Add);
+
+        persist(@"C:\exports");
+        Assert.Equal(1, persistCalls);
+        Assert.Equal(@"C:\exports", persistedFolder);
+        Assert.Empty(traces);
+
+        switched = true;
+        persist(@"C:\exports");
+        Assert.Equal(1, persistCalls);
+        Assert.Contains("persist skipped reason=workbook-changed", Assert.Single(traces), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Preflight_and_the_save_dialog_stay_synchronous()
     {
@@ -321,6 +556,12 @@ public sealed class ExportPngChunkedTests
         Assert.Equal(["read", "dialog"], order);
         Assert.Equal(1, continuation.Posts);
         Assert.Null(outcome);
+
+        // CR07a: drain so the in-flight export completes and releases the single-active
+        // guard; abandoning it would poison every later chunked test in the process.
+        continuation.Drain();
+        Assert.NotNull(outcome);
+        Assert.True(outcome!.Succeeded);
     }
 
     [Fact]
@@ -374,7 +615,8 @@ public sealed class ExportPngChunkedTests
         GanttScene scene,
         PngEncodeBudgeted? encodeBudgeted = null,
         PngWriteBudgeted? writeBudgeted = null,
-        ISaveFileDialogPort? dialog = null)
+        ISaveFileDialogPort? dialog = null,
+        Action<string?>? persistFolder = null)
     {
         return new ExportPngRequest(
             Preflight(scene),
@@ -384,7 +626,7 @@ public sealed class ExportPngChunkedTests
             dialog ?? new StubDialog("out.png"),
             Clipboard: null,
             InitialDirectory: null,
-            PersistFolder: null,
+            PersistFolder: persistFolder,
             Render: (s, dimensions, background) => SceneRasterRenderer.Render(s, dimensions, background),
             Encode: static result => PngExportEncoder.Encode(result),
             Write: static (png, path) => OkWrite(),
@@ -429,6 +671,12 @@ public sealed class ExportPngChunkedTests
     private interface IDrainingContinuation : IExportContinuation
     {
         void Drain();
+    }
+
+    private sealed class ThrowingContinuation : IExportContinuation
+    {
+        public void Post(Action continuation) =>
+            throw new InvalidOperationException("The host refused the first post.");
     }
 
     private sealed class RecordingContinuation : IDrainingContinuation

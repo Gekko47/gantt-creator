@@ -61,7 +61,26 @@ public static class AtomicPngFileWriter
 
         seam ??= new PngWriteSeam();
 
-        if (AbortIfRequested(budget, _beforeCheckpoint, targetPath) is { } beforeAbort)
+        PngWriteOutcome outcome = WriteCore(png, targetPath, seam, budget, out string? cleanupFailure);
+        return cleanupFailure is null
+            ? outcome
+            : outcome with
+            {
+                CleanupFailure = cleanupFailure,
+                TechnicalRecord = outcome.TechnicalRecord + $" cleanup-failed exception={cleanupFailure}",
+            };
+    }
+
+    private static PngWriteOutcome WriteCore(
+        PngExportBytes png,
+        string targetPath,
+        PngWriteSeam seam,
+        OperationBudget? budget,
+        out string? cleanupFailure)
+    {
+        cleanupFailure = null;
+
+        if (AbortIfRequested(budget, _beforeCheckpoint) is { } beforeAbort)
         {
             return beforeAbort;
         }
@@ -73,15 +92,15 @@ public static class AtomicPngFileWriter
         }
         catch (ArgumentException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
         catch (NotSupportedException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
         catch (IOException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
 
         string? directory = Path.GetDirectoryName(fullTarget);
@@ -91,7 +110,7 @@ public static class AtomicPngFileWriter
                 false,
                 PngWriteRefusal.UnwritablePath,
                 "The PNG could not be written because the selected path has no directory.",
-                Record("path", targetPath, "no-directory"));
+                Record("path", "no-directory"));
         }
 
         string tempPath = Path.Combine(
@@ -111,7 +130,7 @@ public static class AtomicPngFileWriter
                 }
             }
 
-            if (AbortIfRequested(budget, _tempWrittenCheckpoint, targetPath) is { } tempAbort)
+            if (AbortIfRequested(budget, _tempWrittenCheckpoint) is { } tempAbort)
             {
                 return tempAbort;
             }
@@ -123,15 +142,15 @@ public static class AtomicPngFileWriter
                     false,
                     PngWriteRefusal.ValidationFailed,
                     "The PNG was written but failed verification, so it was not saved. Try exporting again.",
-                    Record("validate", targetPath, validation.Failure));
+                    Record("validate", validation.Failure));
             }
 
-            if (AbortIfRequested(budget, _validatedCheckpoint, targetPath) is { } validatedAbort)
+            if (AbortIfRequested(budget, _validatedCheckpoint) is { } validatedAbort)
             {
                 return validatedAbort;
             }
 
-            if (AbortIfRequested(budget, _beforeReplaceCheckpoint, targetPath) is { } replaceAbort)
+            if (AbortIfRequested(budget, _beforeReplaceCheckpoint) is { } replaceAbort)
             {
                 return replaceAbort;
             }
@@ -143,27 +162,27 @@ public static class AtomicPngFileWriter
                 $"Saved {fullTarget} ({png.Dimensions.PixelWidth} x {png.Dimensions.PixelHeight} px at 300 DPI).",
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"png-write stage=complete path={fullTarget} width={png.Dimensions.PixelWidth} height={png.Dimensions.PixelHeight} bytes={png.Bytes.Length}"));
+                    $"png-write stage=complete width={png.Dimensions.PixelWidth} height={png.Dimensions.PixelHeight} bytes={png.Bytes.Length}"));
         }
         catch (UnauthorizedAccessException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
         catch (DirectoryNotFoundException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
         catch (PathTooLongException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
         catch (NotSupportedException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
         catch (ArgumentException ex)
         {
-            return UnwritablePath(targetPath, ex);
+            return UnwritablePath(ex);
         }
         catch (IOException ex) when (IsSharingViolation(ex))
         {
@@ -171,7 +190,7 @@ public static class AtomicPngFileWriter
                 false,
                 PngWriteRefusal.LockedTarget,
                 "The PNG could not be written because the file is open in another program. Close it and try again.",
-                Record("replace", targetPath, ex));
+                Record("replace", ex));
         }
         catch (IOException ex)
         {
@@ -179,46 +198,53 @@ public static class AtomicPngFileWriter
                 false,
                 PngWriteRefusal.WriteFailed,
                 "The PNG could not be written because of a storage error.",
-                Record("write", targetPath, ex));
+                Record("write", ex));
         }
         finally
         {
             // Cleanup must never replace the outcome above: a deletion failure is
-            // swallowed and the typed return stands (review finding 3).
+            // captured as a secondary outcome and the typed return stands (CR07a).
             if (tempCreated)
             {
-                DeleteTempQuietly(seam, tempPath);
+                cleanupFailure = DeleteTempCapturing(seam, tempPath);
             }
         }
     }
 
     /// <summary>
-    /// Deletes the temporary file, swallowing every deletion failure. A cleanup
-    /// failure must never replace the outcome the caller is being handed.
+    /// Deletes the temporary file, capturing any deletion failure as the exception
+    /// type name. A cleanup failure must never replace the outcome the caller is
+    /// being handed, and no path is ever reported.
     /// </summary>
     /// <param name="seam">The file-system seam.</param>
     /// <param name="tempPath">The temporary file to remove.</param>
-    private static void DeleteTempQuietly(PngWriteSeam seam, string tempPath)
+    /// <returns>The failure's exception type name, or null when deletion succeeded.</returns>
+    private static string? DeleteTempCapturing(PngWriteSeam seam, string tempPath)
     {
         try
         {
             seam.DeleteTemp(tempPath);
+            return null;
         }
-        catch (IOException)
+        catch (IOException ex)
         {
             // The file is locked, gone, or the directory was removed.
+            return ex.GetType().Name;
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
             // The caller has no delete permission on the temporary file.
+            return ex.GetType().Name;
         }
-        catch (ArgumentException)
+        catch (ArgumentException ex)
         {
             // The path became invalid.
+            return ex.GetType().Name;
         }
-        catch (NotSupportedException)
+        catch (NotSupportedException ex)
         {
             // The path form is no longer supported.
+            return ex.GetType().Name;
         }
     }
 
@@ -227,8 +253,7 @@ public static class AtomicPngFileWriter
 
     private static PngWriteOutcome? AbortIfRequested(
         OperationBudget? budget,
-        string checkpointName,
-        string targetPath)
+        string checkpointName)
     {
         if (budget is null)
         {
@@ -236,10 +261,10 @@ public static class AtomicPngFileWriter
         }
 
         OperationCheckpointResult checkpoint = budget.Checkpoint(checkpointName);
-        return checkpoint.ShouldAbort ? Aborted(checkpoint, targetPath) : null;
+        return checkpoint.ShouldAbort ? Aborted(checkpoint) : null;
     }
 
-    private static PngWriteOutcome Aborted(OperationCheckpointResult checkpoint, string targetPath)
+    private static PngWriteOutcome Aborted(OperationCheckpointResult checkpoint)
     {
         string detail = checkpoint.Decision == OperationCheckpointDecision.Cancelled
             ? "cancelled"
@@ -250,28 +275,28 @@ public static class AtomicPngFileWriter
                 false,
                 PngWriteRefusal.Cancelled,
                 "The export was cancelled before the file was saved.",
-                Record(checkpoint.Name, targetPath, detail))
+                Record(checkpoint.Name, detail))
             : new PngWriteOutcome(
                 false,
                 PngWriteRefusal.DeadlineExceeded,
                 "The export took too long and stopped before the file was saved.",
-                Record(checkpoint.Name, targetPath, detail));
+                Record(checkpoint.Name, detail));
     }
 
-    private static PngWriteOutcome UnwritablePath(string targetPath, Exception exception) =>
+    private static PngWriteOutcome UnwritablePath(Exception exception) =>
         new(
             false,
             PngWriteRefusal.UnwritablePath,
             "The PNG could not be written because the selected location is not writable.",
-            Record("write", targetPath, exception));
+            Record("write", exception));
 
-    private static string Record(string stage, string targetPath, string detail) =>
+    private static string Record(string stage, string detail) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"png-write stage={stage} path={targetPath} detail={detail}");
+            $"png-write stage={stage} detail={detail}");
 
-    private static string Record(string stage, string targetPath, Exception exception) =>
+    private static string Record(string stage, Exception exception) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"png-write stage={stage} path={targetPath} exception={exception.GetType().Name} hresult=0x{exception.HResult:X8}");
+            $"png-write stage={stage} exception={exception.GetType().Name} hresult=0x{exception.HResult:X8}");
 }

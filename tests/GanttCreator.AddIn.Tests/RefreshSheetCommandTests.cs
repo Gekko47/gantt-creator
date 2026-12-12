@@ -295,6 +295,160 @@ public class RefreshSheetCommandTests
         }
     }
 
+    /// <summary>CR01 proof point (3): a successful pass whose captured generation is stale
+    /// publishes no accepted facts for its chart; validation still lands on that chart.</summary>
+    [Fact]
+    public void A_stale_generation_pass_publishes_no_accepted_facts()
+    {
+        var adapter = new TestExcelApplicationAdapter();
+        var ribbon = new Mock<IRibbonUI>();
+        RibbonStateService service = FreshService(adapter, ribbon);
+        GanttChartRef chart = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttValidationIssue issue = new(
+            3, "Start", "InvalidDate", GanttValidationSeverity.Error, "Enter a valid start date.");
+        GanttRefreshOutcome outcome = GanttRefreshOutcome.Ok(
+            [issue], shapesWritten: 3, durationCellsWritten: 0, styleKeyCellsWritten: 0) with
+        {
+            ScenePrimitiveIds = ["1:Bar"],
+        };
+        long started = Stopwatch.GetTimestamp();
+
+        try
+        {
+            RefreshSheetCommand.FinishRefresh(
+                service,
+                outcome,
+                started,
+                Stopwatch.GetTimestamp(),
+                _ => { },
+                automatic: true,
+                chart: chart,
+                generation: service.WorkbookGeneration - 1);
+
+            Assert.False(service.TryGetCurrentScenePrimitiveIds(chart, out _));
+            Assert.False(service.ChartRenderCurrent);
+            Assert.Equal(0, adapter.ClearStatusBarCount);
+        }
+        finally
+        {
+            RibbonStateService.Reset();
+        }
+    }
+
+    /// <summary>CR01: with the generation current, accepted facts publish against the pass
+    /// chart and are invisible to any other chart.</summary>
+    [Fact]
+    public void A_current_generation_pass_publishes_against_its_chart_only()
+    {
+        var adapter = new TestExcelApplicationAdapter();
+        var ribbon = new Mock<IRibbonUI>();
+        RibbonStateService service = FreshService(adapter, ribbon);
+        GanttChartRef chart = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef other = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        GanttRefreshOutcome outcome = Success() with { ScenePrimitiveIds = ["1:Bar"] };
+        long started = Stopwatch.GetTimestamp();
+
+        try
+        {
+            RefreshSheetCommand.FinishRefresh(
+                service,
+                outcome,
+                started,
+                Stopwatch.GetTimestamp(),
+                _ => { },
+                automatic: true,
+                chart: chart,
+                generation: service.WorkbookGeneration);
+
+            Assert.True(service.TryGetCurrentScenePrimitiveIds(chart, out IReadOnlySet<string> ids));
+            Assert.Contains("1:Bar", ids);
+            Assert.False(service.TryGetCurrentScenePrimitiveIds(other, out _));
+        }
+        finally
+        {
+            RibbonStateService.Reset();
+        }
+    }
+
+    /// <summary>D1 (CR01, ARCHITECTURE §1.3): same-workbook navigation to another chart before
+    /// the queued pass publishes still publishes the origin chart's accepted facts — existence
+    /// by identity in the active workbook is the proof, not active-chart equality.</summary>
+    [Fact]
+    public void A_pass_for_a_chart_no_longer_active_but_still_in_the_workbook_publishes_its_facts()
+    {
+        var adapter = new TestExcelApplicationAdapter();
+        var ribbon = new Mock<IRibbonUI>();
+        RibbonStateService service = FreshService(adapter, ribbon);
+        GanttChartRef chart = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef other = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        var locator = new Mock<IGanttChartLocator>();
+        _ = locator.Setup(candidate => candidate.FindActiveChart()).Returns(other);
+        _ = locator.Setup(candidate => candidate.FindAllCharts()).Returns([chart, other]);
+        service.SetChartLocator(locator.Object);
+        GanttRefreshOutcome outcome = Success() with { ScenePrimitiveIds = ["1:Bar"] };
+        long started = Stopwatch.GetTimestamp();
+
+        try
+        {
+            RefreshSheetCommand.FinishRefresh(
+                service,
+                outcome,
+                started,
+                Stopwatch.GetTimestamp(),
+                _ => { },
+                automatic: true,
+                chart: chart,
+                generation: service.WorkbookGeneration);
+
+            Assert.True(service.TryGetCurrentScenePrimitiveIds(chart, out IReadOnlySet<string> ids));
+            Assert.Contains("1:Bar", ids);
+            Assert.False(service.TryGetCurrentScenePrimitiveIds(other, out _));
+        }
+        finally
+        {
+            RibbonStateService.Reset();
+        }
+    }
+
+    /// <summary>D1 (CR01): a chart absent from the active workbook (foreign workbook) publishes
+    /// nothing even with the generation current — existence by identity is required.</summary>
+    [Fact]
+    public void A_pass_for_a_chart_absent_from_the_active_workbook_publishes_no_accepted_facts()
+    {
+        var adapter = new TestExcelApplicationAdapter();
+        var ribbon = new Mock<IRibbonUI>();
+        RibbonStateService service = FreshService(adapter, ribbon);
+        GanttChartRef chart = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef other = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        var locator = new Mock<IGanttChartLocator>();
+        _ = locator.Setup(candidate => candidate.FindActiveChart()).Returns(other);
+        _ = locator.Setup(candidate => candidate.FindAllCharts()).Returns([other]);
+        service.SetChartLocator(locator.Object);
+        GanttRefreshOutcome outcome = Success() with { ScenePrimitiveIds = ["1:Bar"] };
+        long started = Stopwatch.GetTimestamp();
+
+        try
+        {
+            RefreshSheetCommand.FinishRefresh(
+                service,
+                outcome,
+                started,
+                Stopwatch.GetTimestamp(),
+                _ => { },
+                automatic: true,
+                chart: chart,
+                generation: service.WorkbookGeneration);
+
+            Assert.False(service.TryGetCurrentScenePrimitiveIds(chart, out _));
+            Assert.False(service.TryGetCurrentScenePrimitiveIds(other, out _));
+            Assert.Equal(0, adapter.ClearStatusBarCount);
+        }
+        finally
+        {
+            RibbonStateService.Reset();
+        }
+    }
+
     /// <summary>Creates a fresh session service over the supplied substitutes.</summary>
     /// <param name="adapter">The Excel application substitute.</param>
     /// <param name="ribbon">The ribbon substitute.</param>

@@ -912,6 +912,20 @@ Five notes that govern the whole table:
   diamond is **refused** with a typed refusal, not approximated — a rotated or
   skewed quadrilateral is not a diamond, and silently drawing it as one would
   break the "renderers consume resolved primitives" rule.
+- **Cross-renderer fidelity tolerances (test acceptance only, CR11).** The
+  four-output comparison (live Excel, editable group, direct PowerPoint transfer,
+  decoded PNG) is acceptance evidence, not a production check: the production
+  `PowerPointPasteValidator` stays structural (count, one `msoGroup`, bounds).
+  Tolerances reuse existing constants and invent no new numbers: scene-to-scene
+  geometry is exact (`GeometryMath.Epsilon`); live non-host-owned shapes match
+  within `GeometryMatchTolerancePt` (0.01 pt) per axis; host-owned extents
+  (full-height bands/delineators, full-width frame rules) allow
+  `HostResizeTolerancePt` (0.5 pt) on the stretched axis only; fill/stroke
+  colours, text content and z-order sequence are exact in every output. PNG
+  dimensions and 300-DPI density are exact; no live pixel comparison is made.
+  Live runs use the sole `supported` matrix row (`runner-primary`) only. The
+  procurement hatch's host representation remains `unknown` and is excluded
+  from pass/fail until proven.
 
 ## Minimum visual reference fixture
 

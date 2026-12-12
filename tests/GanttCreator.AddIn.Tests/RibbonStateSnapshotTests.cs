@@ -69,6 +69,50 @@ public sealed class RibbonStateSnapshotTests : IDisposable
         Assert.Equal([validationIssue], service.GetCurrentValidationIssues());
     }
 
+    /// <summary>CR01: accepted facts are keyed by chart; chart B never inherits chart A's
+    /// warnings, validation, scene ids or render-current flag.</summary>
+    [Fact]
+    public void Accepted_facts_are_isolated_per_chart()
+    {
+        var service = new RibbonStateService();
+        GanttChartRef chartA = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        GanttChartRef chartB = new(GanttChartId.New(), "SheetB", "tblGanttData_2");
+        SceneWarning warning = new(SceneOwnerId.Chart, "PlotRange", "Chart warning.");
+        GanttValidationIssue issue = new(
+            3, "Start", "InvalidDate", GanttValidationSeverity.Error, "Enter a valid start date.");
+
+        service.UpdateWarnings([warning], chartA);
+        service.UpdateCurrentValidationIssues([issue], chartA);
+        service.MarkChartRenderCurrent(chartA);
+        service.SetCurrentScenePrimitiveIds(["1:Bar"], chartA);
+
+        Assert.True(service.TryGetCurrentScenePrimitiveIds(chartA, out IReadOnlySet<string> idsA));
+        Assert.Contains("1:Bar", idsA);
+        Assert.False(service.TryGetCurrentScenePrimitiveIds(chartB, out _));
+        Assert.False(service.ChartRenderCurrent);
+        Assert.Empty(service.GetLastSuccessfulSceneWarnings());
+        Assert.Empty(service.GetCurrentValidationIssues());
+        Assert.Null(service.GetLastSuccessfulRenderAtUtc());
+    }
+
+    /// <summary>CR01/CR05b: a workbook-state change advances the generation and clears every
+    /// chart's accepted facts, so a deferred capture from the old workbook cannot publish.</summary>
+    [Fact]
+    public void A_workbook_switch_advances_the_generation_and_clears_all_chart_facts()
+    {
+        var adapter = new TestExcelApplicationAdapter { ActiveWorkbook = false };
+        var service = Arm(adapter);
+        GanttChartRef chartA = new(GanttChartId.New(), "SheetA", "tblGanttData");
+        service.MarkChartRenderCurrent(chartA);
+        service.SetCurrentScenePrimitiveIds(["1:Bar"], chartA);
+        int generationBefore = service.WorkbookGeneration;
+
+        adapter.RaiseWorkbookStateChanged();
+
+        Assert.Equal(generationBefore + 1, service.WorkbookGeneration);
+        Assert.False(service.TryGetCurrentScenePrimitiveIds(chartA, out _));
+    }
+
     [Fact]
     public void A_settings_write_with_no_injected_writer_records_that_it_was_skipped()
     {

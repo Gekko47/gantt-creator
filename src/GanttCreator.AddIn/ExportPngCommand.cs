@@ -170,6 +170,9 @@ internal enum ExportPngRefusal
     /// boundary; the boundary already presented the one dialog.
     /// </summary>
     UnexpectedFailure = 16,
+
+    /// <summary>Another PNG export is already running; this invocation was refused (CR07a).</summary>
+    AlreadyRunning = 17,
 }
 
 /// <summary>The typed result of one PNG export run (R8.8).</summary>
@@ -370,6 +373,56 @@ internal static class ExportPngCommand
     internal static readonly TimeSpan ExportPngDeadline = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// Single-active-export guard (CR07a): 1 while a chunked export is in flight. The ribbon
+    /// gate (<c>Mode == Ready</c> plus an active Gantt sheet) does not disable Export PNG
+    /// while the modeless progress form is open, so re-entry is reachable and refused here.
+    /// </summary>
+    private static int _activeExport;
+
+    /// <summary>
+    /// Builds the CR04 origin-bound folder-persist delegate (proof point 4): the returned
+    /// delegate proves, in the same STA turn it is invoked, that the workbook generation is
+    /// unchanged and the origin chart is still the active chart by identity, and only then
+    /// persists. A failed proof traces the skip and writes nothing — never a fallback
+    /// workbook. The probes are injected so the decision is host-free testable (D2); the
+    /// live wiring passes the session generation and the COM active-chart resolution.
+    /// </summary>
+    /// <param name="originGeneration">The workbook generation captured at export origin.</param>
+    /// <param name="chart">The chart the export started from.</param>
+    /// <param name="currentGeneration">Reads the session workbook generation at delivery.</param>
+    /// <param name="resolveActiveChart">Resolves the active chart at delivery, or <see langword="null"/>.</param>
+    /// <param name="persist">The folder write, invoked only on a proven origin.</param>
+    /// <param name="trace">The technical-record sink for the skip trace.</param>
+    /// <returns>The origin-bound persist delegate.</returns>
+    internal static Action<string?> CreateOriginBoundPersistFolder(
+        int originGeneration,
+        GanttChartRef chart,
+        Func<int> currentGeneration,
+        Func<GanttChartRef?> resolveActiveChart,
+        Action<string?> persist,
+        Action<string> trace)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        ArgumentNullException.ThrowIfNull(currentGeneration);
+        ArgumentNullException.ThrowIfNull(resolveActiveChart);
+        ArgumentNullException.ThrowIfNull(persist);
+        ArgumentNullException.ThrowIfNull(trace);
+
+        return folder =>
+        {
+            bool originCurrent = currentGeneration() == originGeneration
+                && resolveActiveChart()?.Id.Equals(chart.Id) == true;
+            if (!originCurrent)
+            {
+                trace("gantt.export png persist skipped reason=workbook-changed");
+                return;
+            }
+
+            persist(folder);
+        };
+    }
+
+    /// <summary>
     /// Runs the live PNG export in the current Excel session: wires the production seams for
     /// the persisted target, starts the chunked driver, and restores the add-in tab.
     /// </summary>
@@ -388,6 +441,19 @@ internal static class ExportPngCommand
         }
 
         GanttChartRef chart = resolvedChart;
+
+        // CR04 proof point (4): capture the workbook generation at origin. The persist
+        // delegate below proves it unchanged (and the origin chart still active, by
+        // identity) in the same STA turn as the write — no async gap, no fallback workbook.
+        int originGeneration = RibbonStateService.Instance.WorkbookGeneration;
+
+        Action<string?> persistFolder = CreateOriginBoundPersistFolder(
+            originGeneration,
+            chart,
+            () => RibbonStateService.Instance.WorkbookGeneration,
+            () => RefreshSheetCommand.ResolveActiveChart(application),
+            RibbonStateService.Instance.PersistPngExportFolder,
+            CommandBoundary.Instance.WriteTechnicalRecord);
 
         Action<string> trace = CommandBoundary.Instance.WriteTechnicalRecord;
 
@@ -419,7 +485,7 @@ internal static class ExportPngCommand
             new WindowsSaveFileDialogPort(),
             new WindowsPngClipboardPort().Place,
             RibbonStateService.Instance.ResolvePngExportInitialFolder(),
-            RibbonStateService.Instance.PersistPngExportFolder,
+            persistFolder,
             RenderLive,
             EncodeLive,
             WriteLive,
@@ -498,14 +564,25 @@ internal static class ExportPngCommand
         ArgumentNullException.ThrowIfNull(continuation);
         ArgumentNullException.ThrowIfNull(completed);
 
-        RunCore(
-            request,
-            continuation,
-            completed,
-            progressViewFactory ?? (static () => new ExportProgressForm()),
-            chunked: true,
-            boundary ?? CommandBoundary.Instance,
-            timeProvider: clock);
+        try
+        {
+            RunCore(
+                request,
+                continuation,
+                completed,
+                progressViewFactory ?? (static () => new ExportProgressForm()),
+                chunked: true,
+                boundary ?? CommandBoundary.Instance,
+                timeProvider: clock);
+        }
+        catch
+        {
+            // CR07a: an exception escaping the synchronous head of RunCore must not leave
+            // the single-active guard held forever. Complete() already released it on every
+            // terminal arm that ran, so clearing here is idempotent on those paths.
+            Volatile.Write(ref _activeExport, 0);
+            throw;
+        }
     }
 
     /// <summary>
@@ -525,11 +602,32 @@ internal static class ExportPngCommand
         ArgumentNullException.ThrowIfNull(continuation);
         ArgumentNullException.ThrowIfNull(completed);
 
+        // CR07a: one chunked export at a time. The synchronous path blocks its caller, so
+        // re-entry is only reachable chunked, while the modeless progress form is open.
+        bool guardHeld = false;
+        if (chunked)
+        {
+            guardHeld = Interlocked.Exchange(ref _activeExport, 1) == 0;
+            if (!guardHeld)
+            {
+                completed(ExportPngOutcome.Refuse(
+                    ExportPngRefusal.AlreadyRunning,
+                    "A PNG export is already running. Wait for it to finish, then export again."));
+                return;
+            }
+        }
+
         IExportProgressView? progressView = null;
         int droppedRows = 0;
 
         void Complete(ExportPngOutcome outcome)
         {
+            if (guardHeld)
+            {
+                guardHeld = false;
+                Volatile.Write(ref _activeExport, 0);
+            }
+
             if (progressView is not null)
             {
                 try
@@ -796,7 +894,7 @@ internal static class ExportPngCommand
                     + substitutionNote;
                 runRequest.TechnicalRecord?.Invoke(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"gantt.export png target=file path={path} width={dimensions.PixelWidth} height={dimensions.PixelHeight} rows-dropped={droppedRows} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
+                    $"gantt.export png target=file width={dimensions.PixelWidth} height={dimensions.PixelHeight} rows-dropped={droppedRows} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.#}"));
 
                 Complete(ExportPngOutcome.OkFile(path!, dimensions, droppedRows, fileMessage));
                 return;
@@ -938,6 +1036,16 @@ internal static class ExportPngCommand
             onFailed(ExportPngOutcome.Refuse(ExportPngRefusal.RenderRefused, ex.Message));
             return;
         }
+        // CA1031: session creation has no continuation above it yet; an unexpected failure
+        // must become the one typed outcome (which releases the CR07a guard), not escape.
+#pragma warning disable CA1031
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            boundary.ReportFailure("OnExportPngClick", ex);
+            onFailed(ExportPngOutcome.Refuse(ExportPngRefusal.UnexpectedFailure, string.Empty));
+            return;
+        }
 
         int chunkIndex = 0;
 
@@ -1006,7 +1114,21 @@ internal static class ExportPngCommand
             }
         }
 
-        continuation.Post(RenderChunk);
+        // CR07a: the first post sits outside RenderChunk's own try. A throw here must route
+        // through Fail so the session is disposed and the guard released, exactly like a
+        // failure inside a later chunk.
+        try
+        {
+            continuation.Post(RenderChunk);
+        }
+        // CA1031: same containment as RenderChunk's catch; no boundary sits above this post.
+#pragma warning disable CA1031
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            boundary.ReportFailure("OnExportPngClick", ex);
+            Fail(ExportPngOutcome.Refuse(ExportPngRefusal.UnexpectedFailure, string.Empty));
+        }
     }
 
     /// <summary>

@@ -91,16 +91,29 @@ internal sealed class GanttRefreshScheduler : IDisposable
     /// </summary>
     private readonly Action<GanttChartRef>? _chartRefresh;
 
-    /// <summary>The chart the pending burst's last accepted change landed in.</summary>
-    private GanttChartRef? _pendingChart;
+    /// <summary>One chart's pending burst (CR05a): accepted work survives sheet navigation
+    /// within the workbook and coalesces only with work for the same chart.</summary>
+    private sealed class PendingBurst
+    {
+        public GanttChartRef? Chart;
+        public string Source = "cell";
+        public string Target = string.Empty;
+        public int Events;
+        public long AnalyzerTicks;
+        public bool TouchesType;
+        public int BurstLength;
+
+        /// <summary>The workbook generation captured when the burst was created (CR05b).</summary>
+        public int? Generation;
+    }
+
+    private readonly Lock _pendingGate = new();
+    private readonly Dictionary<GanttChartId, PendingBurst> _pendingByChart = [];
+    private PendingBurst? _pendingChartless;
+    private readonly HashSet<GanttChartId> _commandPendingCharts = [];
+    private bool _commandPendingChartless;
     private System.Threading.Timer? _timer;
     private int _timerGeneration;
-
-    /// <summary>
-    /// How many accepted cell changes the current burst has seen, so the first one can take the
-    /// short window and every later one the long window. Reset when a burst's timer fires.
-    /// </summary>
-    private int _cellBurstLength;
 
     /// <summary>Where a burst's <c>gantt.refresh detect</c> line goes, or null to discard it.</summary>
     private readonly Action<string>? _trace;
@@ -116,17 +129,6 @@ internal sealed class GanttRefreshScheduler : IDisposable
     /// </remarks>
     private readonly Func<int, Action, System.Threading.Timer>? _timerFactory;
 
-    /// <summary>Accepted cell changes in the current burst, reported by the detect trace.</summary>
-    private int _burstEvents;
-
-    /// <summary>Analyzer <see cref="Stopwatch"/> ticks spent in the current burst.</summary>
-    private long _burstAnalyzerTicks;
-
-    /// <summary>The <c>book|sheet</c> target of the burst's last accepted change.</summary>
-    private string _burstTarget = string.Empty;
-
-    /// <summary>Whether the pending pass was scheduled by a cell edit or by a command.</summary>
-    private string _pendingSource = "cell";
     private IDisposable? _sheetChangeSubscription;
 
     /// <summary>Set before the timer is stopped, so a callback in flight returns without marshalling.</summary>
@@ -138,12 +140,9 @@ internal sealed class GanttRefreshScheduler : IDisposable
     /// <summary>Timer callbacks that have started but not yet returned; teardown waits for zero.</summary>
     private int _callbacksInFlight;
 
-    /// <summary>
-    /// Whether a successful command has a refresh queued, so the cell events that
-    /// command's own writes emit are folded into it instead of restarting the longer
-    /// cell window.
-    /// </summary>
-    private volatile bool _commandRefreshPending;
+    // A successful command's queued refresh is tracked per chart (CR05a), so the cell
+    // events that command's own writes emit are folded into it instead of restarting the
+    // longer cell window, without suppressing a genuine change to another chart.
 
     /// <summary>
     /// Republishes the ribbon snapshot when a burst's render is suspended, or
@@ -157,13 +156,14 @@ internal sealed class GanttRefreshScheduler : IDisposable
     private readonly Action? _stateRefresh;
 
     /// <summary>
-    /// Heals a Type edit's row before the burst's action, or null when nothing tracks it
-    /// (R5.23). It runs even when the render is suspended.
+    /// Heals a Type edit's row before the burst's action, for the burst's captured chart,
+    /// or null when nothing tracks it (R5.23, CR05a). It runs even when the render is suspended.
     /// </summary>
-    private readonly Action? _typeHeal;
+    private readonly Action<GanttChartRef?>? _typeHeal;
 
-    /// <summary>Whether the current burst touched the <c>Type</c> column.</summary>
-    private int _burstTouchesType;
+    /// <summary>Reads the current workbook-activation generation, or null in compositions
+    /// without one (CR05b proof points 1-2).</summary>
+    private readonly Func<int>? _workbookGeneration;
 
     internal GanttRefreshScheduler(IExcelApplicationAdapter adapter, ISheetChangeAnalyzer analyzer)
         : this(
@@ -179,7 +179,8 @@ internal sealed class GanttRefreshScheduler : IDisposable
             CommandBoundary.Instance.WriteTechnicalRecord,
             stateRefresh: () => RibbonStateService.Instance.RefreshAfterTableChange(),
             typeHeal: TypeChangeHealCommand.RunForExcel,
-            chartRefresh: RefreshSheetCommand.RunSilentForChart)
+            chartRefresh: RefreshSheetCommand.RunSilentForChart,
+            workbookGeneration: () => RibbonStateService.Instance.WorkbookGeneration)
     {
     }
 
@@ -193,8 +194,9 @@ internal sealed class GanttRefreshScheduler : IDisposable
         Action<string>? trace = null,
         Func<int, Action, System.Threading.Timer>? timerFactory = null,
         Action? stateRefresh = null,
-        Action? typeHeal = null,
-        Action<GanttChartRef>? chartRefresh = null)
+        Action<GanttChartRef?>? typeHeal = null,
+        Action<GanttChartRef>? chartRefresh = null,
+        Func<int>? workbookGeneration = null)
     {
         _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
         _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
@@ -214,6 +216,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         _stateRefresh = stateRefresh;
         _typeHeal = typeHeal;
         _chartRefresh = chartRefresh;
+        _workbookGeneration = workbookGeneration;
     }
 
     /// <summary>
@@ -324,11 +327,46 @@ internal sealed class GanttRefreshScheduler : IDisposable
             return;
         }
 
-        _commandRefreshPending = true;
-        Volatile.Write(ref _pendingSource, "command");
-        Volatile.Write(ref _pendingChart, chart ?? ResolveActiveChart());
+        GanttChartRef? resolved = chart ?? ResolveActiveChart();
+        lock (_pendingGate)
+        {
+            if (resolved is not null)
+            {
+                _ = _commandPendingCharts.Add(resolved.Id);
+            }
+            else
+            {
+                _commandPendingChartless = true;
+            }
+
+            PendingBurst burst = GetOrCreateBurstLocked(resolved);
+            burst.Chart = resolved;
+            burst.Source = "command";
+        }
+
         ResetTimer(_commandDebounceMilliseconds);
     }
+
+    /// <summary>Returns the pending burst for a chart (or the chartless slot), creating it.
+    /// Caller holds <see cref="_pendingGate"/>.</summary>
+    private PendingBurst GetOrCreateBurstLocked(GanttChartRef? chart)
+    {
+        if (chart is null)
+        {
+            _pendingChartless ??= NewBurst();
+            return _pendingChartless;
+        }
+
+        if (!_pendingByChart.TryGetValue(chart.Id, out PendingBurst? burst))
+        {
+            burst = NewBurst();
+            _pendingByChart[chart.Id] = burst;
+        }
+
+        return burst;
+    }
+
+    private PendingBurst NewBurst() => new() { Generation = _workbookGeneration?.Invoke() };
 
     /// <summary>
     /// Asks the analyzer which chart the active sheet carries, or <see langword="null"/>.
@@ -356,9 +394,14 @@ internal sealed class GanttRefreshScheduler : IDisposable
     internal void CancelPendingRefresh()
     {
         _ = Interlocked.Increment(ref _timerGeneration);
-        _commandRefreshPending = false;
-        _ = Interlocked.Exchange(ref _burstTouchesType, 0);
-        Volatile.Write(ref _pendingChart, null);
+        lock (_pendingGate)
+        {
+            _pendingByChart.Clear();
+            _pendingChartless = null;
+            _commandPendingCharts.Clear();
+            _commandPendingChartless = false;
+        }
+
         DisposeTimer();
     }
 
@@ -369,10 +412,30 @@ internal sealed class GanttRefreshScheduler : IDisposable
     /// <param name="changedAddress">The Excel-style address of the changed range.</param>
     private void OnSheetChanged(string? changedAddress)
     {
-        if (_commandRefreshPending)
+        // A command's own writes are folded into its pending pass for THAT chart only
+        // (CR05a): a genuine change to another chart is never suppressed by it.
+        GanttChartRef? changedChart = null;
+        bool resolved = false;
+        bool anyCommandPending;
+        lock (_pendingGate)
         {
-            // This is the command's own write, already covered by its pending refresh.
-            return;
+            anyCommandPending = _commandPendingCharts.Count > 0 || _commandPendingChartless;
+        }
+
+        if (anyCommandPending)
+        {
+            changedChart = _analyzer.ResolveChangedChart(changedAddress);
+            resolved = true;
+            lock (_pendingGate)
+            {
+                bool suppress = changedChart is not null
+                    ? _commandPendingCharts.Contains(changedChart.Id)
+                    : _commandPendingChartless;
+                if (suppress)
+                {
+                    return;
+                }
+            }
         }
 
         // The render suspension is NOT consulted here. The ribbon snapshot is a projection of
@@ -384,7 +447,7 @@ internal sealed class GanttRefreshScheduler : IDisposable
         // pipeline's own timings. Accumulate it for the burst and report it with the pass.
         long analyzerStarted = Stopwatch.GetTimestamp();
         bool chartAffecting = _analyzer.ShouldAutoRefresh(changedAddress);
-        _ = Interlocked.Add(ref _burstAnalyzerTicks, Stopwatch.GetTimestamp() - analyzerStarted);
+        long analyzerTicks = Stopwatch.GetTimestamp() - analyzerStarted;
         if (!chartAffecting)
         {
             return;
@@ -392,25 +455,41 @@ internal sealed class GanttRefreshScheduler : IDisposable
 
         // Capture the owning chart NOW, while the address still names the edited sheet: the pass
         // runs after the debounce, by which time the user may have switched sheets.
-        Volatile.Write(ref _pendingChart, _analyzer.ResolveChangedChart(changedAddress));
-
-        if (_analyzer.IsTypeColumnChange(changedAddress))
+        if (!resolved)
         {
-            _ = Interlocked.Exchange(ref _burstTouchesType, 1);
+            changedChart = _analyzer.ResolveChangedChart(changedAddress);
         }
 
-        _ = Interlocked.Increment(ref _burstEvents);
-        Volatile.Write(ref _pendingSource, "cell");
+        bool touchesType = _analyzer.IsTypeColumnChange(changedAddress);
         string target = TargetOf(changedAddress);
-        if (target.Length > 0)
+        int window;
+        lock (_pendingGate)
         {
-            Volatile.Write(ref _burstTarget, target);
+            PendingBurst burst = GetOrCreateBurstLocked(changedChart);
+            burst.Chart = changedChart;
+            burst.Source = "cell";
+            burst.Events++;
+            burst.AnalyzerTicks += analyzerTicks;
+            if (touchesType)
+            {
+                burst.TouchesType = true;
+            }
+
+            if (target.Length > 0)
+            {
+                burst.Target = target;
+            }
+
+            burst.BurstLength++;
+
+            // The first accepted change of a burst gets the short window; a second change proves the
+            // burst is a paste or a fill and takes the long one.
+            window = burst.BurstLength == 1
+                ? _singleCellDebounceMilliseconds
+                : _cellDebounceMilliseconds;
         }
 
-        // The first accepted change of a burst gets the short window; a second change proves the
-        // burst is a paste or a fill and takes the long one.
-        int burstLength = Interlocked.Increment(ref _cellBurstLength);
-        ResetTimer(burstLength == 1 ? _singleCellDebounceMilliseconds : _cellDebounceMilliseconds);
+        ResetTimer(window);
     }
 
     /// <summary>
@@ -518,22 +597,33 @@ internal sealed class GanttRefreshScheduler : IDisposable
             return;
         }
 
-        // This burst is over, so the next accepted change starts a new one and takes the short
-        // window again. Reset before the guards below, so a pass suppressed while suspended does
-        // not leave the next genuine edit using the burst window.
-        Volatile.Write(ref _cellBurstLength, 0);
-        bool touchesType = Interlocked.Exchange(ref _burstTouchesType, 0) == 1;
-        int burstEvents = Interlocked.Exchange(ref _burstEvents, 0);
-        long analyzerTicks = Interlocked.Exchange(ref _burstAnalyzerTicks, 0);
-        string source = Volatile.Read(ref _pendingSource);
-        string target = Volatile.Read(ref _burstTarget);
-        GanttChartRef? chart = Volatile.Read(ref _pendingChart);
+        // Snapshot every chart's pending burst (CR05a) and clear the slots, so an edit made
+        // while the macro is queued starts a fresh burst rather than joining this one.
+        List<PendingBurst> bursts;
+        lock (_pendingGate)
+        {
+            bursts = [.. _pendingByChart.Values];
+            if (_pendingChartless is not null)
+            {
+                bursts.Add(_pendingChartless);
+            }
+
+            _pendingByChart.Clear();
+            _pendingChartless = null;
+            _commandPendingCharts.Clear();
+            _commandPendingChartless = false;
+        }
+
+        if (bursts.Count == 0)
+        {
+            return;
+        }
 
         // Re-check at the last moment: the chart can be unlocked, or the switch turned off,
         // between the debounce and this callback. That suspends the RENDER only. The ribbon is a
         // projection of the table and is never suspended, so the burst still reaches it.
         bool suspended = IsSuspended;
-        if (suspended && _stateRefresh is null && !touchesType)
+        if (suspended && _stateRefresh is null && bursts.All(burst => !burst.TouchesType))
         {
             // Nothing tracks the projection in this composition (a harness, or a host that never
             // wired the state service), so a suspended burst keeps the old no-op behaviour. A
@@ -543,17 +633,6 @@ internal sealed class GanttRefreshScheduler : IDisposable
         }
 
         long firedTicks = Stopwatch.GetTimestamp();
-
-        // A command path never consults the analyzer, so it reports zero. Carrying a stale
-        // accumulator here made a command line claim analyzer cost it never paid (observed
-        // 2026-11-20: `source=command detectms=0.4`), which a reader would attribute to the pass.
-        double analyzerMilliseconds = string.Equals(source, "command", StringComparison.Ordinal)
-            ? 0d
-            : analyzerTicks * 1000d / Stopwatch.Frequency;
-
-        // The detect line names the action this burst produced: "state" when the render was
-        // suspended, the original source otherwise.
-        string traceSource = suspended ? "state" : source;
 
         // A callback can pass the generation check above and still be here when teardown starts.
         // DisposeTimer waits for such a callback, so this is belt and braces: never marshal into an
@@ -568,66 +647,89 @@ internal sealed class GanttRefreshScheduler : IDisposable
         {
             if (!_disposed && generation == Volatile.Read(ref _timerGeneration))
             {
-                // Emitted before the pipeline's own lines so a reader can attribute the wait that
-                // preceded them: the debounce, the analyzer cost and the macro-queue turn.
-                TraceDetect(
-                    traceSource,
-                    burstEvents,
-                    analyzerMilliseconds,
-                    Stopwatch.GetElapsedTime(firedTicks).TotalMilliseconds,
-                    target);
-
-                // Clear before the action so an edit made during it still schedules the next
-                // burst rather than being swallowed as the command's own write.
-                _commandRefreshPending = false;
-
-                if (touchesType)
+                foreach (PendingBurst burst in bursts)
                 {
-                    _typeHeal?.Invoke();
-                }
-
-                if (suspended)
-                {
-                    _stateRefresh?.Invoke();
-                    return;
-                }
-
-                if (_chartRefresh is not null)
-                {
-                    // A workbook-level burst captured no chart. Rendering is chart work, and the
-                    // workbook's first chart is not the sheet the user is looking at (ADR-0078 D4),
-                    // so the burst is dropped rather than repainting chart 1 — including its
-                    // protection, which the release window would have re-applied to that sheet
-                    // (owner report 2026-11-30, plan §13.3).
-                    if (chart is null)
-                    {
-                        _trace?.Invoke(string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"gantt.refresh drop reason=no-chart scheduled=\"{target}\""));
-                        return;
-                    }
-
-                    // The debounce window is long enough for the edited sheet to be deleted. The
-                    // captured chart is checked HERE, on the Excel main thread, rather than at event
-                    // time: acting on a chart that no longer exists would refuse for a chart the
-                    // user removed, or be re-targeted at whichever chart now answers the same sheet
-                    // name.
-                    if (!_analyzer.ChartStillExists(chart))
-                    {
-                        _trace?.Invoke(string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"gantt.refresh drop reason=chart-deleted scheduled=\"{target}\""));
-                        return;
-                    }
-
-                    _chartRefresh(chart);
-                }
-                else
-                {
-                    _refresh?.Invoke();
+                    RunBurst(burst, suspended, firedTicks);
                 }
             }
         });
+    }
+
+    /// <summary>Runs one chart's burst on the Excel main STA thread (CR05a).</summary>
+    private void RunBurst(PendingBurst burst, bool suspended, long firedTicks)
+    {
+        // A command path never consults the analyzer, so it reports zero (observed
+        // 2026-11-20: `source=command detectms=0.4` misattributed analyzer cost).
+        double analyzerMilliseconds = string.Equals(burst.Source, "command", StringComparison.Ordinal)
+            ? 0d
+            : burst.AnalyzerTicks * 1000d / Stopwatch.Frequency;
+
+        // The detect line names the action this burst produced: "state" when the render was
+        // suspended, the original source otherwise. Emitted before the pipeline's own lines.
+        TraceDetect(
+            suspended ? "state" : burst.Source,
+            burst.Events,
+            analyzerMilliseconds,
+            Stopwatch.GetElapsedTime(firedTicks).TotalMilliseconds,
+            burst.Target);
+
+        // CR05b proof points (1)-(2): a workbook switch since the burst was accepted drops
+        // it whole — no Type heal, no render, no retargeting to the now-active workbook.
+        if (burst.Generation is { } capturedGeneration
+            && _workbookGeneration is not null
+            && capturedGeneration != _workbookGeneration())
+        {
+            _trace?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.refresh drop reason=workbook-changed scheduled=\"{burst.Target}\""));
+            return;
+        }
+
+        // The debounce window is long enough for the edited sheet to be deleted. The captured
+        // chart is checked HERE, on the Excel main thread, before Type heal as well as before
+        // render (CR05a): acting on a chart that no longer exists would refuse for a chart the
+        // user removed, or be re-targeted at whichever chart now answers the same sheet name.
+        bool mustExist = burst.Chart is not null && (_chartRefresh is not null || burst.TouchesType);
+        if (mustExist && !_analyzer.ChartStillExists(burst.Chart!))
+        {
+            _trace?.Invoke(string.Create(
+                CultureInfo.InvariantCulture,
+                $"gantt.refresh drop reason=chart-deleted scheduled=\"{burst.Target}\""));
+            return;
+        }
+
+        if (burst.TouchesType)
+        {
+            _typeHeal?.Invoke(burst.Chart);
+        }
+
+        if (suspended)
+        {
+            _stateRefresh?.Invoke();
+            return;
+        }
+
+        if (_chartRefresh is not null)
+        {
+            // A workbook-level burst captured no chart. Rendering is chart work, and the
+            // workbook's first chart is not the sheet the user is looking at (ADR-0078 D4),
+            // so the burst is dropped rather than repainting chart 1 — including its
+            // protection, which the release window would have re-applied to that sheet
+            // (owner report 2026-11-30, plan §13.3).
+            if (burst.Chart is null)
+            {
+                _trace?.Invoke(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"gantt.refresh drop reason=no-chart scheduled=\"{burst.Target}\""));
+                return;
+            }
+
+            _chartRefresh(burst.Chart);
+        }
+        else
+        {
+            _refresh?.Invoke();
+        }
     }
 
     /// <summary>

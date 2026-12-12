@@ -168,6 +168,46 @@ public sealed class RedactorTests
         Assert.Equal(input, output);
     }
 
+    [Fact]
+    public void Redact_windows_path_with_spaces_is_masked_whole()
+    {
+        var input = "Saved C:\\Projects\\Confidential Arbitration\\Claimant Delay Report.png width=800";
+        var output = _redactor.Redact(input);
+        Assert.Equal("Saved [path] width=800", output);
+        Assert.DoesNotContain("Confidential", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Arbitration", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Claimant", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_unc_path_with_spaces_is_masked_whole()
+    {
+        var input = "Share \\\\server\\Confidential Share\\Claimant Report.png done";
+        var output = _redactor.Redact(input);
+        Assert.Equal("Share [path] done", output);
+        Assert.DoesNotContain("Confidential", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_quoted_windows_path_with_spaces_is_masked_whole()
+    {
+        var input = "File \"C:\\Projects\\Confidential Arbitration\\Claimant Delay Report.png\" saved";
+        var output = _redactor.Redact(input);
+        Assert.Equal("File [path] saved", output);
+        Assert.DoesNotContain("Confidential", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_multiple_spaced_paths_all_masked()
+    {
+        var input = "a=C:\\Projects\\Confidential One\\first file.png b=D:\\Other Secret\\second file.png";
+        var output = _redactor.Redact(input);
+        Assert.DoesNotContain("Confidential", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Secret", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("first file", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("second file", output, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Config /etc/app/config.yaml", "Config [path]")]
     [InlineData("Read /usr/share/doc for details", "Read [path] for details")]

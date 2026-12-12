@@ -68,10 +68,12 @@ internal static class RepairConfigCommand
             // record instead of disappearing into a typed result.
             shapeWriter: RefreshSheetCommand.CreateLiveShapeWriter(application, trace, chart),
 
-            // The duplicate proof's scene authority: the last accepted refresh's identifiers,
-            // valid only while the render is current. A missing set defers the proof.
+            // The duplicate proof's scene authority: THIS chart's last accepted refresh's
+            // identifiers (CR01), valid only while its render is current. A missing set
+            // defers the proof; another chart's set is never borrowed.
             currentScenePrimitiveIds: () =>
                 RibbonStateService.Instance.TryGetCurrentScenePrimitiveIds(
+                    chart,
                     out IReadOnlySet<string> sceneIds)
                     ? sceneIds
                     : null);
@@ -239,7 +241,13 @@ internal static class RepairConfigCommand
         if (plan.Findings.Count == 0)
         {
             TraceOutcome(trace, repaired: 0, skipped: 0, refused: 0, quarantined: 0);
-            CommandBoundary.SafePresent(presenter, BuildNoRepairSummary(inspection, recoveryOutcome));
+            // CR03: an exact copy with no accepted scene (or a tag absent from it) produces no
+            // finding, so the empty plan must carry the deferred remedy and must not claim
+            // that nothing needed repair.
+            string emptySummary = assessment.DeferredDuplicateChecks > 0
+                ? BuildRecoveryPrefix(inspection, recoveryOutcome) + DeferredDuplicateRemedy
+                : BuildNoRepairSummary(inspection, recoveryOutcome);
+            CommandBoundary.SafePresent(presenter, emptySummary);
             ScheduleRefreshIfChanged(onChanged, recoveryOutcome, repaired: 0);
             return;
         }
@@ -306,16 +314,19 @@ internal static class RepairConfigCommand
         // in descending collection-index order through the narrowly scoped port, so an earlier
         // delete never shifts a pending target's index. A refusal is traced and the next
         // duplicate is still attempted; already deleted duplicates stay deleted (no rollback).
-        int duplicatesRemoved = confirmedRepair
+        (int duplicatesRemoved, int duplicatesRefused) = confirmedRepair
             ? DeleteProvenDuplicates(assessment, shapeWriter, trace)
-            : 0;
+            : (0, 0);
+        int duplicatesDeclined = confirmedRepair ? 0 : duplicateCount;
 
         TraceOutcome(
             trace,
             outcome.RepairedCount,
             outcome.ConfirmationSkippedCount,
             outcome.RefusedCount,
-            outcome.QuarantinedCount);
+            outcome.QuarantinedCount,
+            duplicatesRemoved,
+            duplicatesRefused);
         CommandBoundary.SafePresent(
             presenter,
             BuildSummaryWithRecovery(
@@ -325,7 +336,9 @@ internal static class RepairConfigCommand
                 outcome.ConfirmationSkippedCount,
                 outcome.RefusedCount,
                 outcome.QuarantinedCount,
-                duplicatesRemoved));
+                duplicatesRemoved,
+                duplicatesRefused,
+                duplicatesDeclined));
 
         // A duplicate delete schedules no refresh: it is not a configuration change, and the
         // refresh reconciliation remains the sole orphan-delete authority. Only a configuration
@@ -388,13 +401,14 @@ internal static class RepairConfigCommand
     /// <param name="assessment">The proven duplicates.</param>
     /// <param name="shapeWriter">The shape port; non-null because the caller guarded it.</param>
     /// <param name="trace">Receives one refusal record per refused duplicate.</param>
-    /// <returns>How many duplicates were deleted.</returns>
-    private static int DeleteProvenDuplicates(
+    /// <returns>How many duplicates were deleted and how many deletes were refused.</returns>
+    private static (int Removed, int Refused) DeleteProvenDuplicates(
         ShapeOwnershipAssessment assessment,
         IShapeWritePort? shapeWriter,
         Action<string>? trace)
     {
         int removed = 0;
+        int refused = 0;
         foreach (OwnedShapeDuplicateFinding duplicate in assessment.Duplicates
             .OrderByDescending(d => d.CollectionIndex))
         {
@@ -407,6 +421,7 @@ internal static class RepairConfigCommand
                 duplicate.ExpectedTag);
             if (outcome.Refusal is { } refusal)
             {
+                refused++;
                 Trace(
                     trace,
                     string.Create(
@@ -418,7 +433,7 @@ internal static class RepairConfigCommand
             removed++;
         }
 
-        return removed;
+        return (removed, refused);
     }
 
     private static void Trace(Action<string>? trace, string record) => trace?.Invoke(record);
@@ -428,12 +443,14 @@ internal static class RepairConfigCommand
         int repaired,
         int skipped,
         int refused,
-        int quarantined) =>
+        int quarantined,
+        int duplicatesRemoved = 0,
+        int duplicatesRefused = 0) =>
         Trace(
             trace,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"gantt.repair outcome repaired={repaired} confirm-skipped={skipped} refused={refused} quarantined={quarantined}"));
+                $"gantt.repair outcome repaired={repaired} confirm-skipped={skipped} refused={refused} quarantined={quarantined} duplicates-removed={duplicatesRemoved} duplicates-refused={duplicatesRefused}"));
 
     private static void ScheduleRefreshIfChanged(
         Action? onChanged,
@@ -466,22 +483,39 @@ internal static class RepairConfigCommand
         int skipped,
         int refused,
         int quarantined,
-        int duplicatesRemoved = 0)
+        int duplicatesRemoved = 0,
+        int duplicatesRefused = 0,
+        int duplicatesDeclined = 0)
     {
         string prefix = BuildRecoveryPrefix(inspection, recoveryOutcome);
         string summary = repaired == 0 && skipped == 0 && refused == 0 && quarantined == 0
             ? prefix + "The configuration needed no repair."
             : prefix + BuildSummary(repaired, skipped, refused, quarantined);
 
-        // Only the non-zero part is appended, and orphan removal is never claimed: the refresh
+        // Only the non-zero parts are appended, and orphan removal is never claimed: the refresh
         // reconciliation is the sole orphan-delete authority.
-        return duplicatesRemoved == 0
-            ? summary
-            : summary
-                + " "
-                + string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{duplicatesRemoved} duplicate chart shape(s) removed.");
+        if (duplicatesRemoved > 0)
+        {
+            summary += " " + string.Create(
+                CultureInfo.InvariantCulture,
+                $"{duplicatesRemoved} duplicate chart shape(s) removed.");
+        }
+
+        if (duplicatesRefused > 0)
+        {
+            summary += " " + string.Create(
+                CultureInfo.InvariantCulture,
+                $"{duplicatesRefused} duplicate chart shape(s) could not be removed.");
+        }
+
+        if (duplicatesDeclined > 0)
+        {
+            summary += " " + string.Create(
+                CultureInfo.InvariantCulture,
+                $"{duplicatesDeclined} duplicate chart shape(s) were not removed because the repair was declined.");
+        }
+
+        return summary;
     }
 
     private static string BuildRecoveryPrefix(
