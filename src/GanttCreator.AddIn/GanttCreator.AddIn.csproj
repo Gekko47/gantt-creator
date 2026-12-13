@@ -29,7 +29,10 @@
       with LatestMinor roll-forward, and pin RuntimeFrameworkVersion so the
       generated DNA states the framework version explicitly. The prerequisite
       on a clean machine is therefore the .NET 10 Desktop Runtime x64; the
-      loader's "6.0.2" prompt means no .NET runtime was found at all.
+      loader's "6.0.2" prompt means no hostfxr was found by the loader
+      search (DOTNET_ROOT env var first, then registry
+      SOFTWARE\dotnet\Setup\InstalledVersions\, then Program Files) —
+      which includes x86-only and per-user installs.
     -->
     <ExcelAddInCustomRuntimeConfiguration>true</ExcelAddInCustomRuntimeConfiguration>
     <RuntimeFrameworkVersion>10.0.0</RuntimeFrameworkVersion>

@@ -16,6 +16,8 @@
 
 Describe 'install-addin.ps1' {
     BeforeAll {
+        $script:originalDotNetRoot = $env:DOTNET_ROOT
+        Remove-Item -LiteralPath 'Env:DOTNET_ROOT' -ErrorAction SilentlyContinue
         $script:scriptPath = Join-Path $PSScriptRoot 'install-addin.ps1'
         $script:workDir = Join-Path $env:TEMP ("gantt-r104-install-" + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $script:workDir -Force
@@ -82,18 +84,28 @@ Describe 'install-addin.ps1' {
         }
 
         function Get-FakeDotNetRoot {
-            param([switch]$WithDesktopRuntime10)
+            param([switch]$WithDesktopRuntime10, [switch]$WithoutHostFxr)
             $fakeRoot = Join-Path $script:workDir ('dotnet-' + [guid]::NewGuid().ToString('N'))
             $null = New-Item -ItemType Directory -Path $fakeRoot -Force
             if ($WithDesktopRuntime10) {
                 $shared = Join-Path $fakeRoot 'shared\Microsoft.WindowsDesktop.App\10.0.0'
                 $null = New-Item -ItemType Directory -Path $shared -Force
+                if (-not $WithoutHostFxr) {
+                    $hostFxrDir = Join-Path $fakeRoot 'host\fxr\10.0.0'
+                    $null = New-Item -ItemType Directory -Path $hostFxrDir -Force
+                    [System.IO.File]::WriteAllText((Join-Path $hostFxrDir 'hostfxr.dll'), "fixture hostfxr`n")
+                }
             }
             $fakeRoot
         }
     }
 
     AfterAll {
+        if ($null -ne $script:originalDotNetRoot) {
+            $env:DOTNET_ROOT = $script:originalDotNetRoot
+        } else {
+            Remove-Item -LiteralPath 'Env:DOTNET_ROOT' -ErrorAction SilentlyContinue
+        }
         if (Test-Path -LiteralPath $script:workDir) {
             Remove-Item -LiteralPath $script:workDir -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -373,5 +385,53 @@ Describe 'install-addin.ps1' {
         & $script:scriptPath -Uninstall -Root $root -DotNetRoot $emptyDotNetRoot *> $null
         $LASTEXITCODE | Should -Be 0
         Test-Path -LiteralPath (Join-Path $root 'current') | Should -BeFalse
+    }
+
+    It 'Install_refuses_when_shared_framework_present_but_hostfxr_missing' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+        $fakeDotNetRoot = Get-FakeDotNetRoot -WithDesktopRuntime10 -WithoutHostFxr
+
+        $output = & $script:scriptPath -Install $bundle -Root $root -DotNetRoot $fakeDotNetRoot 2>&1
+        $LASTEXITCODE | Should -Be 2
+        "$output" | Should -Match '\.NET 10 Desktop Runtime'
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
+
+    It 'Install_refuses_when_DOTNET_ROOT_points_elsewhere' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+        $fakeDotNetRoot = Get-FakeDotNetRoot -WithDesktopRuntime10
+        $elsewhere = Join-Path $script:workDir ('elsewhere-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $env:DOTNET_ROOT = $elsewhere
+            $output = & $script:scriptPath -Install $bundle -Root $root -DotNetRoot $fakeDotNetRoot 2>&1
+            $LASTEXITCODE | Should -Be 2
+            "$output" | Should -Match 'DOTNET_ROOT'
+            "$output" | Should -Match ([regex]::Escape($elsewhere))
+            Test-Path -LiteralPath $root | Should -BeFalse
+        } finally {
+            Remove-Item -LiteralPath 'Env:DOTNET_ROOT' -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'CheckRuntime_with_runtime_present_reports_present' {
+        $fakeDotNetRoot = Get-FakeDotNetRoot -WithDesktopRuntime10
+
+        $output = & $script:scriptPath -CheckRuntime -DotNetRoot $fakeDotNetRoot 2>&1
+        $LASTEXITCODE | Should -Be 0
+        "$output" | Should -Match 'DOTNET_ROOT: \(not set\)'
+        "$output" | Should -Match 'hostfxr \(x64\): present'
+        "$output" | Should -Match 'Test-DotNet10DesktopRuntime: present \(True\)'
+        "$output" | Should -Match 'shared\\Microsoft\.WindowsDesktop\.App: 10\.0\.0'
+    }
+
+    It 'CheckRuntime_without_runtime_reports_absent' {
+        $emptyDotNetRoot = Get-FakeDotNetRoot
+
+        $output = & $script:scriptPath -CheckRuntime -DotNetRoot $emptyDotNetRoot 2>&1
+        $LASTEXITCODE | Should -Be 0
+        "$output" | Should -Match 'hostfxr \(x64\): absent'
+        "$output" | Should -Match 'Test-DotNet10DesktopRuntime: absent \(False\)'
     }
 }

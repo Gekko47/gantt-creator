@@ -33,17 +33,27 @@
     Runtime prerequisite (measured on a clean Windows 11 PC, 2026-12-13):
     the packed XLL requests Microsoft.NETCore.App 10.0.0 and
     Microsoft.WindowsDesktop.App 10.0.0 with LatestMinor roll-forward, so
-    the .NET 10 Desktop Runtime x64 must be installed first. Install and
-    Update refuse (exit 2, zero machine changes) when no 10.x
-    Microsoft.WindowsDesktop.App shared framework is found under
-    -DotNetRoot (default %ProgramFiles%\dotnet). Rollback and Uninstall
-    deliberately do not check: cleanup must stay available on a machine
-    whose runtime was removed. Note the Excel-DNA 1.9 loader's prompt
-    mentioning ".NET Desktop Runtime 6.0.2" means no .NET runtime was
-    found at all (missing hostfxr); installing 6.0.2 alone is not
-    sufficient for this add-in.
+    the .NET 10 Desktop Runtime x64 must be installed first (the
+    windowsdesktop-runtime-10.0.x-win-x64.exe installer; the x86 installer
+    and per-user dotnet-install/profile installs do not satisfy the
+    loader). Install and Update refuse (exit 2, zero machine changes) when
+    no 10.x Microsoft.WindowsDesktop.App shared framework or no
+    host\fxr\10.x\hostfxr.dll is found under -DotNetRoot (default
+    %ProgramFiles%\dotnet), or when DOTNET_ROOT is set to a different path
+    than the effective -DotNetRoot (the loader searches DOTNET_ROOT first
+    for hostfxr; clear it or point it at the machine root and restart
+    Excel). Rollback and Uninstall deliberately do not check: cleanup must
+    stay available on a machine whose runtime was removed. Note the
+    Excel-DNA 1.9 loader's prompt mentioning ".NET Desktop Runtime 6.0.2"
+    means no hostfxr was found by the loader search (DOTNET_ROOT env,
+    registry InstalledVersions, Program Files) - which includes x86-only
+    and per-user installs; installing 6.0.2 alone is not sufficient for
+    this add-in. -CheckRuntime prints the DOTNET_ROOT value, hostfxr
+    presence, the Test-DotNet10DesktopRuntime result and the shared
+    framework listing, changes nothing, and exits 0.
 
-    Exit codes: 0 success (including -WhatIf, which changes nothing);
+    Exit codes: 0 success (including -WhatIf and -CheckRuntime, which
+    change nothing);
     2 bundle verification failure, missing .NET 10 Desktop Runtime, bad
     usage, or a refused -Register / -Unregister; 3 rollback with no
     recorded previous version (or its folder missing).
@@ -57,6 +67,7 @@ param(
     [switch]$Uninstall,
     [switch]$Register,
     [switch]$Unregister,
+    [switch]$CheckRuntime,
     [string]$Root = '',
     [string]$DotNetRoot = '',
     [switch]$RemoveLogs
@@ -74,14 +85,37 @@ function Refuse {
     exit $Code
 }
 
+function Get-DotNet10HostFxrPath {
+    param([Parameter(Mandatory)][string]$DotNetRootPath)
+    $hostFxrPath = Join-Path $DotNetRootPath 'host\fxr'
+    if (-not (Test-Path -LiteralPath $hostFxrPath -PathType Container)) { return $null }
+    foreach ($dir in @(Get-ChildItem -LiteralPath $hostFxrPath -Directory -ErrorAction Stop)) {
+        if ($dir.Name -match '^10\.\d+\.\d+$') {
+            $candidate = Join-Path $dir.FullName 'hostfxr.dll'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+        }
+    }
+    $null
+}
+
 function Test-DotNet10DesktopRuntime {
     param([Parameter(Mandatory)][string]$DotNetRootPath)
     $sharedPath = Join-Path $DotNetRootPath 'shared\Microsoft.WindowsDesktop.App'
     if (-not (Test-Path -LiteralPath $sharedPath -PathType Container)) { return $false }
+    $hasShared10 = $false
     foreach ($dir in @(Get-ChildItem -LiteralPath $sharedPath -Directory -ErrorAction Stop)) {
-        if ($dir.Name -match '^10\.\d+\.\d+$') { return $true }
+        if ($dir.Name -match '^10\.\d+\.\d+$') { $hasShared10 = $true; break }
     }
-    $false
+    if (-not $hasShared10) { return $false }
+    $null -ne (Get-DotNet10HostFxrPath -DotNetRootPath $DotNetRootPath)
+}
+
+function Test-DotNetRootMatchesEnv {
+    param([Parameter(Mandatory)][string]$EffectiveRoot)
+    if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { return $true }
+    $envRoot = $env:DOTNET_ROOT.Trim() -replace '[\\/]+$', ''
+    $effective = $EffectiveRoot.Trim() -replace '[\\/]+$', ''
+    [string]::Equals($envRoot, $effective, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
 function Get-Sha256Hex {
@@ -216,6 +250,36 @@ function Test-Bundle {
     }
 }
 
+if (-not $DotNetRoot) {
+    $DotNetRoot = Join-Path $env:ProgramFiles 'dotnet'
+}
+
+if ($CheckRuntime) {
+    $envRootDisplay = if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { '(not set)' } else { $env:DOTNET_ROOT }
+    Write-Output "install-addin: DOTNET_ROOT: $envRootDisplay"
+    Write-Output "install-addin: DotNetRoot: $DotNetRoot"
+    $hostFxrPath = Get-DotNet10HostFxrPath -DotNetRootPath $DotNetRoot
+    if ($hostFxrPath) {
+        Write-Output "install-addin: hostfxr (x64): present ($hostFxrPath)"
+    } else {
+        Write-Output "install-addin: hostfxr (x64): absent (no host\fxr\10.x\hostfxr.dll under $DotNetRoot)"
+    }
+    $runtimePresent = Test-DotNet10DesktopRuntime -DotNetRootPath $DotNetRoot
+    if ($runtimePresent) {
+        Write-Output "install-addin: Test-DotNet10DesktopRuntime: present (True)"
+    } else {
+        Write-Output "install-addin: Test-DotNet10DesktopRuntime: absent (False)"
+    }
+    $sharedPath = Join-Path $DotNetRoot 'shared\Microsoft.WindowsDesktop.App'
+    if (Test-Path -LiteralPath $sharedPath -PathType Container) {
+        $sharedNames = @(Get-ChildItem -LiteralPath $sharedPath -Directory -ErrorAction Stop | Select-Object -ExpandProperty Name)
+        Write-Output "install-addin: shared\Microsoft.WindowsDesktop.App: $($sharedNames -join ', ')"
+    } else {
+        Write-Output "install-addin: shared\Microsoft.WindowsDesktop.App: (absent)"
+    }
+    exit 0
+}
+
 if ($Register -or $Unregister) {
     Refuse 'install-addin: route (b) registration refuses until the named Microsoft primary source fixing the key path, value names and values is recorded; route (a), the user-opened stable current XLL path, is the default.' 2
 }
@@ -239,9 +303,12 @@ if (-not $DotNetRoot) {
 
 if ($Install -or $Update) {
     $bundlePath = if ($Install) { $Install } else { $Update }
+    if (-not (Test-DotNetRootMatchesEnv -EffectiveRoot $DotNetRoot)) {
+        Refuse "install-addin: DOTNET_ROOT is set to '$env:DOTNET_ROOT' but the effective .NET root is '$DotNetRoot'. The Excel-DNA loader searches DOTNET_ROOT first for hostfxr, so a mismatched DOTNET_ROOT hides the .NET 10 Desktop Runtime x64. Clear DOTNET_ROOT or point it at '$DotNetRoot' (the machine root), restart Excel, and run the installer again." 2
+    }
     $verified = Test-Bundle -BundlePath $bundlePath
     if (-not (Test-DotNet10DesktopRuntime -DotNetRootPath $DotNetRoot)) {
-        Refuse "install-addin: .NET 10 Desktop Runtime (x64) is not installed (no Microsoft.WindowsDesktop.App 10.x shared framework under $DotNetRoot). Gantt Creator requires it before the XLL can load; install it from https://dotnet.microsoft.com/en-us/download/dotnet/10.0 and run the installer again. A loader prompt mentioning '.NET Desktop Runtime 6.0.2' means no .NET runtime was found at all; installing 6.0.2 alone is not sufficient." 2
+        Refuse "install-addin: .NET 10 Desktop Runtime (x64) is not installed (no Microsoft.WindowsDesktop.App 10.x shared framework and host\fxr\10.x\hostfxr.dll under $DotNetRoot). Gantt Creator requires it before the XLL can load; install windowsdesktop-runtime-10.0.x-win-x64.exe from https://dotnet.microsoft.com/en-us/download/dotnet/10.0 and run the installer again. A loader prompt mentioning '.NET Desktop Runtime 6.0.2' means no hostfxr was found by the loader search (DOTNET_ROOT env, registry InstalledVersions, Program Files), which includes x86-only and per-user installs; installing 6.0.2 alone is not sufficient." 2
     }
     if ($WhatIfPreference) {
         Write-Output "WhatIf: would install version $($verified.Version) from $bundlePath under $Root and repoint current."
