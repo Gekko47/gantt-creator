@@ -18,6 +18,23 @@
     <NeutralLanguage>en-US</NeutralLanguage>
     <ExcelDnaPackageVersion>1.9.0</ExcelDnaPackageVersion>
     <!--
+      Clean-PC runtime prerequisite (measured 2026-12-13): the Excel-DNA 1.9
+      native loader bootstraps .NET via hostfxr. With no custom runtime
+      configuration it generates a runtimeconfig requesting only
+      Microsoft.WindowsDesktop.App (version from RuntimeFrameworkVersion, else
+      "{major}.0.0" from the DNA RuntimeVersion, else the hardcoded "6.0.2"
+      missing-hostfxr message). Pack our own runtimeconfig instead
+      (ExcelAddInCustomRuntimeConfiguration) so the packed XLL requests
+      Microsoft.NETCore.App 10.0.0 and Microsoft.WindowsDesktop.App 10.0.0
+      with LatestMinor roll-forward, and pin RuntimeFrameworkVersion so the
+      generated DNA states the framework version explicitly. The prerequisite
+      on a clean machine is therefore the .NET 10 Desktop Runtime x64; the
+      loader's "6.0.2" prompt means no .NET runtime was found at all.
+    -->
+    <ExcelAddInCustomRuntimeConfiguration>true</ExcelAddInCustomRuntimeConfiguration>
+    <RuntimeFrameworkVersion>10.0.0</RuntimeFrameworkVersion>
+    <RollForward>LatestMinor</RollForward>
+    <!--
       The Diagnostics command shows a managed WinForms TaskDialog with a
       hyperlink to the active log file (System.Windows.Forms.TaskDialog,
       .NET 5+). UseWindowsForms is part of the net10.0-windows desktop

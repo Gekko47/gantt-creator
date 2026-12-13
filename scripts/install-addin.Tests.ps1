@@ -80,6 +80,17 @@ Describe 'install-addin.ps1' {
             param([Parameter(Mandatory)][string]$BundlePath)
             (Get-FileHash -LiteralPath (Join-Path $BundlePath $script:xllName) -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
         }
+
+        function Get-FakeDotNetRoot {
+            param([switch]$WithDesktopRuntime10)
+            $fakeRoot = Join-Path $script:workDir ('dotnet-' + [guid]::NewGuid().ToString('N'))
+            $null = New-Item -ItemType Directory -Path $fakeRoot -Force
+            if ($WithDesktopRuntime10) {
+                $shared = Join-Path $fakeRoot 'shared\Microsoft.WindowsDesktop.App\10.0.0'
+                $null = New-Item -ItemType Directory -Path $shared -Force
+            }
+            $fakeRoot
+        }
     }
 
     AfterAll {
@@ -310,5 +321,39 @@ Describe 'install-addin.ps1' {
         & $script:scriptPath -Install $bundle -Root $root -WhatIf *> $null
         $LASTEXITCODE | Should -Be 0
         Test-Path -LiteralPath $root | Should -BeFalse
+    }
+
+    It 'Install_refuses_when_dotnet10_desktop_runtime_is_absent' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+        $emptyDotNetRoot = Get-FakeDotNetRoot
+
+        $output = & $script:scriptPath -Install $bundle -Root $root -DotNetRoot $emptyDotNetRoot 2>&1
+        $LASTEXITCODE | Should -Be 2
+        "$output" | Should -Match '\.NET 10 Desktop Runtime'
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
+
+    It 'Install_succeeds_with_a_dotnet10_desktop_runtime_present' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+        $fakeDotNetRoot = Get-FakeDotNetRoot -WithDesktopRuntime10
+
+        & $script:scriptPath -Install $bundle -Root $root -DotNetRoot $fakeDotNetRoot *> $null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path -LiteralPath (Join-Path (Join-Path $root 'current') $script:xllName) -PathType Leaf | Should -BeTrue
+    }
+
+    It 'Uninstall_does_not_require_dotnet10_desktop_runtime' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+        $fakeDotNetRoot = Get-FakeDotNetRoot -WithDesktopRuntime10
+        $emptyDotNetRoot = Get-FakeDotNetRoot
+
+        & $script:scriptPath -Install $bundle -Root $root -DotNetRoot $fakeDotNetRoot *> $null
+        $LASTEXITCODE | Should -Be 0
+        & $script:scriptPath -Uninstall -Root $root -DotNetRoot $emptyDotNetRoot *> $null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path -LiteralPath (Join-Path $root 'current') | Should -BeFalse
     }
 }

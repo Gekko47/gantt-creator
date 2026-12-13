@@ -30,10 +30,23 @@
     fileVersion. A mismatch exits 2 with zero machine changes. Rollback
     with no recorded previous version exits 3 and changes nothing.
 
+    Runtime prerequisite (measured on a clean Windows 11 PC, 2026-12-13):
+    the packed XLL requests Microsoft.NETCore.App 10.0.0 and
+    Microsoft.WindowsDesktop.App 10.0.0 with LatestMinor roll-forward, so
+    the .NET 10 Desktop Runtime x64 must be installed first. Install and
+    Update refuse (exit 2, zero machine changes) when no 10.x
+    Microsoft.WindowsDesktop.App shared framework is found under
+    -DotNetRoot (default %ProgramFiles%\dotnet). Rollback and Uninstall
+    deliberately do not check: cleanup must stay available on a machine
+    whose runtime was removed. Note the Excel-DNA 1.9 loader's prompt
+    mentioning ".NET Desktop Runtime 6.0.2" means no .NET runtime was
+    found at all (missing hostfxr); installing 6.0.2 alone is not
+    sufficient for this add-in.
+
     Exit codes: 0 success (including -WhatIf, which changes nothing);
-    2 bundle verification failure, bad usage, or a refused -Register /
-    -Unregister; 3 rollback with no recorded previous version (or its
-    folder missing).
+    2 bundle verification failure, missing .NET 10 Desktop Runtime, bad
+    usage, or a refused -Register / -Unregister; 3 rollback with no
+    recorded previous version (or its folder missing).
 #>
 
 [CmdletBinding(SupportsShouldProcess = $true)]
@@ -45,6 +58,7 @@ param(
     [switch]$Register,
     [switch]$Unregister,
     [string]$Root = '',
+    [string]$DotNetRoot = '',
     [switch]$RemoveLogs
 )
 
@@ -58,6 +72,16 @@ function Refuse {
     )
     Write-Error $Message -ErrorAction Continue
     exit $Code
+}
+
+function Test-DotNet10DesktopRuntime {
+    param([Parameter(Mandatory)][string]$DotNetRootPath)
+    $sharedPath = Join-Path $DotNetRootPath 'shared\Microsoft.WindowsDesktop.App'
+    if (-not (Test-Path -LiteralPath $sharedPath -PathType Container)) { return $false }
+    foreach ($dir in @(Get-ChildItem -LiteralPath $sharedPath -Directory -ErrorAction Stop)) {
+        if ($dir.Name -match '^10\.\d+\.\d+$') { return $true }
+    }
+    $false
 }
 
 function Get-Sha256Hex {
@@ -209,9 +233,16 @@ if (-not $Root) {
     $Root = Join-Path $env:LOCALAPPDATA 'GanttCreator'
 }
 
+if (-not $DotNetRoot) {
+    $DotNetRoot = Join-Path $env:ProgramFiles 'dotnet'
+}
+
 if ($Install -or $Update) {
     $bundlePath = if ($Install) { $Install } else { $Update }
     $verified = Test-Bundle -BundlePath $bundlePath
+    if (-not (Test-DotNet10DesktopRuntime -DotNetRootPath $DotNetRoot)) {
+        Refuse "install-addin: .NET 10 Desktop Runtime (x64) is not installed (no Microsoft.WindowsDesktop.App 10.x shared framework under $DotNetRoot). Gantt Creator requires it before the XLL can load; install it from https://dotnet.microsoft.com/en-us/download/dotnet/10.0 and run the installer again. A loader prompt mentioning '.NET Desktop Runtime 6.0.2' means no .NET runtime was found at all; installing 6.0.2 alone is not sufficient." 2
+    }
     if ($WhatIfPreference) {
         Write-Output "WhatIf: would install version $($verified.Version) from $bundlePath under $Root and repoint current."
         exit 0

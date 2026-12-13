@@ -41,6 +41,8 @@ Record actual versions in the first work item and CI output. Do not silently dev
 
 Pin application dependencies in `Directory.Packages.props`. Pin the SDK with `global.json` after confirming the exact installed `.NET 10` feature band. Use `rollForward: latestFeature`, not a floating major version.
 
+**Clean-machine runtime prerequisite (measured 2026-12-13).** A clean Windows 11 PC with no .NET runtime installed shows an Excel-DNA loader prompt naming ".NET Desktop Runtime 6.0.2 (x64)". That text is the Excel-DNA 1.9 native loader's hardcoded missing-`hostfxr` message (`Source/ExcelDna.Host/host.cpp` at tag `v1.9.0`: `CoreHostLibMissingFailure` → ".NET Desktop Runtime 6.0.2+ … is not installed"); it does **not** mean 6.0.2 is required or sufficient. The packed XLL now embeds our own runtimeconfig (`ExcelAddInCustomRuntimeConfiguration`, `RuntimeFrameworkVersion=10.0.0`, `RollForward=LatestMinor` in `GanttCreator.AddIn.csproj`), requesting `Microsoft.NETCore.App` 10.0.0 and `Microsoft.WindowsDesktop.App` 10.0.0. The prerequisite is therefore the **.NET 10 Desktop Runtime x64**; `scripts/install-addin.ps1` checks for a 10.x `Microsoft.WindowsDesktop.App` shared framework and refuses Install/Update with an actionable message when it is absent. Installing .NET 6 alone does not satisfy the add-in.
+
 ## Installation checklist
 
 ### Visual Studio
