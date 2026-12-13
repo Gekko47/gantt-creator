@@ -434,4 +434,23 @@ Describe 'install-addin.ps1' {
         "$output" | Should -Match 'hostfxr \(x64\): absent'
         "$output" | Should -Match 'Test-DotNet10DesktopRuntime: absent \(False\)'
     }
+
+    It 'CheckRuntime_combined_with_Register_refuses_exit_2' {
+        $root = Get-FixtureRoot
+
+        $output = & $script:scriptPath -CheckRuntime -Register -Root $root 2>&1
+        $LASTEXITCODE | Should -Be 2
+        "$output" | Should -Match '-CheckRuntime cannot be combined with an action switch'
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
+
+    It 'CheckRuntime_combined_with_Install_refuses_exit_2_and_creates_no_install_root' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $root = Get-FixtureRoot
+
+        $output = & $script:scriptPath -CheckRuntime -Install $bundle -Root $root 2>&1
+        $LASTEXITCODE | Should -Be 2
+        "$output" | Should -Match '-CheckRuntime cannot be combined with an action switch'
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
 }

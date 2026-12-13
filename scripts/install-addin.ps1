@@ -254,6 +254,10 @@ if (-not $DotNetRoot) {
     $DotNetRoot = Join-Path $env:ProgramFiles 'dotnet'
 }
 
+if ($CheckRuntime -and ($Install -or $Update -or $Rollback -or $Uninstall -or $Register -or $Unregister)) {
+    Refuse 'install-addin: -CheckRuntime cannot be combined with an action switch.' 2
+}
+
 if ($CheckRuntime) {
     $envRootDisplay = if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { '(not set)' } else { $env:DOTNET_ROOT }
     Write-Output "install-addin: DOTNET_ROOT: $envRootDisplay"
