@@ -1151,7 +1151,7 @@ internal static class ExportPngCommand
         GanttScene scene,
         PixelDimensions dimensions,
         RasterBackground background) =>
-        new(scene, dimensions, background);
+        new(scene, dimensions, background, fallbackSource: SystemFontFallbackSource.Default);
 
     /// <summary>Maps a typed abort to the silent cancel or the deadline outcome.</summary>
     private static ExportPngOutcome AbortedOutcome(OperationAbortedException exception) =>

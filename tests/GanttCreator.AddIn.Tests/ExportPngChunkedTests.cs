@@ -591,6 +591,73 @@ public sealed class ExportPngChunkedTests
         Assert.Equal(0, view.Closes);
     }
 
+    /// <summary>P0 clean-PC regression: the gate rewrites an unresolvable family to Arial
+    /// (pinned set unavailable), and the chunked session must draw that Arial scene through
+    /// the system fallback instead of aborting on the pinned FamilyMismatch refusal. The
+    /// gate resolvers are stubbed; the session's own fallback is the production default, so
+    /// the test needs the stock Windows Arial face (skipped where absent, like the raster
+    /// fallback pins). Before the fix this run ends RenderRefused; after it, it succeeds
+    /// and the encoded result's font identity names Arial.</summary>
+    [Fact]
+    public void A_chunked_export_with_a_gate_substituted_arial_scene_renders_through_the_fallback()
+    {
+        string arial = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "arial.ttf");
+        if (!File.Exists(arial))
+        {
+            return;
+        }
+
+        GanttScene scene = TextScene();
+        string? fontIdentity = null;
+        ExportPngRequest request = Request(
+            scene,
+            encodeBudgeted: (result, budget) =>
+            {
+                fontIdentity = result.Determinism.FontIdentity;
+                return PngExportEncoder.Encode(result, budget);
+            }) with
+        {
+            FontResolver = (_, _) => PinnedFontResolution.Refused(PinnedFontRefusal.FontFileMissing, null),
+            FallbackFontResolver = (family, _) => PinnedFontResolution.Resolved(
+                null!,
+                new PinnedFontObservation(family, family, string.Empty, double.NaN, 1000, null, string.Empty)),
+        };
+        RecordingContinuation continuation = new();
+        ExportPngOutcome? outcome = null;
+
+        ExportPngCommand.RunChunked(
+            request,
+            continuation,
+            result => outcome = result,
+            () => new RecordingProgressView());
+        continuation.Drain();
+
+        Assert.NotNull(outcome);
+        Assert.True(outcome!.Succeeded, outcome.Message);
+        Assert.Contains("drawn with Arial", outcome.Message, StringComparison.Ordinal);
+        Assert.Contains("Arial", fontIdentity, StringComparison.Ordinal);
+    }
+
+    private static GanttScene TextScene()
+    {
+        SceneText text = new(
+            "label",
+            SceneOwnerId.Chart,
+            ZLayer.Label,
+            "Hello",
+            new RectD(10, 10, 60, 10),
+            new SceneStyle(
+                "FixtureText",
+                fontFamily: "Comic Sans MS",
+                fontSizePt: 10,
+                textColour: ColourHex.Parse("#000000")),
+            GanttTextAlignment.Left);
+        SceneCreationOutcome outcome = GanttScene.TryCreate(_bounds, _bounds, [text], []);
+        Assert.True(outcome.Succeeded);
+        return outcome.Scene!;
+    }
+
     private static (RecordingProgressView View, ExportPngOutcome Outcome) RunArm(
         ExportPngRequest request,
         IDrainingContinuation continuation,

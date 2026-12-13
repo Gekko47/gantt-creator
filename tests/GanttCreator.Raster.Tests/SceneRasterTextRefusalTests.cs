@@ -70,6 +70,40 @@ public class SceneRasterTextRefusalTests
         }
     }
 
+    /// <summary>P0 clean-PC regression: the gate-output shape — a scene whose text already
+    /// names Arial, which no pinned face provides — renders through the fallback source
+    /// instead of aborting on the pinned FamilyMismatch refusal, and the determinism
+    /// identity records the Arial face actually drawn.</summary>
+    [Fact]
+    public void Render_draws_an_arial_named_scene_with_the_fallback_face()
+    {
+        string arial = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "arial.ttf");
+        if (!File.Exists(arial))
+        {
+            return;
+        }
+
+        string fallbackRoot = Directory.CreateTempSubdirectory("gantt-fallback-").FullName;
+        try
+        {
+            File.Copy(arial, Path.Combine(fallbackRoot, "arial.ttf"));
+            GanttScene scene = TextScene(Text("label", "Hello", family: "Arial", sizePt: 10));
+            using PinnedFontSource source = HermeticSource(
+                Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            using SystemFontFallbackSource fallback = new(fallbackRoot);
+
+            using RasterRenderResult result = SceneRasterRenderer.Render(
+                scene, _square, RasterBackground.Transparent, source, fallback);
+
+            Assert.Contains("Arial", result.Determinism.FontIdentity, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(fallbackRoot, recursive: true);
+        }
+    }
+
     [Fact]
     public void Render_refuses_a_font_family_that_is_not_pinned()
     {
