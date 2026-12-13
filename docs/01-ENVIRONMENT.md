@@ -36,7 +36,7 @@ Record actual versions in the first work item and CI output. Do not silently dev
 | .NET | SDK 10 LTS and Desktop Runtime 10 x64 | Current Excel-DNA 1.9 guidance |
 | Excel-DNA | 1.9.0 | Produces the `.xll` and hosts RibbonX/C# |
 | VS Code | Current stable | Cline workspace and cross-platform editing |
-| PowerShell | 7.x | Repository scripts |
+| PowerShell | 7.x for repository/dev scripts; Windows PowerShell 5.1+ for `scripts/install-addin.ps1` | Repository scripts run on PowerShell 7.x. The user-facing installer `scripts/install-addin.ps1` runs on Windows PowerShell 5.1+ (the `powershell.exe` on a clean Windows 11 PC); PowerShell 7 also works. All other scripts keep their PS7 gate. |
 | Git | Current Git for Windows | Source control and hooks |
 
 Pin application dependencies in `Directory.Packages.props`. Pin the SDK with `global.json` after confirming the exact installed `.NET 10` feature band. Use `rollForward: latestFeature`, not a floating major version.

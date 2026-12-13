@@ -1,4 +1,4 @@
-﻿#requires -Version 7
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Per-user install, update, rollback and uninstall of the packed XLL (R10.4).
