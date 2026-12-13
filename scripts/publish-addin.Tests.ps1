@@ -17,6 +17,7 @@ Describe 'publish-addin.ps1 -DryRun' {
         "$output" | Should -Match '-p:FileVersion=1\.2\.3\.0'
         "$output" | Should -Match '-p:InformationalVersion=1\.2\.3'
         "$output" | Should -Match "-p:PublishDir=$([regex]::Escape($script:outDir))\\"
+        "$output" | Should -Match '-p:ExcelAddInUseVersionAsOutputVersion=true'
     }
 
     It 'a path without a trailing separator is normalised exactly once' {
@@ -38,6 +39,7 @@ Describe 'publish-addin.ps1 -DryRun' {
         $output = & $script:scriptPath -DryRun 2>&1
         $LASTEXITCODE | Should -Be 0
         "$output" | Should -Not -Match '-p:Version='
+        "$output" | Should -Not -Match 'ExcelAddInUseVersionAsOutputVersion'
         "$output" | Should -Not -Match '-p:PublishDir='
         "$output" | Should -Match '--no-build'
     }

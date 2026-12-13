@@ -16,6 +16,7 @@ Describe 'build-release.ps1 -DryRun' {
         "$output" | Should -Match '-p:FileVersion=1\.2\.3\.0'
         "$output" | Should -Match '-p:InformationalVersion=1\.2\.3'
         "$output" | Should -Match '-p:ContinuousIntegrationBuild=true'
+        "$output" | Should -Match '-p:ExcelAddInUseVersionAsOutputVersion=true'
     }
 
     It 'a pre-release version keeps its suffix in InformationalVersion only' {
@@ -31,6 +32,7 @@ Describe 'build-release.ps1 -DryRun' {
         "$output" | Should -Not -Match '-p:Version='
         "$output" | Should -Not -Match '-p:FileVersion='
         "$output" | Should -Not -Match '-p:InformationalVersion='
+        "$output" | Should -Not -Match 'ExcelAddInUseVersionAsOutputVersion'
         "$output" | Should -Match '--no-restore'
         "$output" | Should -Match '-warnaserror'
     }

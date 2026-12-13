@@ -32,7 +32,8 @@ function Get-ReleaseVersionProperties {
         Properties           = @(
             "-p:Version=$Version",
             "-p:FileVersion=$fileVersion",
-            "-p:InformationalVersion=$Version"
+            "-p:InformationalVersion=$Version",
+            "-p:ExcelAddInUseVersionAsOutputVersion=true"
         )
     }
 }
