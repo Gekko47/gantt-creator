@@ -167,6 +167,8 @@ Debug sequence:
 
 Never solve an XLL load failure by copying random DLLs into the Office directory or disabling Trust Center protections globally.
 
+If Excel reports that the add-in source has been blocked because it is untrusted and offers no option to trust it, the XLL carries a Mark of the Web (`Zone.Identifier`, ZoneId=3) from being downloaded or copied from another machine or share. For add-in files Excel deliberately shows no trust button in that state (Microsoft Learn, *Macros from the internet are blocked by default in Office*); a trusted-publisher entry does not bypass it. The two documented escapes are: (1) remove the mark from that one file — right-click the XLL, Properties, General tab, tick **Unblock**, Apply (or `Unblock-File -LiteralPath <path>` in PowerShell) — then reopen it and accept Excel-DNA's session prompt; or (2) add the folder holding the XLL to **File > Options > Trust Center > Trust Center Settings > Trusted Locations** (tick *Subfolders of this location are also trusted*) and reopen. `scripts/install-addin.ps1` already unblocks the copy it installs; opening a loose XLL directly from Downloads still needs one of these two steps. Measured on a clean Windows 11 PC 2026-12-13: the packed XLL is unsigned (`NotSigned`), so neither escape is a substitute for the deferred public signing gate (L22).
+
 ## Local data and fixtures
 
 - Store synthetic workbooks under `tests/fixtures/`; never use customer data.
@@ -179,6 +181,7 @@ Never solve an XLL load failure by copying random DLLs into the Office directory
 | Symptom | Evidence to collect | First checks |
 | --- | --- | --- |
 | Excel opens but add-in does not load | Excel-DNA log, Output window, bitness | XLL architecture, runtime installed, Trust Center prompt |
+| "Add-in source has been blocked because it is untrusted", no trust option offered | `Zone.Identifier` stream on the XLL; Authenticode status | Mark of the Web: Unblock the file or add its folder to Trusted Locations (see *Excel-DNA first run*); do not disable Trust Center globally |
 | Build says XLL/DLL is in use | locking process and PID | close Excel; check orphaned `EXCEL.EXE` from integration tests |
 | Ribbon tab missing | Ribbon XML validation and callback logs | resource name, namespace, unique IDs, callback signature |
 | Breakpoint not hit | loaded module path and symbols | Debug build, correct XLL, correct Excel process |

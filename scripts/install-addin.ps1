@@ -251,7 +251,15 @@ if ($Install -or $Update) {
     $previousVersion = if ($existing) { [string]$existing.version } else { $null }
     $versionDir = Join-Path $Root $verified.Version
     $null = New-Item -ItemType Directory -Path $versionDir -Force
-    Copy-Item -LiteralPath $verified.XllPath -Destination (Join-Path $versionDir $script:xllName) -Force
+    $installedXll = Join-Path $versionDir $script:xllName
+    Copy-Item -LiteralPath $verified.XllPath -Destination $installedXll -Force
+    # The bundle was checksum-verified above and the user explicitly chose
+    # to install it, so strip any Mark of the Web from the installed copy.
+    # Excel blocks MOTW add-in files as untrusted with no trust option in
+    # the dialog (Microsoft Learn, "Macros from the internet are blocked
+    # by default in Office"); Unblock-File removes only this copy's
+    # Zone.Identifier stream. It does not weaken Trust Center globally.
+    Unblock-File -LiteralPath $installedXll -ErrorAction Stop
     Set-CurrentTarget -RootPath $Root -TargetDir $versionDir
     Write-InstallRecord -RootPath $Root -Record ([ordered]@{
         version         = $verified.Version
@@ -262,7 +270,7 @@ if ($Install -or $Update) {
     })
     $stablePath = Join-Path (Join-Path $Root 'current') $script:xllName
     Write-Output "install-addin: installed version $($verified.Version) under $Root."
-    Write-Output "install-addin: route (a) - open $stablePath in Excel from a narrowly scoped trusted location and accept the add-in prompt."
+    Write-Output "install-addin: route (a) - in Excel, add $Root to File > Options > Trust Center > Trust Center Settings > Trusted Locations (tick 'Subfolders of this location are also trusted'), then open $stablePath and accept the add-in prompt. If Excel instead reports the add-in source as blocked/untrusted with no trust option, the file still carries a Mark of the Web: close Excel, right-click the XLL > Properties > Unblock (or run Unblock-File on it), then reopen."
     exit 0
 }
 

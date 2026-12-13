@@ -122,6 +122,24 @@ Describe 'install-addin.ps1' {
         $rawRecord | Should -Match '"installedAtUtc": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'
     }
 
+    It 'Install_strips_the_mark_of_the_web_from_the_installed_xll' {
+        $bundle = Get-FixtureBundle -Version '1.2.3'
+        $bundleXll = Join-Path $bundle $script:xllName
+        # Simulate a downloaded bundle: stamp a Zone.Identifier stream
+        # (ZoneId=3, internet) on the bundle XLL after its manifest hash
+        # was taken; ADS content does not change the $DATA hash.
+        Set-Content -LiteralPath $bundleXll -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3" -ErrorAction Stop
+        (Get-Item -LiteralPath $bundleXll -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue) | Should -Not -BeNullOrEmpty
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+
+        $installedXll = Join-Path (Join-Path $root '1.2.3') $script:xllName
+        (Get-Item -LiteralPath $installedXll -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue) | Should -BeNullOrEmpty
+        Get-CurrentXllHash -RootPath $root | Should -Be (Get-BundleXllHash -BundlePath $bundle)
+    }
+
     It 'Install_refuses_a_bundle_whose_checksum_does_not_match' {
         $bundle = Get-FixtureBundle -Version '1.2.3' -TamperAfterManifest
         $root = Get-FixtureRoot
