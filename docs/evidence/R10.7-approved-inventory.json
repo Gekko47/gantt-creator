@@ -1,6 +1,7 @@
 {
   "shipped": [
-    "GanttCreator.AddIn-AddIn64-packed.xll"
+    "GanttCreator.AddIn-AddIn64-packed.xll",
+    "runtimes/win-x64/native/libSkiaSharp.dll"
   ],
   "publishOnly": [
     { "file": "ExcelDna.Integration.dll", "reason": "SDK publish output packed into the XLL; not shipped loose in v1 (R9.8 packed-XLL resource list)" },
@@ -26,7 +27,6 @@
     { "file": "runtimes/osx/native/libSkiaSharp.dylib", "reason": "Native runtime asset published by the SDK; not shipped in the Windows v1 release" },
     { "file": "runtimes/win-arm64/native/libSkiaSharp.dll", "reason": "Native runtime asset published by the SDK and named in the packed-XLL resource list (R9.8); not shipped loose in v1. Whether libSkiaSharp.dll must sit beside the XLL is the open human-host question in docs/evidence/R10.7-inventory-check.md" },
     { "file": "runtimes/win-arm64/native/libSkiaSharp.pdb", "reason": "Native runtime asset published by the SDK; not shipped in v1" },
-    { "file": "runtimes/win-x64/native/libSkiaSharp.dll", "reason": "Native runtime asset published by the SDK and named in the packed-XLL resource list (R9.8); not shipped loose in v1. Whether libSkiaSharp.dll must sit beside the XLL is the open human-host question in docs/evidence/R10.7-inventory-check.md" },
     { "file": "runtimes/win-x64/native/libSkiaSharp.pdb", "reason": "Native runtime asset published by the SDK; not shipped in v1" },
     { "file": "runtimes/win-x86/native/libSkiaSharp.dll", "reason": "Native runtime asset published by the SDK and named in the packed-XLL resource list (R9.8); not shipped loose in v1. Whether libSkiaSharp.dll must sit beside the XLL is the open human-host question in docs/evidence/R10.7-inventory-check.md" },
     { "file": "runtimes/win-x86/native/libSkiaSharp.pdb", "reason": "Native runtime asset published by the SDK; not shipped in v1" },
@@ -47,7 +47,7 @@
     { "id": "Microsoft.TestPlatform.TestHost", "version": "18.12.0", "delivery": "host", "reason": "Test-only; not shipped" },
     { "id": "Moq", "version": "4.21.0", "delivery": "host", "reason": "Test-only; not shipped" },
     { "id": "SkiaSharp", "version": "4.157.0", "delivery": "packed", "reason": "Managed SkiaSharp packed into the XLL (R9.8 resource list); MIT notice in docs/THIRD-PARTY-NOTICES.md" },
-    { "id": "SkiaSharp.NativeAssets.Win32", "version": "4.157.0", "delivery": "packed", "reason": "Native libSkiaSharp assets named in the packed-XLL resource list (R9.8); whether the X64 XLL also needs libSkiaSharp.dll beside it is the open human-host question in docs/evidence/R10.7-inventory-check.md" },
+    { "id": "SkiaSharp.NativeAssets.Win32", "version": "4.157.0", "delivery": "packed", "reason": "Native libSkiaSharp assets named in the packed-XLL resource list (R9.8); the win-x64 libSkiaSharp.dll also ships loose beside the XLL (ADR-0071; measured on a clean PC 2026-12-13 — the packed native resource does not resolve)" },
     { "id": "SkiaSharp.NativeAssets.macOS", "version": "4.157.0", "delivery": "host", "reason": "macOS native assets; not shipped in the Windows v1 release" },
     { "id": "System.Diagnostics.EventLog", "version": "6.0.0", "delivery": "host", "reason": "Test-platform transitive dependency; not shipped" },
     { "id": "coverlet.collector", "version": "10.1.1", "delivery": "host", "reason": "Test-only; not shipped" },

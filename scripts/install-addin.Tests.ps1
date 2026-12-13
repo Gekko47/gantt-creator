@@ -37,7 +37,8 @@ Describe 'install-addin.ps1' {
                 [string]$Version = '1.2.3',
                 [string]$FileVersionOverride = '',
                 [switch]$TamperAfterManifest,
-                [switch]$AppendByte
+                [switch]$AppendByte,
+                [switch]$OmitNative
             )
             $bundle = Join-Path $script:workDir ('bundle-' + [guid]::NewGuid().ToString('N'))
             $null = New-Item -ItemType Directory -Path $bundle -Force
@@ -47,8 +48,17 @@ Describe 'install-addin.ps1' {
                 Add-FixtureByte -FilePath $xll
             }
             $hash = (Get-FileHash -LiteralPath $xll -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            $checksumLines = @("$hash  $($script:xllName)")
+            if (-not $OmitNative) {
+                $nativeRelative = 'runtimes/win-x64/native/libSkiaSharp.dll'
+                $nativePath = Join-Path $bundle ($nativeRelative -replace '/', '\')
+                $null = New-Item -ItemType Directory -Path (Split-Path -Parent $nativePath) -Force
+                Copy-Item -LiteralPath $script:peSource -Destination $nativePath
+                $nativeHash = (Get-FileHash -LiteralPath $nativePath -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+                $checksumLines += "$nativeHash  $nativeRelative"
+            }
             [System.IO.File]::WriteAllText((Join-Path $bundle 'checksums.sha256'),
-                "$hash  $($script:xllName)`n", [System.Text.UTF8Encoding]::new($false))
+                (($checksumLines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
             $fileVersion = if ($FileVersionOverride) { $FileVersionOverride } else { $script:peFileVersion }
             $versionJson = ConvertTo-Json -InputObject ([ordered]@{
                 version              = $Version
@@ -119,7 +129,9 @@ Describe 'install-addin.ps1' {
         $LASTEXITCODE | Should -Be 0
 
         Test-Path -LiteralPath (Join-Path (Join-Path $root '1.2.3') $script:xllName) -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path (Join-Path $root '1.2.3') 'libSkiaSharp.dll') -PathType Leaf | Should -BeTrue
         Test-Path -LiteralPath (Join-Path (Join-Path $root 'current') $script:xllName) -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path (Join-Path $root 'current') 'libSkiaSharp.dll') -PathType Leaf | Should -BeTrue
         (Get-Item -LiteralPath (Join-Path $root 'current') -Force).LinkType | Should -Be 'Junction'
         Get-CurrentXllHash -RootPath $root | Should -Be (Get-BundleXllHash -BundlePath $bundle)
 
@@ -150,6 +162,15 @@ Describe 'install-addin.ps1' {
         $installedXll = Join-Path (Join-Path $root '1.2.3') $script:xllName
         (Get-Item -LiteralPath $installedXll -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue) | Should -BeNullOrEmpty
         Get-CurrentXllHash -RootPath $root | Should -Be (Get-BundleXllHash -BundlePath $bundle)
+    }
+
+    It 'Install_refuses_a_bundle_without_the_native_library' {
+        $bundle = Get-FixtureBundle -Version '1.2.3' -OmitNative
+        $root = Get-FixtureRoot
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 2
+        Test-Path -LiteralPath $root | Should -BeFalse
     }
 
     It 'Install_refuses_a_bundle_whose_checksum_does_not_match' {

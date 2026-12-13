@@ -61,6 +61,11 @@ public static class SceneRasterRenderer
     /// <see cref="PinnedFontSource.Default"/>. The parameter exists so a test
     /// can inject a failure without a host, and is otherwise not needed.
     /// </param>
+    /// <param name="fallbackSource">
+    /// The reported-substitution fallback resolver (ADR-0070 D3 amendment);
+    /// null disables the fallback, so a pinned refusal aborts the render.
+    /// Production passes <see cref="SystemFontFallbackSource.Default"/>.
+    /// </param>
     /// <returns>The owned pixel result; dispose it when done.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -79,9 +84,10 @@ public static class SceneRasterRenderer
         GanttScene scene,
         PixelDimensions dimensions,
         RasterBackground background,
-        PinnedFontSource? fontSource = null)
+        PinnedFontSource? fontSource = null,
+        SystemFontFallbackSource? fallbackSource = null)
     {
-        using RasterRenderSession session = new(scene, dimensions, background, fontSource);
+        using RasterRenderSession session = new(scene, dimensions, background, fontSource, fallbackSource);
         return session.RenderAll();
     }
 
@@ -180,7 +186,8 @@ public static class SceneRasterRenderer
 
     internal static Dictionary<(string Family, bool Bold), PinnedFontResolution> ResolveFonts(
         List<SceneText> textPrimitives,
-        PinnedFontSource source)
+        PinnedFontSource source,
+        SystemFontFallbackSource? fallback = null)
     {
         Dictionary<(string Family, bool Bold), PinnedFontResolution> fonts = [];
         foreach (SceneText text in textPrimitives)
@@ -207,7 +214,24 @@ public static class SceneRasterRenderer
                 PinnedFontResolution resolution = source.Resolve(family, key.Bold);
                 if (!resolution.Succeeded)
                 {
-                    throw new PinnedFontException(resolution.Refusal!.Value, family, resolution.Observed);
+                    // ADR-0070 D3 amendment (2026-12-13): with a fallback source
+                    // supplied, a pinned refusal draws with the fallback face
+                    // instead of aborting; the export gate reports the
+                    // substitution and the determinism identity records the
+                    // fallback face actually drawn. Without one, the typed
+                    // refusal stands exactly as before.
+                    PinnedFontResolution? fallbackResolution = fallback?.Resolve(key.Bold);
+                    if (fallbackResolution is { Succeeded: true })
+                    {
+                        fonts[key] = fallbackResolution;
+                        continue;
+                    }
+
+                    throw new PinnedFontException(
+                        resolution.Refusal!.Value,
+                        family,
+                        resolution.Observed,
+                        resolution.SearchedPaths);
                 }
 
                 fonts[key] = resolution;
@@ -225,6 +249,32 @@ public static class SceneRasterRenderer
         {
             if (!fonts.TryGetValue((face.Family, face.IsBold), out PinnedFontResolution? resolution)
                 || resolution.Observed is not { } observed)
+            {
+                continue;
+            }
+
+            if (builder.Length > 0)
+            {
+                _ = builder.Append("; ");
+            }
+
+            _ = builder.Append(observed.PostScriptName)
+                .Append(' ')
+                .Append(observed.NameTableVersion)
+                .Append(" upem=")
+                .Append(observed.UnitsPerEm.ToString(CultureInfo.InvariantCulture));
+        }
+
+        // Fallback faces (ADR-0070 D3 amendment) are recorded too, so the
+        // determinism identity always names the face actually drawn.
+        foreach (KeyValuePair<(string Family, bool Bold), PinnedFontResolution> entry in fonts
+                     .OrderBy(static pair => pair.Key.Family, StringComparer.Ordinal)
+                     .ThenBy(static pair => pair.Key.Bold))
+        {
+            bool isPinned = PinnedFontSet.Faces.Any(face =>
+                face.IsBold == entry.Key.Bold
+                && string.Equals(face.Family, entry.Key.Family, StringComparison.Ordinal));
+            if (isPinned || entry.Value.Observed is not { } observed)
             {
                 continue;
             }

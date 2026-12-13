@@ -63,9 +63,10 @@
       as a plan reconciliation: R8.8's work-item note assumed it would arrive there).
       ExportSize touches no Skia type, so the Ribbon preview is native-free. The
       packed XLL embeds the architecture-specific libSkiaSharp native (verified in
-      the R8.8 pack log), so no loose native copy is required beside it; the loose
-      `runtimes/` assets in the publish directory are the .NET publish inventory,
-      not a second deployment requirement.
+      the R8.8 pack log), but the packed native resource does not resolve through
+      SkiaSharp's loader (ADR-0071; measured live on a clean PC 2026-12-13), so
+      the win-x64 libSkiaSharp.dll ships loose beside the XLL in the release
+      bundle and the installer layout.
     -->
     <ProjectReference Include="..\GanttCreator.Raster\GanttCreator.Raster.csproj" />
     <ProjectReference Include="..\GanttCreator.Office\GanttCreator.Office.csproj" />

@@ -454,9 +454,10 @@ public sealed class ExportPngCommandTests
     }
 
     /// <summary>
-    /// When the pinned faces themselves cannot load there is nothing to substitute with, so the
-    /// renderer's typed refusal stands and the run reports it as a render refusal (never a
-    /// silent swap and never a whole-export refusal).
+    /// When neither the pinned faces nor the system fallback can load there is nothing to
+    /// substitute with, so the renderer's typed refusal stands and the run reports it as a
+    /// render refusal. Production always injects the fallback source; this seam refuses both
+    /// resolvers, which is the only remaining whole-export refusal arm.
     /// </summary>
     [Fact]
     public void Run_refuses_the_render_when_the_pinned_faces_are_missing()
@@ -467,6 +468,7 @@ public sealed class ExportPngCommandTests
             preflight: Preflight(scene: SceneWithText(family: "Comic Sans MS")),
             fontResolver: (_, _) => PinnedFontResolution.Refused(PinnedFontRefusal.FontFileMissing, null)) with
         {
+            FallbackFontResolver = (_, _) => PinnedFontResolution.Refused(PinnedFontRefusal.FontFileMissing, null),
             Render = (_, _, _) => throw new PinnedFontException(
                 PinnedFontRefusal.FontFileMissing,
                 GanttCatalogues.LabelFontFamily,
@@ -479,6 +481,52 @@ public sealed class ExportPngCommandTests
         Assert.Equal(ExportPngRefusal.RenderRefused, outcome.Refusal);
         Assert.Empty(successes);
         Assert.Single(failures);
+    }
+
+    /// <summary>
+    /// When the pinned faces themselves cannot load but the system fallback resolves, the
+    /// export draws with the fallback family and reports that substitution (ADR-0070 D3
+    /// amendment, 2026-12-13) instead of refusing the whole export.
+    /// </summary>
+    [Fact]
+    public void Run_reports_a_fallback_substitution_when_the_pinned_faces_are_missing()
+    {
+        var successes = new List<string>();
+        var records = new List<string>();
+        GanttScene? renderedScene = null;
+
+        ExportPngOutcome outcome = ExportPngCommand.Run(
+            Request(
+                preflight: Preflight(scene: SceneWithText(family: "Comic Sans MS")),
+                technicalRecord: records.Add,
+                fontResolver: (_, _) => PinnedFontResolution.Refused(PinnedFontRefusal.FontFileMissing, null)) with
+            {
+                FallbackFontResolver = (family, _) => Resolves(family, false),
+                Render = (scene, dimensions, _) =>
+                {
+                    renderedScene = scene;
+                    return new RasterRenderResult(dimensions, RasterDeterminism.Pinned);
+                },
+            },
+            successes.Add,
+            _ => { });
+
+        Assert.True(outcome.Succeeded);
+        Assert.Contains(
+            "drawn with " + SystemFontFallbackSource.FamilyName,
+            successes[0],
+            StringComparison.Ordinal);
+        Assert.Contains(
+            records,
+            record => record.StartsWith("gantt.export font-fallback", StringComparison.Ordinal)
+                && record.Contains("families=Comic Sans MS", StringComparison.Ordinal)
+                && record.Contains(
+                    "substituted=" + SystemFontFallbackSource.FamilyName,
+                    StringComparison.Ordinal));
+        Assert.NotNull(renderedScene);
+        Assert.All(
+            renderedScene!.Primitives.OfType<SceneText>(),
+            text => Assert.Equal(SystemFontFallbackSource.FamilyName, text.Style.FontFamily));
     }
 
     private static string GanttChromeKey() =>

@@ -20,6 +20,22 @@ public class PinnedFontSourceTests
 
     private static PinnedFontFace PinnedAptos => PinnedFontSet.FindFace("Aptos", bold: false)!;
 
+    /// <summary>An empty temp directory used as a hermetic extra search root.</summary>
+    private static string EmptyRoot() =>
+        Directory.CreateTempSubdirectory("gantt-font-empty-").FullName;
+
+    /// <summary>A source over one cloud root with hermetic extra roots.</summary>
+    private static PinnedFontSource SourceOver(string cloudRoot) =>
+        new(cloudRoot, EmptyRoot(), EmptyRoot());
+
+    /// <summary>The host's real Arial file, when the host carries one.</summary>
+    private static string? HostArialPath()
+    {
+        string path = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "arial.ttf");
+        return File.Exists(path) ? path : null;
+    }
+
     private static PinnedFontObservation MatchingObservation() => new(
         Family: PinnedAptos.Family,
         PostScriptName: PinnedAptos.PostScriptName,
@@ -144,13 +160,87 @@ public class PinnedFontSourceTests
     public void Resolve_refuses_a_missing_root()
     {
         string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        using PinnedFontSource source = new(root);
+        using PinnedFontSource source = SourceOver(root);
 
         PinnedFontResolution result = source.Resolve("Aptos", bold: false);
 
         Assert.False(result.Succeeded);
         Assert.Equal<PinnedFontRefusal?>(PinnedFontRefusal.FontFileMissing, result.Refusal);
         Assert.Null(result.Typeface);
+    }
+
+    [Fact]
+    public void Resolve_reports_the_searched_paths_when_the_face_is_missing()
+    {
+        string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        using PinnedFontSource source = SourceOver(root);
+
+        PinnedFontResolution result = source.Resolve("Aptos", bold: false);
+
+        string expected = Path.Combine(root, "Aptos", PinnedAptos.FileName);
+        Assert.Contains(expected, result.SearchedPaths);
+        PinnedFontException exception = new(result.Refusal!.Value, "Aptos", result.Observed, result.SearchedPaths);
+        Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Resolve_enumerates_family_folder_files_under_other_names()
+    {
+        string? arial = HostArialPath();
+        if (arial is null)
+        {
+            return;
+        }
+
+        string root = Directory.CreateTempSubdirectory("gantt-font-").FullName;
+        try
+        {
+            string family = Directory.CreateDirectory(Path.Combine(root, "Aptos")).FullName;
+            string renamed = Path.Combine(family, "99999999999.ttf");
+            File.Copy(arial, renamed);
+
+            using PinnedFontSource source = SourceOver(root);
+            PinnedFontResolution result = source.Resolve("Aptos", bold: false);
+
+            // The renamed file was found and identity-checked (Arial is not the
+            // pin), so the refusal is a mismatch naming the searched file —
+            // not FontFileMissing for the one pinned file name.
+            Assert.False(result.Succeeded);
+            Assert.Equal<PinnedFontRefusal?>(PinnedFontRefusal.FamilyMismatch, result.Refusal);
+            Assert.Contains(renamed, result.SearchedPaths);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Resolve_finds_the_pinned_bytes_under_a_different_file_name()
+    {
+        string pinnedPath = Path.Combine(
+            PinnedFontSource.Default.CloudFontsRoot, PinnedAptos.Family, PinnedAptos.FileName);
+        if (!File.Exists(pinnedPath))
+        {
+            return;
+        }
+
+        string root = Directory.CreateTempSubdirectory("gantt-font-").FullName;
+        try
+        {
+            string family = Directory.CreateDirectory(Path.Combine(root, "Aptos")).FullName;
+            File.Copy(pinnedPath, Path.Combine(family, "renamed.ttf"));
+
+            using PinnedFontSource source = SourceOver(root);
+            PinnedFontResolution result = source.Resolve("Aptos", bold: false);
+
+            Assert.True(result.Succeeded);
+            Assert.Equal(PinnedAptos.PostScriptName, result.Observed!.PostScriptName);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
@@ -176,7 +266,7 @@ public class PinnedFontSourceTests
                 Path.Combine(family, "30153066857.ttf"),
                 Encoding.ASCII.GetBytes("this is not a font file"));
 
-            using PinnedFontSource source = new(root);
+            using PinnedFontSource source = SourceOver(root);
             PinnedFontResolution result = source.Resolve("Aptos", bold: false);
 
             Assert.False(result.Succeeded);

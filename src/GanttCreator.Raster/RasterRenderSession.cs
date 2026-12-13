@@ -77,6 +77,11 @@ public sealed class RasterRenderSession : IDisposable
     /// The pinned-font resolver; null selects <see cref="PinnedFontSource.Default"/>.
     /// The parameter exists so a test can inject a failure without a host.
     /// </param>
+    /// <param name="fallbackSource">
+    /// The reported-substitution fallback resolver (ADR-0070 D3 amendment);
+    /// null disables the fallback, so a pinned refusal aborts the render.
+    /// Production passes <see cref="SystemFontFallbackSource.Default"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when the scene bounds are not finite and positive or a pixel
@@ -94,7 +99,8 @@ public sealed class RasterRenderSession : IDisposable
         GanttScene scene,
         PixelDimensions dimensions,
         RasterBackground background,
-        PinnedFontSource? fontSource = null)
+        PinnedFontSource? fontSource = null,
+        SystemFontFallbackSource? fallbackSource = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(background);
@@ -117,7 +123,7 @@ public sealed class RasterRenderSession : IDisposable
         if (textPrimitives.Count > 0)
         {
             PinnedFontSource source = fontSource ?? PinnedFontSource.Default;
-            _fonts = SceneRasterRenderer.ResolveFonts(textPrimitives, source);
+            _fonts = SceneRasterRenderer.ResolveFonts(textPrimitives, source, fallbackSource);
             determinism = RasterDeterminism.Pinned with
             {
                 FontIdentity = SceneRasterRenderer.BuildFontIdentity(_fonts),

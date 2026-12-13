@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 <#
 .SYNOPSIS
     Per-user install, update, rollback and uninstall of the packed XLL (R10.4).
@@ -75,6 +75,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:xllName = 'GanttCreator.AddIn-AddIn64-packed.xll'
+# The win-x64 SkiaSharp native library must sit beside the XLL: the packed
+# native resource does not resolve through SkiaSharp's loader (ADR-0071;
+# measured live 2026-12-13 on a clean PC — PNG export fails without it).
+$script:nativeRelativePath = 'runtimes/win-x64/native/libSkiaSharp.dll'
+$script:nativeName = 'libSkiaSharp.dll'
 
 function Refuse {
     param(
@@ -227,6 +232,17 @@ function Test-Bundle {
     if (-not $listed.ContainsKey($script:xllName)) {
         Refuse "install-addin: checksums.sha256 does not list $($script:xllName)." 2
     }
+    $listedNormalized = @{}
+    foreach ($key in @($listed.Keys)) {
+        $listedNormalized[$key -replace '\\', '/'] = $listed[$key]
+    }
+    if (-not $listedNormalized.ContainsKey($script:nativeRelativePath)) {
+        Refuse "install-addin: checksums.sha256 does not list $($script:nativeRelativePath) (the SkiaSharp native library PNG export needs beside the XLL)." 2
+    }
+    $nativePath = Join-Path $BundlePath ($script:nativeRelativePath -replace '/', '\')
+    if (-not (Test-Path -LiteralPath $nativePath -PathType Leaf)) {
+        Refuse "install-addin: bundle does not contain $($script:nativeRelativePath): $BundlePath" 2
+    }
     foreach ($relative in @($listed.Keys)) {
         $candidate = Join-Path $BundlePath ($relative -replace '/', '\')
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
@@ -247,6 +263,7 @@ function Test-Bundle {
         FileVersion = $fileVersion
         XllPath     = $xllPath
         XllSha256   = (Get-Sha256Hex -FilePath $xllPath)
+        NativePath  = $nativePath
     }
 }
 
@@ -324,13 +341,19 @@ if ($Install -or $Update) {
     $null = New-Item -ItemType Directory -Path $versionDir -Force
     $installedXll = Join-Path $versionDir $script:xllName
     Copy-Item -LiteralPath $verified.XllPath -Destination $installedXll -Force
+    # The SkiaSharp native library sits beside the XLL (ADR-0071): the packed
+    # native resource does not resolve through SkiaSharp's loader, so PNG
+    # export needs this loose copy next to the XLL.
+    $installedNative = Join-Path $versionDir $script:nativeName
+    Copy-Item -LiteralPath $verified.NativePath -Destination $installedNative -Force
     # The bundle was checksum-verified above and the user explicitly chose
-    # to install it, so strip any Mark of the Web from the installed copy.
+    # to install it, so strip any Mark of the Web from the installed copies.
     # Excel blocks MOTW add-in files as untrusted with no trust option in
     # the dialog (Microsoft Learn, "Macros from the internet are blocked
-    # by default in Office"); Unblock-File removes only this copy's
-    # Zone.Identifier stream. It does not weaken Trust Center globally.
+    # by default in Office"); Unblock-File removes only these copies'
+    # Zone.Identifier streams. It does not weaken Trust Center globally.
     Unblock-File -LiteralPath $installedXll -ErrorAction Stop
+    Unblock-File -LiteralPath $installedNative -ErrorAction Stop
     Set-CurrentTarget -RootPath $Root -TargetDir $versionDir
     Write-InstallRecord -RootPath $Root -Record ([ordered]@{
         version         = $verified.Version

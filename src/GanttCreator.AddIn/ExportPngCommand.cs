@@ -292,6 +292,11 @@ internal sealed record ExportPngOutcome(
 /// The pinned-font resolver the compatibility gate consumes (R8.8 D10), or null for the
 /// production pinned source. Injectable so a test drives every font arm host-free.
 /// </param>
+/// <param name="FallbackFontResolver">
+/// The system fallback resolver the gate consumes when the pinned set itself cannot load
+/// (ADR-0070 D3 amendment), or null for the production fallback source. Injectable so a test
+/// drives the fallback arm host-free.
+/// </param>
 /// <param name="EncodeBudgeted">
 /// The budget-aware encode entry used by the chunked path; null selects
 /// <see cref="PngExportEncoder.Encode(RasterRenderResult, OperationBudget?)"/>.
@@ -319,6 +324,7 @@ internal sealed record ExportPngRequest(
     PngWrite? Write,
     Action<string>? TechnicalRecord = null,
     PngFontGate.FamilyResolver? FontResolver = null,
+    PngFontGate.FamilyResolver? FallbackFontResolver = null,
     PngEncodeBudgeted? EncodeBudgeted = null,
     PngWriteBudgeted? WriteBudgeted = null,
     Action<int>? OnRenderChunk = null);
@@ -779,22 +785,27 @@ internal static class ExportPngCommand
 
             // Stage 3 — font compatibility, identified before any target action (D10). A family
             // the engine cannot resolve is substituted with the pinned label family and the
-            // substitution is reported; a missing pinned set leaves the scene untouched and the
-            // renderer's typed refusal stands.
+            // substitution is reported; when the pinned set itself cannot load, the system
+            // fallback family is substituted instead (ADR-0070 D3 amendment, 2026-12-13) —
+            // never a whole-export refusal while a fallback face resolves.
             PngFontGate.FamilyResolver fontResolver = runRequest.FontResolver
                 ?? (static (family, bold) => PinnedFontSource.Default.Resolve(family, bold));
-            PngFontGateResult gate = PngFontGate.Apply(scene, fontResolver, GanttCatalogues.LabelFontFamily);
+            PngFontGate.FamilyResolver fallbackResolver = runRequest.FallbackFontResolver
+                ?? (static (_, bold) => SystemFontFallbackSource.Default.Resolve(bold));
+            PngFontGateResult gate = PngFontGate.Apply(
+                scene, fontResolver, GanttCatalogues.LabelFontFamily, fallbackResolver);
             scene = gate.Scene;
+            string substituteFamily = gate.SubstituteFamily ?? GanttCatalogues.LabelFontFamily;
             substitutionNote = gate.Substituted
                 ? string.Create(
                     CultureInfo.InvariantCulture,
-                    $" The chart font could not be rendered, so it was drawn with {GanttCatalogues.LabelFontFamily}.")
+                    $" The chart font could not be rendered, so it was drawn with {substituteFamily}.")
                 : string.Empty;
             if (gate.Substituted)
             {
                 runRequest.TechnicalRecord?.Invoke(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"gantt.export font-fallback families={string.Join(",", gate.SubstitutedFamilies)} substituted={GanttCatalogues.LabelFontFamily}"));
+                    $"gantt.export font-fallback families={string.Join(",", gate.SubstitutedFamilies)} substituted={substituteFamily}"));
             }
 
             // Stage 3 — the dialog is the last gate before the expensive render, and a cancel
@@ -1305,7 +1316,9 @@ internal static class ExportPngCommand
         GanttScene scene,
         PixelDimensions dimensions,
         RasterBackground background) =>
-        SceneRasterRenderer.Render(scene, dimensions, background);
+        SceneRasterRenderer.Render(
+            scene, dimensions, background,
+            fallbackSource: SystemFontFallbackSource.Default);
 
     /// <summary>Encodes through the production R8.5 entry.</summary>
     /// <param name="result">The rendered pixel result.</param>

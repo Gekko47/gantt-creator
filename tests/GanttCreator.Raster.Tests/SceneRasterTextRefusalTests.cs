@@ -15,25 +15,66 @@ public class SceneRasterTextRefusalTests
     private static readonly ColourHex _black = ColourHex.Parse("#000000");
     private static readonly PixelDimensions _square = new(100, 100);
 
+    /// <summary>A pinned source over hermetic roots: no host font folder is searched.</summary>
+    private static PinnedFontSource HermeticSource(string cloudRoot) =>
+        new(
+            cloudRoot,
+            Directory.CreateTempSubdirectory("gantt-font-empty-").FullName,
+            Directory.CreateTempSubdirectory("gantt-font-empty-").FullName);
+
     [Fact]
     public void Render_refuses_a_text_scene_before_drawing_when_the_pinned_face_is_missing()
     {
         GanttScene scene = TextScene(Text("label", "Hello", family: "Aptos", sizePt: 10));
         string missingRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        using PinnedFontSource source = new(missingRoot);
+        using PinnedFontSource source = HermeticSource(missingRoot);
 
         PinnedFontException exception = Assert.Throws<PinnedFontException>(
             () => SceneRasterRenderer.Render(scene, _square, RasterBackground.Transparent, source));
 
         Assert.Equal(PinnedFontRefusal.FontFileMissing, exception.Refusal);
         Assert.Equal("Aptos", exception.FontFamily);
+        Assert.Contains(
+            Path.Combine(missingRoot, "Aptos", "30153066857.ttf"),
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_draws_with_the_fallback_face_when_the_pinned_face_is_missing()
+    {
+        string arial = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "arial.ttf");
+        if (!File.Exists(arial))
+        {
+            return;
+        }
+
+        string fallbackRoot = Directory.CreateTempSubdirectory("gantt-fallback-").FullName;
+        try
+        {
+            File.Copy(arial, Path.Combine(fallbackRoot, "arial.ttf"));
+            GanttScene scene = TextScene(Text("label", "Hello", family: "Aptos", sizePt: 10));
+            using PinnedFontSource source = HermeticSource(
+                Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            using SystemFontFallbackSource fallback = new(fallbackRoot);
+
+            using RasterRenderResult result = SceneRasterRenderer.Render(
+                scene, _square, RasterBackground.Transparent, source, fallback);
+
+            Assert.Contains("Arial", result.Determinism.FontIdentity, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(fallbackRoot, recursive: true);
+        }
     }
 
     [Fact]
     public void Render_refuses_a_font_family_that_is_not_pinned()
     {
         GanttScene scene = TextScene(Text("label", "Hello", family: "Segoe UI", sizePt: 10));
-        using PinnedFontSource source = new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        using PinnedFontSource source = HermeticSource(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
 
         PinnedFontException exception = Assert.Throws<PinnedFontException>(
             () => SceneRasterRenderer.Render(scene, _square, RasterBackground.Transparent, source));
@@ -54,7 +95,7 @@ public class SceneRasterTextRefusalTests
     public void Render_resolves_the_label_family_for_a_text_primitive_declared_without_one()
     {
         GanttScene scene = TextScene(Text("label", "Hello", family: null, sizePt: 10));
-        using PinnedFontSource source = new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        using PinnedFontSource source = HermeticSource(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
 
         PinnedFontException exception = Assert.Throws<PinnedFontException>(
             () => SceneRasterRenderer.Render(scene, _square, RasterBackground.Transparent, source));
@@ -67,7 +108,7 @@ public class SceneRasterTextRefusalTests
     public void Render_refuses_a_text_primitive_with_no_font_size()
     {
         GanttScene scene = TextScene(Text("label", "Hello", family: "Aptos", sizePt: null));
-        using PinnedFontSource source = new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        using PinnedFontSource source = HermeticSource(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
 
         ArgumentException exception = Assert.Throws<ArgumentException>(
             () => SceneRasterRenderer.Render(scene, _square, RasterBackground.Transparent, source));

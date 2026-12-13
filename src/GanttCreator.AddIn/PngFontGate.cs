@@ -8,7 +8,15 @@ namespace GanttCreator.AddIn;
 /// <param name="SubstitutedFamilies">
 /// The distinct families that were replaced, ordinal-sorted; empty when none were.
 /// </param>
-internal sealed record PngFontGateResult(GanttScene Scene, IReadOnlyList<string> SubstitutedFamilies)
+/// <param name="SubstituteFamily">
+/// The family the failed styles were rewritten to (the pinned label family, or
+/// the system fallback family when the pinned set itself is unavailable);
+/// null when nothing was substituted.
+/// </param>
+internal sealed record PngFontGateResult(
+    GanttScene Scene,
+    IReadOnlyList<string> SubstitutedFamilies,
+    string? SubstituteFamily = null)
 {
     /// <summary>Gets whether any family was substituted, so the caller must report it.</summary>
     internal bool Substituted => SubstitutedFamilies.Count > 0;
@@ -25,9 +33,11 @@ internal sealed record PngFontGateResult(GanttScene Scene, IReadOnlyList<string>
 /// <see cref="PinnedFontSource.Resolve"/> call per distinct family and weight the scene names.
 /// When a family cannot be resolved but the pinned faces themselves load, the scene's text
 /// styles are rebuilt with the substitute family through the validated
-/// <see cref="SceneStyle"/> constructor and the substitution is named in the result; when the
-/// pinned set itself is unavailable there is nothing to substitute with, the ORIGINAL scene is
-/// returned unchanged, and the renderer's typed refusal stands.
+/// <see cref="SceneStyle"/> constructor and the substitution is named in the result. When the
+/// pinned set itself is unavailable (ADR-0070 D3 amendment, 2026-12-13), the styles are rebuilt
+/// with the system fallback family instead — still reported, never a whole-export refusal —
+/// and only when the fallback also cannot load does the ORIGINAL scene go back unchanged and
+/// the renderer's typed refusal stand.
 /// </para>
 /// <para>
 /// <b>Pure and host-free.</b> The resolver is injected, so a test drives every arm without
@@ -46,11 +56,18 @@ internal static class PngFontGate
     /// <param name="scene">The export scene.</param>
     /// <param name="resolver">The pinned-font resolver.</param>
     /// <param name="substituteFamily">The pinned label family to substitute.</param>
+    /// <param name="fallbackResolver">
+    /// The system fallback resolver used when the pinned set itself cannot load
+    /// (ADR-0070 D3 amendment, 2026-12-13); null disables that arm.
+    /// </param>
+    /// <param name="fallbackFamily">The fallback family to substitute when the pinned set is unavailable.</param>
     /// <returns>The gate result; the original scene when nothing was substituted.</returns>
     internal static PngFontGateResult Apply(
         GanttScene scene,
         FamilyResolver resolver,
-        string substituteFamily)
+        string substituteFamily,
+        FamilyResolver? fallbackResolver = null,
+        string fallbackFamily = SystemFontFallbackSource.FamilyName)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -76,17 +93,47 @@ internal static class PngFontGate
         GanttScene substituted = Substitute(scene, substituteFamily);
 
         // The substitution is only honest when the pinned faces themselves load for every
-        // weight it uses. If one does not, there is nothing to render with: the original
-        // scene goes back and the renderer's typed refusal names the missing pinned face.
+        // weight it uses.
+        bool pinnedUsable = true;
         foreach (SceneText text in substituted.Primitives.OfType<SceneText>())
         {
             if (!resolver(text.Style.FontFamily!, text.Style.Bold == true).Succeeded)
             {
-                return new PngFontGateResult(scene, []);
+                pinnedUsable = false;
+                break;
             }
         }
 
-        return new PngFontGateResult(substituted, [.. failed]);
+        if (pinnedUsable)
+        {
+            return new PngFontGateResult(substituted, [.. failed], substituteFamily);
+        }
+
+        // ADR-0070 D3 amendment (2026-12-13, owner ruling wins): when the pinned
+        // set itself is unavailable there is still a reported substitution —
+        // the system fallback family — never a whole-export refusal. Only when
+        // the fallback also cannot load does the original scene go back and the
+        // renderer's typed refusal stand.
+        if (fallbackResolver is not null)
+        {
+            GanttScene fallbackScene = Substitute(scene, fallbackFamily);
+            bool fallbackUsable = true;
+            foreach (SceneText text in fallbackScene.Primitives.OfType<SceneText>())
+            {
+                if (!fallbackResolver(text.Style.FontFamily!, text.Style.Bold == true).Succeeded)
+                {
+                    fallbackUsable = false;
+                    break;
+                }
+            }
+
+            if (fallbackUsable)
+            {
+                return new PngFontGateResult(fallbackScene, [.. failed], fallbackFamily);
+            }
+        }
+
+        return new PngFontGateResult(scene, []);
     }
 
     /// <summary>Rebuilds the scene's text primitives with the substitute family.</summary>

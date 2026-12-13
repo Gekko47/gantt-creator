@@ -83,12 +83,14 @@ public sealed class PinnedFontResolution
         bool succeeded,
         SKTypeface? typeface,
         PinnedFontRefusal? refusal,
-        PinnedFontObservation? observed)
+        PinnedFontObservation? observed,
+        IReadOnlyList<string> searchedPaths)
     {
         Succeeded = succeeded;
         Typeface = typeface;
         Refusal = refusal;
         Observed = observed;
+        SearchedPaths = searchedPaths;
     }
 
     /// <summary>Gets whether the face was resolved and verified.</summary>
@@ -106,19 +108,30 @@ public sealed class PinnedFontResolution
     /// <summary>Gets the observed identity, when one could be read.</summary>
     public PinnedFontObservation? Observed { get; }
 
+    /// <summary>
+    /// Gets the candidate file paths the resolver searched, in search order;
+    /// empty on success and for refusals that searched no file. A refusal
+    /// message names these so a missing face says what was looked for, where.
+    /// </summary>
+    public IReadOnlyList<string> SearchedPaths { get; }
+
     /// <summary>Creates a success outcome.</summary>
     /// <param name="typeface">The verified typeface.</param>
     /// <param name="observed">The observed identity that matched the pin.</param>
     /// <returns>The success outcome.</returns>
     public static PinnedFontResolution Resolved(SKTypeface typeface, PinnedFontObservation observed) =>
-        new(succeeded: true, typeface, refusal: null, observed);
+        new(succeeded: true, typeface, refusal: null, observed, searchedPaths: []);
 
     /// <summary>Creates a refusal outcome.</summary>
     /// <param name="refusal">The typed refusal.</param>
     /// <param name="observed">The offending observation, when one could be read.</param>
+    /// <param name="searchedPaths">The candidate paths searched, in order, or null for none.</param>
     /// <returns>The refusal outcome.</returns>
-    public static PinnedFontResolution Refused(PinnedFontRefusal refusal, PinnedFontObservation? observed) =>
-        new(succeeded: false, typeface: null, refusal, observed);
+    public static PinnedFontResolution Refused(
+        PinnedFontRefusal refusal,
+        PinnedFontObservation? observed,
+        IReadOnlyList<string>? searchedPaths = null) =>
+        new(succeeded: false, typeface: null, refusal, observed, searchedPaths ?? []);
 }
 
 /// <summary>
@@ -131,6 +144,7 @@ public sealed class PinnedFontException : Exception
     /// <summary>Initialises an exception with no message.</summary>
     public PinnedFontException()
     {
+        SearchedPaths = [];
     }
 
     /// <summary>Initialises an exception with a message.</summary>
@@ -138,6 +152,7 @@ public sealed class PinnedFontException : Exception
     public PinnedFontException(string message)
         : base(message)
     {
+        SearchedPaths = [];
     }
 
     /// <summary>Initialises an exception with a message and an inner exception.</summary>
@@ -146,18 +161,25 @@ public sealed class PinnedFontException : Exception
     public PinnedFontException(string message, Exception innerException)
         : base(message, innerException)
     {
+        SearchedPaths = [];
     }
 
     /// <summary>Initialises an exception from a typed refusal.</summary>
     /// <param name="refusal">The typed refusal.</param>
     /// <param name="fontFamily">The scene style's family name.</param>
     /// <param name="observed">The offending observation, when one could be read.</param>
-    public PinnedFontException(PinnedFontRefusal refusal, string fontFamily, PinnedFontObservation? observed)
-        : base(BuildMessage(refusal, fontFamily, observed))
+    /// <param name="searchedPaths">The candidate paths searched, in order, or null for none.</param>
+    public PinnedFontException(
+        PinnedFontRefusal refusal,
+        string fontFamily,
+        PinnedFontObservation? observed,
+        IReadOnlyList<string>? searchedPaths = null)
+        : base(BuildMessage(refusal, fontFamily, observed, searchedPaths))
     {
         Refusal = refusal;
         FontFamily = fontFamily;
         Observed = observed;
+        SearchedPaths = searchedPaths ?? [];
     }
 
     /// <summary>Gets the typed refusal that aborted the render.</summary>
@@ -169,10 +191,20 @@ public sealed class PinnedFontException : Exception
     /// <summary>Gets the offending observation, when one could be read.</summary>
     public PinnedFontObservation? Observed { get; }
 
-    private static string BuildMessage(PinnedFontRefusal refusal, string fontFamily, PinnedFontObservation? observed)
+    /// <summary>Gets the candidate paths searched before refusing, in order.</summary>
+    public IReadOnlyList<string> SearchedPaths { get; }
+
+    private static string BuildMessage(
+        PinnedFontRefusal refusal,
+        string fontFamily,
+        PinnedFontObservation? observed,
+        IReadOnlyList<string>? searchedPaths)
     {
         string detail = observed is null ? string.Empty : $" Observed: {observed.ToEvidenceLine()}.";
-        return $"The pinned font face for '{fontFamily}' could not be resolved ({refusal}). The render was aborted rather than substituting another font.{detail}";
+        string searched = searchedPaths is { Count: > 0 }
+            ? $" Searched: {string.Join("; ", searchedPaths)}."
+            : string.Empty;
+        return $"The pinned font face for '{fontFamily}' could not be resolved ({refusal}). The render was aborted rather than substituting another font.{detail}{searched}";
     }
 }
 
@@ -200,7 +232,18 @@ public sealed class PinnedFontException : Exception
 /// The cloud-font cache root; null or blank selects
 /// <c>%LOCALAPPDATA%\Microsoft\FontCache\4\CloudFonts</c>.
 /// </param>
-public sealed class PinnedFontSource(string? cloudFontsRoot = null) : IDisposable
+/// <param name="windowsFontsRoot">
+/// The Windows Fonts root searched after the cloud cache; null or blank
+/// selects <c>%WINDIR%\Fonts</c>.
+/// </param>
+/// <param name="officeFontsRoot">
+/// The Office fonts root searched last; null or blank selects
+/// <c>%ProgramFiles%\Microsoft Office\root\Fonts</c>, which need not exist.
+/// </param>
+public sealed class PinnedFontSource(
+    string? cloudFontsRoot = null,
+    string? windowsFontsRoot = null,
+    string? officeFontsRoot = null) : IDisposable
 {
     /// <summary>
     /// The Office cloud-font cache path relative to the local application-data
@@ -219,6 +262,16 @@ public sealed class PinnedFontSource(string? cloudFontsRoot = null) : IDisposabl
     public string CloudFontsRoot { get; } = string.IsNullOrWhiteSpace(cloudFontsRoot)
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), CloudFontsRelativePath)
         : cloudFontsRoot;
+
+    /// <summary>Gets the Windows Fonts root searched after the cloud-font cache.</summary>
+    public string WindowsFontsRoot { get; } = string.IsNullOrWhiteSpace(windowsFontsRoot)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts")
+        : windowsFontsRoot;
+
+    /// <summary>Gets the Office fonts root searched last; it need not exist.</summary>
+    public string OfficeFontsRoot { get; } = string.IsNullOrWhiteSpace(officeFontsRoot)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft Office\root\Fonts")
+        : officeFontsRoot;
 
     /// <summary>
     /// Resolves and verifies one pinned face for a scene style's family and weight.
@@ -257,38 +310,92 @@ public sealed class PinnedFontSource(string? cloudFontsRoot = null) : IDisposabl
                         Sha256: string.Empty));
             }
 
-            string path = Path.Combine(CloudFontsRoot, pinned.Family, pinned.FileName);
-            if (!File.Exists(path))
+            List<string> candidates = EnumerateCandidates(pinned);
+            PinnedFontRefusal? firstRefusal = null;
+            PinnedFontObservation? firstObserved = null;
+            foreach (string path in candidates)
             {
-                return PinnedFontResolution.Refused(PinnedFontRefusal.FontFileMissing, observed: null);
+                SKTypeface? typeface = null;
+                try
+                {
+                    typeface = SKTypeface.FromFile(path);
+                    if (typeface is null)
+                    {
+                        firstRefusal ??= PinnedFontRefusal.LoadFailed;
+                        continue;
+                    }
+
+                    PinnedFontObservation observed = Observe(typeface, path);
+                    PinnedFontRefusal? refusal = pinned.Match(observed);
+                    if (refusal is null)
+                    {
+                        PinnedFontResolution resolution = PinnedFontResolution.Resolved(typeface, observed);
+                        _cache[key] = resolution;
+
+                        // Ownership moves to the cache; the finally must not dispose it.
+                        typeface = null;
+                        return resolution;
+                    }
+
+                    firstRefusal ??= refusal.Value;
+                    firstObserved ??= observed;
+                }
+                finally
+                {
+                    typeface?.Dispose();
+                }
             }
 
-            SKTypeface? typeface = null;
-            try
+            if (firstRefusal is not null)
             {
-                typeface = SKTypeface.FromFile(path);
-                if (typeface is null)
-                {
-                    return PinnedFontResolution.Refused(PinnedFontRefusal.LoadFailed, observed: null);
-                }
-
-                PinnedFontObservation observed = Observe(typeface, path);
-                PinnedFontRefusal? refusal = pinned.Match(observed);
-                if (refusal is not null)
-                {
-                    return PinnedFontResolution.Refused(refusal.Value, observed);
-                }
-
-                PinnedFontResolution resolution = PinnedFontResolution.Resolved(typeface, observed);
-                _cache[key] = resolution;
-
-                // Ownership moves to the cache; the finally must not dispose it.
-                typeface = null;
-                return resolution;
+                return PinnedFontResolution.Refused(firstRefusal.Value, firstObserved, candidates);
             }
-            finally
+
+            string expected = Path.Combine(CloudFontsRoot, pinned.Family, pinned.FileName);
+            return PinnedFontResolution.Refused(
+                PinnedFontRefusal.FontFileMissing,
+                observed: null,
+                [expected, WindowsFontsRoot, OfficeFontsRoot]);
+        }
+    }
+
+    /// <summary>
+    /// Enumerates the candidate face files for one pin in search order: every
+    /// <c>.ttf</c> in the cloud-font family folder, then family-named files in
+    /// the Windows Fonts root, then the same in the Office fonts root. The
+    /// byte-exact identity check decides; enumeration only widens where the
+    /// pinned bytes may be found (a clean machine may carry Aptos under a
+    /// different numeric cloud name, or only as a system font).
+    /// </summary>
+    private List<string> EnumerateCandidates(PinnedFontFace pinned)
+    {
+        List<string> candidates = [];
+        AddTtfFiles(candidates, Path.Combine(CloudFontsRoot, pinned.Family), prefix: null);
+        string token = pinned.Family.Split(' ')[0];
+        AddTtfFiles(candidates, WindowsFontsRoot, token);
+        AddTtfFiles(candidates, OfficeFontsRoot, token);
+        return candidates;
+    }
+
+    private static void AddTtfFiles(List<string> candidates, string directory, string? prefix)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (string file in Directory.EnumerateFiles(directory, "*.ttf")
+                     .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase))
+        {
+            if (prefix is not null
+                && !Path.GetFileName(file).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                typeface?.Dispose();
+                continue;
+            }
+
+            if (!candidates.Contains(file))
+            {
+                candidates.Add(file);
             }
         }
     }
