@@ -90,14 +90,35 @@ function Refuse {
     exit $Code
 }
 
+function Test-LiteralPath {
+    # PS 5.1 Test-Path -LiteralPath THROWS ArgumentException ("Illegal
+    # characters in path.") for a path containing an illegal character, where
+    # PS7 returns $false (measured 2026-12-13: '...bundle|pipe' under
+    # powershell.exe 5.1.26100.9818 vs pwsh 7.7.1). A path that cannot be
+    # probed is not present, so a throw is reported as $false and the
+    # caller's typed Refuse fires instead of a raw terminating error.
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [ValidateSet('Any', 'Leaf', 'Container')][string]$PathType = 'Any'
+    )
+    try {
+        if ($PathType -eq 'Any') {
+            Test-Path -LiteralPath $Path -ErrorAction Stop
+        } else {
+            Test-Path -LiteralPath $Path -PathType $PathType -ErrorAction Stop
+        }
+    } catch {
+        $false
+    }
+}
 function Get-DotNet10HostFxrPath {
     param([Parameter(Mandatory)][string]$DotNetRootPath)
     $hostFxrPath = Join-Path $DotNetRootPath 'host\fxr'
-    if (-not (Test-Path -LiteralPath $hostFxrPath -PathType Container)) { return $null }
+    if (-not (Test-LiteralPath -Path $hostFxrPath -PathType Container)) { return $null }
     foreach ($dir in @(Get-ChildItem -LiteralPath $hostFxrPath -Directory -ErrorAction Stop)) {
         if ($dir.Name -match '^10\.\d+\.\d+$') {
             $candidate = Join-Path $dir.FullName 'hostfxr.dll'
-            if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+            if (Test-LiteralPath -Path $candidate -PathType Leaf) { return $candidate }
         }
     }
     $null
@@ -106,7 +127,7 @@ function Get-DotNet10HostFxrPath {
 function Test-DotNet10DesktopRuntime {
     param([Parameter(Mandatory)][string]$DotNetRootPath)
     $sharedPath = Join-Path $DotNetRootPath 'shared\Microsoft.WindowsDesktop.App'
-    if (-not (Test-Path -LiteralPath $sharedPath -PathType Container)) { return $false }
+    if (-not (Test-LiteralPath -Path $sharedPath -PathType Container)) { return $false }
     $hasShared10 = $false
     foreach ($dir in @(Get-ChildItem -LiteralPath $sharedPath -Directory -ErrorAction Stop)) {
         if ($dir.Name -match '^10\.\d+\.\d+$') { $hasShared10 = $true; break }
@@ -131,7 +152,7 @@ function Get-Sha256Hex {
 function Read-InstallRecord {
     param([Parameter(Mandatory)][string]$RootPath)
     $recordPath = Join-Path $RootPath 'install.json'
-    if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) { return $null }
+    if (-not (Test-LiteralPath -Path $recordPath -PathType Leaf)) { return $null }
     try {
         Get-Content -LiteralPath $recordPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     } catch {
@@ -144,7 +165,7 @@ function Write-InstallRecord {
         [Parameter(Mandatory)][string]$RootPath,
         [Parameter(Mandatory)][object]$Record
     )
-    if (-not (Test-Path -LiteralPath $RootPath)) {
+    if (-not (Test-LiteralPath -Path $RootPath)) {
         $null = New-Item -ItemType Directory -Path $RootPath -Force
     }
     $tempPath = Join-Path $RootPath 'install.json.tmp'
@@ -175,7 +196,7 @@ function Set-CurrentTarget {
     )
     if (-not $PSCmdlet.ShouldProcess($TargetDir, 'Point current at target')) { return }
     $currentPath = Join-Path $RootPath 'current'
-    if (Test-Path -LiteralPath $currentPath) {
+    if (Test-LiteralPath -Path $currentPath) {
         Remove-CurrentLink -CurrentPath $currentPath
     }
     try {
@@ -187,15 +208,15 @@ function Set-CurrentTarget {
 
 function Test-Bundle {
     param([Parameter(Mandatory)][string]$BundlePath)
-    if (-not (Test-Path -LiteralPath $BundlePath -PathType Container)) {
+    if (-not (Test-LiteralPath -Path $BundlePath -PathType Container)) {
         Refuse "install-addin: bundle not found: $BundlePath" 2
     }
     $checksumsPath = Join-Path $BundlePath 'checksums.sha256'
-    if (-not (Test-Path -LiteralPath $checksumsPath -PathType Leaf)) {
+    if (-not (Test-LiteralPath -Path $checksumsPath -PathType Leaf)) {
         Refuse "install-addin: bundle has no checksums.sha256: $BundlePath" 2
     }
     $versionPath = Join-Path $BundlePath 'version.json'
-    if (-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) {
+    if (-not (Test-LiteralPath -Path $versionPath -PathType Leaf)) {
         Refuse "install-addin: bundle has no version.json: $BundlePath" 2
     }
     try {
@@ -212,7 +233,7 @@ function Test-Bundle {
         Refuse 'install-addin: version.json fileVersion is missing.' 2
     }
     $xllPath = Join-Path $BundlePath $script:xllName
-    if (-not (Test-Path -LiteralPath $xllPath -PathType Leaf)) {
+    if (-not (Test-LiteralPath -Path $xllPath -PathType Leaf)) {
         Refuse "install-addin: bundle does not contain $($script:xllName): $BundlePath" 2
     }
 
@@ -240,12 +261,12 @@ function Test-Bundle {
         Refuse "install-addin: checksums.sha256 does not list $($script:nativeRelativePath) (the SkiaSharp native library PNG export needs beside the XLL)." 2
     }
     $nativePath = Join-Path $BundlePath ($script:nativeRelativePath -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $nativePath -PathType Leaf)) {
+    if (-not (Test-LiteralPath -Path $nativePath -PathType Leaf)) {
         Refuse "install-addin: bundle does not contain $($script:nativeRelativePath): $BundlePath" 2
     }
     foreach ($relative in @($listed.Keys)) {
         $candidate = Join-Path $BundlePath ($relative -replace '/', '\')
-        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+        if (-not (Test-LiteralPath -Path $candidate -PathType Leaf)) {
             Refuse "install-addin: checksums.sha256 lists a missing file: $relative" 2
         }
         if ((Get-Sha256Hex -FilePath $candidate) -ne $listed[$relative]) {
@@ -292,7 +313,7 @@ if ($CheckRuntime) {
         Write-Output "install-addin: Test-DotNet10DesktopRuntime: absent (False)"
     }
     $sharedPath = Join-Path $DotNetRoot 'shared\Microsoft.WindowsDesktop.App'
-    if (Test-Path -LiteralPath $sharedPath -PathType Container) {
+    if (Test-LiteralPath -Path $sharedPath -PathType Container) {
         $sharedNames = @(Get-ChildItem -LiteralPath $sharedPath -Directory -ErrorAction Stop | Select-Object -ExpandProperty Name)
         Write-Output "install-addin: shared\Microsoft.WindowsDesktop.App: $($sharedNames -join ', ')"
     } else {
@@ -375,7 +396,7 @@ if ($Rollback) {
     }
     $previousVersion = [string]$record.previousVersion
     $targetDir = Join-Path $Root $previousVersion
-    if (-not (Test-Path -LiteralPath $targetDir -PathType Container)) {
+    if (-not (Test-LiteralPath -Path $targetDir -PathType Container)) {
         Refuse "install-addin: rollback refused: the previous version folder is missing: $targetDir" 3
     }
     if ($WhatIfPreference) {
@@ -384,7 +405,7 @@ if ($Rollback) {
     }
     Set-CurrentTarget -RootPath $Root -TargetDir $targetDir
     $targetXll = Join-Path $targetDir $script:xllName
-    $sourceSha256 = if (Test-Path -LiteralPath $targetXll -PathType Leaf) { Get-Sha256Hex -FilePath $targetXll } else { [string]$record.sourceSha256 }
+    $sourceSha256 = if (Test-LiteralPath -Path $targetXll -PathType Leaf) { Get-Sha256Hex -FilePath $targetXll } else { [string]$record.sourceSha256 }
     Write-InstallRecord -RootPath $Root -Record ([ordered]@{
         version         = $previousVersion
         sourceSha256    = $sourceSha256
@@ -408,7 +429,7 @@ if ($Rollback) {
 $installRecord = Read-InstallRecord -RootPath $Root
 $recordVersion = if ($installRecord) { [string]$installRecord.version } else { '' }
 if (-not $recordVersion -or $recordVersion -match '[\\/]' -or
-    -not (Test-Path -LiteralPath (Join-Path $Root $recordVersion) -PathType Container)) {
+    -not (Test-LiteralPath -Path (Join-Path $Root $recordVersion) -PathType Container)) {
     Refuse "install-addin: uninstall refused: $Root is not an install root (no valid install.json recording an installed version folder under it); nothing was deleted." 2
 }
 if ($WhatIfPreference) {
@@ -416,10 +437,10 @@ if ($WhatIfPreference) {
     exit 0
 }
 $currentPath = Join-Path $Root 'current'
-if (Test-Path -LiteralPath $currentPath) {
+if (Test-LiteralPath -Path $currentPath) {
     Remove-CurrentLink -CurrentPath $currentPath
 }
-if (Test-Path -LiteralPath $Root -PathType Container) {
+if (Test-LiteralPath -Path $Root -PathType Container) {
     foreach ($dir in @(Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction Stop)) {
         if ($dir.Name -notin @('logs', 'current')) {
             Remove-Item -LiteralPath $dir.FullName -Recurse -Force
@@ -427,12 +448,12 @@ if (Test-Path -LiteralPath $Root -PathType Container) {
     }
 }
 $recordPath = Join-Path $Root 'install.json'
-if (Test-Path -LiteralPath $recordPath -PathType Leaf) {
+if (Test-LiteralPath -Path $recordPath -PathType Leaf) {
     Remove-Item -LiteralPath $recordPath -Force
 }
 if ($RemoveLogs) {
     $logsPath = Join-Path $Root 'logs'
-    if (Test-Path -LiteralPath $logsPath) {
+    if (Test-LiteralPath -Path $logsPath) {
         Remove-Item -LiteralPath $logsPath -Recurse -Force
     }
 }

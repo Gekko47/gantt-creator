@@ -474,4 +474,59 @@ Describe 'install-addin.ps1' {
         "$output" | Should -Match '-CheckRuntime cannot be combined with an action switch'
         Test-Path -LiteralPath $root | Should -BeFalse
     }
+    It 'Install_succeeds_from_a_bundle_path_containing_brackets' {
+        # Clean-PC regression (2026-12-13): the owner ran the installer under
+        # Windows PowerShell 5.1 with a bundle path carrying illegal/wildcard
+        # characters and it died at the bundle Test-Path instead of refusing
+        # cleanly. A bracketed bundle/root must install end to end.
+        $bracketedBase = Join-Path $script:workDir 'bundle[1]'
+        $null = [System.IO.Directory]::CreateDirectory($bracketedBase)
+        $bundle = Join-Path $bracketedBase ('bundle-' + [guid]::NewGuid().ToString('N'))
+        $null = [System.IO.Directory]::CreateDirectory($bundle)
+        $xll = Join-Path $bundle $script:xllName
+        Copy-Item -LiteralPath $script:peSource -Destination $xll
+        $hash = (Get-FileHash -LiteralPath $xll -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+        $nativeRelative = 'runtimes/win-x64/native/libSkiaSharp.dll'
+        $nativePath = Join-Path $bundle ($nativeRelative -replace '/', '\')
+        $null = [System.IO.Directory]::CreateDirectory((Split-Path -Parent $nativePath))
+        Copy-Item -LiteralPath $script:peSource -Destination $nativePath
+        $nativeHash = (Get-FileHash -LiteralPath $nativePath -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText((Join-Path $bundle 'checksums.sha256'),
+            (("$hash  $($script:xllName)`n$nativeHash  $nativeRelative`n")), [System.Text.UTF8Encoding]::new($false))
+        $versionJson = ConvertTo-Json -InputObject ([ordered]@{
+            version              = '1.2.3'
+            fileVersion          = $script:peFileVersion
+            informationalVersion = '1.2.3'
+            builtAtUtc           = '2026-12-11T00:00:00.0000000Z'
+        }) -Depth 5
+        [System.IO.File]::WriteAllText((Join-Path $bundle 'version.json'),
+            ($versionJson + "`n"), [System.Text.UTF8Encoding]::new($false))
+        $root = Join-Path $bracketedBase ('root-' + [guid]::NewGuid().ToString('N'))
+
+        & $script:scriptPath -Install $bundle -Root $root *> $null
+        $LASTEXITCODE | Should -Be 0
+
+        Test-Path -LiteralPath (Join-Path (Join-Path $root '1.2.3') $script:xllName) -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path (Join-Path $root 'current') $script:xllName) -PathType Leaf | Should -BeTrue
+        Get-CurrentXllHash -RootPath $root | Should -Be (Get-BundleXllHash -BundlePath $bundle)
+        $record = Get-InstallRecord -RootPath $root
+        $record.version | Should -Be '1.2.3'
+    }
+
+    It 'Install_refuses_a_bundle_path_with_illegal_characters_instead_of_throwing' {
+        # Positive test for the PS 5.1 clean-PC failure: under 5.1,
+        # Test-Path -LiteralPath THROWS ArgumentException ("Illegal
+        # characters in path.") for a path containing e.g. '|' before the
+        # typed Refuse can run; PS7 returns $false. The installer must turn
+        # that into the typed bundle-not-found refusal (exit 2), never a
+        # raw throw, on either host.
+        $root = Get-FixtureRoot
+        $illegalBundle = Join-Path $script:workDir 'bundle|pipe'
+
+        $output = & $script:scriptPath -Install $illegalBundle -Root $root 2>&1
+        $LASTEXITCODE | Should -Be 2
+        "$output" | Should -Match 'bundle not found'
+        "$output" | Should -Not -Match 'Illegal characters in path'
+        Test-Path -LiteralPath $root | Should -BeFalse
+    }
 }
