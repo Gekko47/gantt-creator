@@ -71,12 +71,12 @@ public sealed class SupportedOfficeMatrixTests
     }
 
     [Fact]
-    public void The_clean_windows_11_row_is_untested()
+    public void The_clean_windows_11_row_is_supported()
     {
         (_, List<string[]> rows) = LoadMatrix();
         List<string[]> clean = [.. rows.Where(r => HostOf(r) == "clean-win11")];
         string[] row = Assert.Single(clean);
-        Assert.Equal("untested", ResultOf(row));
+        Assert.Equal("supported", ResultOf(row));
     }
 
     [Fact]

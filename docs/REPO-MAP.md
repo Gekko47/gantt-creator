@@ -368,7 +368,7 @@ every human observation is `Not recorded - human host`.
 is the schema validator for [`docs/SUPPORTED-OFFICE-MATRIX.md`](SUPPORTED-OFFICE-MATRIX.md):
 the five named facts (ten columns in order, closed result set, supported-row
 evidence path and `yyyy-MM-dd` date, unsupported-row reason, `clean-win11`
-`untested`), the five positive controls on constructed bad rows, and the
+`supported`), the five positive controls on constructed bad rows, and the
 consumer check that R9.7 and R10.5 name the matrix path and the `supported`
 selection rule. It parses the committed Markdown table only; no production
 code reads the matrix. The record-step evidence record is
