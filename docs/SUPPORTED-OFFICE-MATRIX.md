@@ -21,8 +21,8 @@
 | Host ID | Role | Windows build | Office edition/SKU | Office build | Channel | Bitness | Result | Evidence | Date |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `runner-primary` | self-hosted runner | Windows 11 25H2 26200 | Microsoft 365 desktop (O365HomePremRetail) | 16.0.20625.20142 | Not recorded — R10.1 record step owed | x64 | `supported` | `docs/STATUS.md` (2026-11-24 Office gate entries) | 2026-11-24 |
-| `dev-host` | development host | Windows 11 25H2 26200 | Not recorded | Not recorded | Not recorded | x64 | `untested` | No dedicated host run recorded; whether this is the same physical machine as `runner-primary` must be recorded, not inferred | — |
-| `clean-win11` | clean reference machine | Windows 11 (build not recorded) | Not recorded | Not recorded | Not recorded | x64 | `supported` | `docs/evidence/R10.4-install-rehearsal.md` (owner-run clean-PC load, PNG export and two four-phase installer rehearsals, 2026-12-13) | 2026-12-13 |
+| `dev-host` | development host | Windows 11 25H2 26200 | Not recorded | Not recorded | Not recorded | x64 | `untested` | Same physical machine as `runner-primary` (owner statement 2026-12-14: two machines only — this dev host and `clean-win11`); no dedicated host run recorded | — |
+| `clean-win11` | clean reference machine | Windows 11 26H2 26300.10251 (registry `ProductName` reads Windows 10 Pro; build number trusted) | Microsoft 365 desktop (MSO Version 2611) | 16.0.20625.20206 | Not recorded | x64 | `supported` | `docs/evidence/R10.4-install-rehearsal.md` (owner-run clean-PC load, PNG export and two four-phase installer rehearsals, 2026-12-13; host identity, bundle SHA-256s and clipboard PNG export recorded 2026-12-14) | 2026-12-14 |
 | `x86-office` | additional reference machine | Any | Any | Any | Any | x86 | `unsupported` | Roadmap: x64 primary, x86 only if separately approved; no approval recorded. The 32-bit packed XLL is a build side-effect, not a release artifact | — |
 | `excel-online` | additional reference machine | Any | Excel for the web | Any | Any | n/a | `unsupported` | Not a desktop COM host; the add-in is an Excel-DNA XLL | — |
 | `excel-mac` | additional reference machine | macOS | Excel for Mac | Any | Any | n/a | `unsupported` | No COM, no XLL, no RibbonX host | — |
@@ -54,6 +54,12 @@
   `docs/evidence/R10.4-install-rehearsal.md`. It supersedes the
   2026-12-09 OD1 premise that no clean machine existed; the row is owner-
   run on one clean host, not a lab sweep, and its version cells stay
-  `Not recorded` where the evidence records no value.
+  `Not recorded` where the evidence records no value. On 2026-12-14 the
+  owner supplied the clean-PC host values now in the row (Windows build
+  26H2 `26300.10251`, Office build `16.0.20625.20206`, date 2026-12-14)
+  and confirmed the two-machine inventory: `dev-host` is the same
+  physical machine as `runner-primary`, and `clean-win11` is the only
+  other machine. The `clean-win11` Channel cell stays `Not recorded`
+  because no channel value was supplied.
 - The unsupported rows are the roadmap's exclusions or platform
   constraints; they are never counted as tested rows.
