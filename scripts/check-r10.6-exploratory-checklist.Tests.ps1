@@ -37,7 +37,7 @@ Describe 'check-r10.6-exploratory-checklist.ps1' {
                 '| --- | --- | --- |'
                 $rows
                 'The dated run record docs/evidence/R10.6-exploratory-run-<YYYY-MM-DD>.md must not be back-dated or fabricated.'
-                'Observed result: Not recorded - blocked on a clean Windows 11 machine (OD1/L23).'
+                'Observed result: Not recorded - clean-PC exit demonstration owed.'
             ) -join "`n"
         }
 
@@ -116,10 +116,10 @@ Describe 'check-r10.6-exploratory-checklist.ps1' {
         $result.Output | Should -Match 'E5.*expected-observation cell is empty'
     }
 
-    It 'a missing blocked-exit marker exits 2 and names the marker' {
-        $text = (Get-ValidChecklistText) -replace 'blocked on a clean Windows 11 machine', 'blocked'
+    It 'a missing demonstration-owed marker exits 2 and names the marker' {
+        $text = (Get-ValidChecklistText) -replace 'clean-PC exit demonstration owed', 'not recorded'
         $result = Invoke-ChecklistCheck -Path (Write-FixtureChecklist -Text $text)
         $result.ExitCode | Should -Be 2
-        $result.Output | Should -Match 'blocked on a clean Windows 11 machine'
+        $result.Output | Should -Match 'clean-PC exit demonstration owed'
     }
 }

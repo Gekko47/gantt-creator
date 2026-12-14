@@ -8,7 +8,7 @@
     docs/evidence/R10.6-exploratory-checklist.md must carry the fifteen
     numbered cases (E1-E15) exactly as the R10.6 work item fixes them, in
     order, each with a non-empty action and expected observation, and it
-    must keep the human role and the blocked clean-machine exit explicit.
+    must keep the human role and the clean-PC exit demonstration owed explicit.
     No exploratory run is performed or claimed by this check.
 
     Exit 0 when the checklist is complete; exit 2 naming every failure
@@ -47,8 +47,7 @@ $requiredMarkers = @(
     'no exploratory run has been performed'
     'release-owner'
     'Gekko'
-    'blocked on a clean Windows 11 machine'
-    'OD1/L23'
+    'clean-PC exit demonstration owed'
     'R10.6-exploratory-run-'
     'must not be back-dated or fabricated'
 )
@@ -111,5 +110,5 @@ if ($failures.Count -gt 0) {
     exit 2
 }
 
-Write-Host "check-r10.6-exploratory-checklist: OK ($($cases.Count) cases E1-E15, blocked clean-machine exit recorded)."
+Write-Host "check-r10.6-exploratory-checklist: OK ($($cases.Count) cases E1-E15, clean-PC exit demonstration owed recorded)."
 exit 0

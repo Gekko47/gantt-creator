@@ -9,7 +9,7 @@
     checklist items exactly as the R10.8 work item fixes them, in order,
     each with a non-empty artifact reference and an observed result from
     the closed yes/no set, and it must keep the no-go decision, the human
-    release-owner role, and the blocked clean-machine exit explicit.
+    release-owner role, and the clean-PC exit demonstration owed explicit.
     No tag is created or claimed by this check.
 
     Exit 0 when the record is complete; exit 2 naming every failure
@@ -46,8 +46,7 @@ $requiredMarkers = @(
     'no tag has been created'
     'release-owner'
     'Gekko'
-    'blocked on a clean Windows 11 machine'
-    'OD1/L23'
+    'clean-PC exit demonstration owed'
     'v<semver>-rc.<n>'
     'R11.4'
     'Phase 10 is not marked closed'
@@ -111,5 +110,5 @@ if ($failures.Count -gt 0) {
     exit 2
 }
 
-Write-Host "check-r10.8-release-candidate: OK ($($items.Count) items 1-12, no-go decision and blocked clean-machine exit recorded)."
+Write-Host "check-r10.8-release-candidate: OK ($($items.Count) items 1-12, no-go decision and clean-PC exit demonstration owed recorded)."
 exit 0

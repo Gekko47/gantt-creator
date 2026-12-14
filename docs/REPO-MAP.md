@@ -440,7 +440,7 @@ PFX password is inherited from the environment, never a parameter), and
 verifies with `Test-FileCatalog`; `-AllowUnsignedCatalog` is the explicit
 test path. Tests: `scripts/collect-release-evidence.Tests.ps1` (14 facts:
 the eight named facts plus positives for the remaining validators,
-discovered by `test-scripts.ps1`). The blocked complete-run record is
+discovered by `test-scripts.ps1`). The complete-run record (clean-PC exit demonstration owed) is
 [`docs/evidence/R10.5-full-suite-run.md`](evidence/R10.5-full-suite-run.md).
 
 **R10.6 entry points (2026-12-12).** `scripts/check-r10.6-exploratory-checklist.ps1`
@@ -448,15 +448,14 @@ validates the committed exploratory checklist
 [`docs/evidence/R10.6-exploratory-checklist.md`](evidence/R10.6-exploratory-checklist.md):
 the fifteen cases E1–E15 in order with their fixed titles and non-empty
 action/expected cells, plus the human-role (`release-owner` = Gekko,
-OD1) and blocked clean-machine exit markers (every refusal exits 2
+OD1) and clean-PC exit demonstration owed markers (every refusal exits 2
 naming the case or marker). Tests:
 `scripts/check-r10.6-exploratory-checklist.Tests.ps1` (8 facts: the
 committed-checklist pass plus positives for the missing-file,
 missing-case, out-of-order, wrong-title, blank-action, blank-expected
 and missing-marker validators, discovered by `test-scripts.ps1`). The
 checklist file itself carries the run-record/finding-record contracts
-and leaves the human run and the Phase 10 exit demonstration **blocked
-on a clean Windows 11 machine (OD1/L23)**; no dated run record exists.
+and leaves the human run and the Phase 10 exit demonstration **clean-PC exit demonstration owed** (clean-win11 host established and `supported` since 2026-12-13; demonstration still owed); no dated run record exists.
 
 **R10.7 entry points (2026-12-12).** `scripts/generate-sbom.ps1` is the
 SBOM generator slice: CycloneDX 1.5 JSON from the committed

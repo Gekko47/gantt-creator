@@ -34,7 +34,7 @@ Describe 'check-r10.8-release-candidate.ps1' {
                 '| --- | --- | --- |'
                 $rows
                 'Decision: no-go. The candidate tag convention is v<semver>-rc.<n>; the final tag is R11.4.'
-                'Observed result: Not recorded - blocked on a clean Windows 11 machine (OD1/L23). Phase 10 is not marked closed.'
+                'Observed result: Not recorded - clean-PC exit demonstration owed. Phase 10 is not marked closed.'
             ) -join "`n"
         }
 
@@ -113,10 +113,10 @@ Describe 'check-r10.8-release-candidate.ps1' {
         $result.Output | Should -Match '11: observed result'
     }
 
-    It 'a missing blocked-exit marker exits 2 and names the marker' {
-        $text = (Get-ValidRecordText) -replace 'blocked on a clean Windows 11 machine', 'blocked'
+    It 'a missing demonstration-owed marker exits 2 and names the marker' {
+        $text = (Get-ValidRecordText) -replace 'clean-PC exit demonstration owed', 'not recorded'
         $result = Invoke-RecordCheck -Path (Write-FixtureRecord -Text $text)
         $result.ExitCode | Should -Be 2
-        $result.Output | Should -Match 'blocked on a clean Windows 11 machine'
+        $result.Output | Should -Match 'clean-PC exit demonstration owed'
     }
 }
