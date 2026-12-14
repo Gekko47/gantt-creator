@@ -448,14 +448,20 @@ validates the committed exploratory checklist
 [`docs/evidence/R10.6-exploratory-checklist.md`](evidence/R10.6-exploratory-checklist.md):
 the fifteen cases E1–E15 in order with their fixed titles and non-empty
 action/expected cells, plus the human-role (`release-owner` = Gekko,
-OD1) and clean-PC exit demonstration owed markers (every refusal exits 2
+OD1), exploratory-run-complete and clean-PC exit demonstration owed markers (every refusal exits 2
 naming the case or marker). Tests:
-`scripts/check-r10.6-exploratory-checklist.Tests.ps1` (8 facts: the
+`scripts/check-r10.6-exploratory-checklist.Tests.ps1` (9 facts: the
 committed-checklist pass plus positives for the missing-file,
 missing-case, out-of-order, wrong-title, blank-action, blank-expected
 and missing-marker validators, discovered by `test-scripts.ps1`). The
-checklist file itself carries the run-record/finding-record contracts
-and leaves the human run and the Phase 10 exit demonstration **clean-PC exit demonstration owed** (clean-win11 host established and `supported` since 2026-12-13; demonstration still owed); no dated run record exists.
+checklist file itself carries the run-record/finding-record contracts.
+The dated run record is
+[`docs/evidence/R10.6-exploratory-run-2026-12-14.md`](evidence/R10.6-exploratory-run-2026-12-14.md)
+(performed 2026-12-14; E1–E15 owner-confirmed complete and tested on
+clean-win11, findings none); the Phase 10 exit demonstration replayed
+by a second human remains **clean-PC exit demonstration owed**
+(clean-win11 host established and `supported` since 2026-12-13;
+demonstration still owed).
 
 **R10.7 entry points (2026-12-12).** `scripts/generate-sbom.ps1` is the
 SBOM generator slice: CycloneDX 1.5 JSON from the committed

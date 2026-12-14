@@ -9,7 +9,9 @@
     numbered cases (E1-E15) exactly as the R10.6 work item fixes them, in
     order, each with a non-empty action and expected observation, and it
     must keep the human role and the clean-PC exit demonstration owed explicit.
-    No exploratory run is performed or claimed by this check.
+    The checklist records the owner-confirmed exploratory run complete
+    and tested (2026-12-14); the Phase 10 exit demonstration replayed
+    by a second human remains owed and is not claimed by this check.
 
     Exit 0 when the checklist is complete; exit 2 naming every failure
     otherwise.
@@ -44,7 +46,7 @@ $expectedCases = @(
 )
 
 $requiredMarkers = @(
-    'no exploratory run has been performed'
+    'exploratory run complete and tested'
     'release-owner'
     'Gekko'
     'clean-PC exit demonstration owed'
@@ -110,5 +112,5 @@ if ($failures.Count -gt 0) {
     exit 2
 }
 
-Write-Host "check-r10.6-exploratory-checklist: OK ($($cases.Count) cases E1-E15, clean-PC exit demonstration owed recorded)."
+Write-Host "check-r10.6-exploratory-checklist: OK ($($cases.Count) cases E1-E15, exploratory run complete and tested recorded; clean-PC exit demonstration owed recorded)."
 exit 0

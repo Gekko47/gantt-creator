@@ -31,7 +31,7 @@ Describe 'check-r10.6-exploratory-checklist.ps1' {
             )
             @(
                 '# R10.6 exploratory checklist'
-                'Status: no exploratory run has been performed.'
+                'Status: exploratory run complete and tested.'
                 'The run is performed by the human release owner: release-owner = Gekko (OD1).'
                 '| Case | Action | Expected observation |'
                 '| --- | --- | --- |'
@@ -121,5 +121,12 @@ Describe 'check-r10.6-exploratory-checklist.ps1' {
         $result = Invoke-ChecklistCheck -Path (Write-FixtureChecklist -Text $text)
         $result.ExitCode | Should -Be 2
         $result.Output | Should -Match 'clean-PC exit demonstration owed'
+    }
+
+    It 'a missing exploratory-run-complete marker exits 2 and names the marker' {
+        $text = (Get-ValidChecklistText) -replace 'exploratory run complete and tested', 'not recorded'
+        $result = Invoke-ChecklistCheck -Path (Write-FixtureChecklist -Text $text)
+        $result.ExitCode | Should -Be 2
+        $result.Output | Should -Match 'exploratory run complete and tested'
     }
 }

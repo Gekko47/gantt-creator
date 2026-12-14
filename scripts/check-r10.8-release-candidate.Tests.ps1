@@ -21,7 +21,7 @@ Describe 'check-r10.8-release-candidate.ps1' {
                 '| 6 Evidence catalog | evidence.cat | no |'
                 '| 7 Matrix coverage | SUPPORTED-OFFICE-MATRIX.md | no |'
                 '| 8 SBOM and notices | sbom.cdx.json | no |'
-                '| 9 Exploratory run | R10.6-exploratory-checklist.md | no |'
+                '| 9 Exploratory run | R10.6-exploratory-run-2026-12-14.md | yes |'
                 '| 10 Known limitations | KNOWN-LIMITATIONS.md | no |'
                 '| 11 CI | pushed-branch CI | no |'
                 '| 12 Exit demonstration | R10.6 exit procedure | no |'
