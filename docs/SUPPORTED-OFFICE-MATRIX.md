@@ -17,10 +17,13 @@
 > **Record step**: read **File > Account > About Excel** and the Windows
 > build on each host; replace `Not recorded` values with the observed
 > channel/build and set the row's `Result`, `Evidence`, and `Date`.
+> The `runner-primary` record step completed 2026-12-14 from
+> owner-supplied live values (see Notes); the `clean-win11` Channel
+> cell stays `Not recorded` because no channel value was supplied.
 
 | Host ID | Role | Windows build | Office edition/SKU | Office build | Channel | Bitness | Result | Evidence | Date |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `runner-primary` | self-hosted runner | Windows 11 25H2 26200 | Microsoft 365 desktop (O365HomePremRetail) | 16.0.20625.20142 | Not recorded — R10.1 record step owed | x64 | `supported` | `docs/STATUS.md` (2026-11-24 Office gate entries) | 2026-11-24 |
+| `runner-primary` | self-hosted runner | Windows 11 25H2 26200.9974 | Microsoft 365 desktop (O365HomePremRetail) | 16.0.20625.20174 | Current Channel | x64 | `supported` | `docs/evidence/R10.1-supported-office-matrix-record.md` (owner-supplied live About Excel values recorded 2026-12-14; supersedes the 2026-11-24 build `16.0.20625.20142` cell) | 2026-12-14 |
 | `dev-host` | development host | Windows 11 25H2 26200 | Not recorded | Not recorded | Not recorded | x64 | `untested` | Same physical machine as `runner-primary` (owner statement 2026-12-14: two machines only — this dev host and `clean-win11`); no dedicated host run recorded | — |
 | `clean-win11` | clean reference machine | Windows 11 26H2 26300.10251 (registry `ProductName` reads Windows 10 Pro; build number trusted) | Microsoft 365 desktop (MSO Version 2611) | 16.0.20625.20206 | Not recorded | x64 | `supported` | `docs/evidence/R10.4-install-rehearsal.md` (owner-run clean-PC load, PNG export and two four-phase installer rehearsals, 2026-12-13; host identity, bundle SHA-256s and clipboard PNG export recorded 2026-12-14) | 2026-12-14 |
 | `x86-office` | additional reference machine | Any | Any | Any | Any | x86 | `unsupported` | Roadmap: x64 primary, x86 only if separately approved; no approval recorded. The 32-bit packed XLL is a build side-effect, not a release artifact | — |
@@ -42,8 +45,14 @@
 
 - The `runner-primary` row's `supported` result rests on the recorded
   Office gate runs in `docs/STATUS.md` (2026-11-24 entries: Excel
-  16.0.20625.20142 x64, `O365HomePremRetail`, en-US). The channel is
-  metadata the record step still owes; it is not inferred.
+  16.0.20625.20142 x64, `O365HomePremRetail`, en-US) and, from
+  2026-12-14, on the owner-supplied live human-host values recorded in
+  `docs/evidence/R10.1-supported-office-matrix-record.md`: Windows 11
+  25H2 build 26200.9974, Excel 16.0.20625.20174, Current Channel, x64.
+  Those values supersede the row's older `16.0.20625.20142` build cell
+  and its `Not recorded — R10.1 record step owed` channel cell; the
+  channel is recorded from the live read, not inferred. The values are
+  owner-supplied, not agent-measured.
 - The `dev-host` row is deliberately `untested` until it has its own
   recorded run. ADR-0005 records the host build, not a separate test
   run, and the matrix must not turn one host's evidence into another's.

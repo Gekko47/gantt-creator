@@ -372,8 +372,10 @@ evidence path and `yyyy-MM-dd` date, unsupported-row reason, `clean-win11`
 consumer check that R9.7 and R10.5 name the matrix path and the `supported`
 selection rule. It parses the committed Markdown table only; no production
 code reads the matrix. The record-step evidence record is
-[`docs/evidence/R10.1-supported-office-matrix-record.md`](evidence/R10.1-supported-office-matrix-record.md),
-where the human-host step stays `Not recorded — human host`.
+[`docs/evidence/R10.1-supported-office-matrix-record.md`](evidence/R10.1-supported-office-matrix-record.md);
+the `runner-primary` human-host step completed 2026-12-14 from
+owner-supplied live values (the `clean-win11` Channel stays
+`Not recorded`).
 
 **R10.2 entry points (2026-12-11).** `scripts/build-release.ps1` and
 `scripts/publish-addin.ps1` accept `-Version` (the three version properties
