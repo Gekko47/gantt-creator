@@ -374,8 +374,10 @@ selection rule. It parses the committed Markdown table only; no production
 code reads the matrix. The record-step evidence record is
 [`docs/evidence/R10.1-supported-office-matrix-record.md`](evidence/R10.1-supported-office-matrix-record.md);
 the `runner-primary` human-host step completed 2026-12-14 from
-owner-supplied live values (the `clean-win11` Channel stays
-`Not recorded`).
+owner-supplied live values, and the `clean-win11` Office build was
+updated to `16.0.20625.20232` on 2026-12-18 from owner-supplied About
+Excel values (the `clean-win11` Channel stays `Not recorded`; no Licence
+ID is recorded).
 
 **R10.2 entry points (2026-12-11).** `scripts/build-release.ps1` and
 `scripts/publish-addin.ps1` accept `-Version` (the three version properties
@@ -390,8 +392,12 @@ before arm A and invokes the build/publish scripts as subprocesses (measured
 node-reuse path-map variance). Tests: `scripts/build-release.Tests.ps1`,
 `scripts/publish-addin.Tests.ps1`, `scripts/write-checksum-manifest.Tests.ps1`,
 `scripts/compare-release-builds.Tests.ps1` (27 facts, discovered by
-`test-scripts.ps1`). The measured record and the open human-host load step
-are [`docs/evidence/R10.2-release-packaging-record.md`](evidence/R10.2-release-packaging-record.md).
+`test-scripts.ps1`). The measured record and the 2026-12-18 owner-confirmed
+installed layout (AppData payload just the `.xll` and `.dll`, consistent
+with the unchanged two-file R10.7 inventory) are
+[`docs/evidence/R10.2-release-packaging-record.md`](evidence/R10.2-release-packaging-record.md);
+no Excel prompt or loaded-path observation beyond that confirmation is
+claimed.
 
 **R10.3 entry points (2026-12-11).** `scripts/sign-release.ps1` is the
 secret-free Authenticode signing hook: environment-injected certificate
@@ -408,9 +414,11 @@ the built-in `Set-AuthenticodeSignature`/`Get-AuthenticodeSignature` pair
 `direct` on the reference host (Step-0 probe, 2026-12-11) with the
 `.dll`-staging fallback retained. Tests:
 `scripts/sign-release.Tests.ps1` (7 facts, discovered by
-`test-scripts.ps1`). The probe record, the open human-host load step and
-the public Trust Center gate blocked on the deferred certificate
-(D-G5/L22) are [`docs/evidence/R10.3-signed-load.md`](evidence/R10.3-signed-load.md).
+`test-scripts.ps1`). The probe record, the 2026-12-18 owner-confirmed
+self-signed signed candidate (self-signed hook evidence only; no Excel
+prompt observation invented) and the public Trust Center gate blocked on
+the deferred certificate (D-G5/L22, not waived by the 2026-12-18 ruling)
+are [`docs/evidence/R10.3-signed-load.md`](evidence/R10.3-signed-load.md).
 
 **R10.4 entry points (2026-12-11).** `scripts/install-addin.ps1` is the
 per-user route (a) installer: `-Install`/`-Update <bundlePath>` verify
@@ -424,7 +432,9 @@ and write `install.json` atomically; `-Rollback` swaps back to
 refuse until the named Microsoft primary source is recorded. Tests:
 `scripts/install-addin.Tests.ps1` (11 facts: the nine named smoke facts
 plus the `-Register` refusal and `-WhatIf` positives, discovered by
-`test-scripts.ps1`). The blocked clean-VM rehearsal record is
+`test-scripts.ps1`). The clean-PC rehearsal record (2026-12-13, plus the
+2026-12-18 owner confirmations of the installed payload and clean-machine
+install sequence) is
 [`docs/evidence/R10.4-install-rehearsal.md`](evidence/R10.4-install-rehearsal.md).
 
 **R10.5 entry points (2026-12-11).** `scripts/collect-release-evidence.ps1`
@@ -442,8 +452,11 @@ PFX password is inherited from the environment, never a parameter), and
 verifies with `Test-FileCatalog`; `-AllowUnsignedCatalog` is the explicit
 test path. Tests: `scripts/collect-release-evidence.Tests.ps1` (14 facts:
 the eight named facts plus positives for the remaining validators,
-discovered by `test-scripts.ps1`). The complete-run record (clean-PC exit demonstration owed) is
-[`docs/evidence/R10.5-full-suite-run.md`](evidence/R10.5-full-suite-run.md).
+discovered by `test-scripts.ps1`). The complete-run record is
+[`docs/evidence/R10.5-full-suite-run.md`](evidence/R10.5-full-suite-run.md):
+R10.5 is owner-deferred and accepted in principle on 2026-12-18 (L31),
+with actual gate statuses unchanged (no complete run, signed catalog or
+`G-SIGN`/`G-OFFICE`/`G-FONT` pass claimed).
 
 **R10.6 entry points (2026-12-12).** `scripts/check-r10.6-exploratory-checklist.ps1`
 validates the committed exploratory checklist
@@ -460,10 +473,12 @@ checklist file itself carries the run-record/finding-record contracts.
 The dated run record is
 [`docs/evidence/R10.6-exploratory-run-2026-12-14.md`](evidence/R10.6-exploratory-run-2026-12-14.md)
 (performed 2026-12-14; E1–E15 owner-confirmed complete and tested on
-clean-win11, findings none); the Phase 10 exit demonstration replayed
-by a second human remains **clean-PC exit demonstration owed**
-(clean-win11 host established and `supported` since 2026-12-13;
-demonstration still owed).
+clean-win11, findings none). The remaining Phase 10 exit demonstration
+replayed by a second human / R10.6-R10.8 candidate requirements were
+waived/accepted closed by the release owner on 2026-12-18 ("not required,
+proven it works. move on"); the historical clean-PC exit demonstration
+owed marker remains dated pre-waiver history, no unobserved replay is
+claimed executed, and no tag is created.
 
 **R10.7 entry points (2026-12-12).** `scripts/generate-sbom.ps1` is the
 SBOM generator slice: CycloneDX 1.5 JSON from the committed
@@ -497,7 +512,10 @@ to be pinned to a full commit SHA (9 facts in
 `scripts/check-workflow-action-pins.Tests.ps1`, including the committed
 workflows). The inventory-confirmation record is
 [`docs/evidence/R10.7-inventory-check.md`](evidence/R10.7-inventory-check.md),
-where confirmation stays `Not recorded — human host`.
+where the human-host confirmation is owner-recorded 2026-12-18 (installed
+AppData payload just the `.xll` and `.dll`; install sequence works on a
+clean machine; approved inventory unchanged); the PowerPoint PIA licence
+terms remain unrecorded/open with no terms invented.
 
 **R8.9a entry points (2026-11-26).** `src/GanttCreator.Core/ConfigIntegrity/AdditiveSchemaUpgrade.cs` is the pure gate for a one-step, settings-only schema bump: a stored version exactly one behind whose key list is an exact prefix of `GanttCatalogues.Settings` plans the appended rows, and every other shape is refused (ADR-0073). `IConfigCatalogueReader.ObserveSchema`/`ExcelConfigCatalogueReader.ObserveSchema` read the stored version and settings keys without validating the catalogue, and `ExcelConfigIntegrityChecker` turns a successful plan into `SchemaVersionOlderAdditive` (AutoRepair); structural damage stays `SchemaVersionOlder`/`CatalogueHashMismatch`. `IConfigCatalogueWriter.UpgradeAdditiveSchema`/`ExcelConfigCatalogueWriter.UpgradeAdditiveSchema` append the defaults and rewrite only `tblGanttSettings` and `tblGanttConfig` under one guard, preserving `tblGanttMetrics`, `tblGanttStyles`, present values and the workbook ID; `ExcelConfigRepairer` routes the additive finding there instead of the full catalogue write. `SchemaVersionMismatchMessage` names Repair, not Initialise. Tests: `AdditiveSchemaUpgradeTests`, the additive fact in `ConfigIntegrityCheckerTests`, the narrow-writer routing fact in `ConfigRepairerTests`, the preservation and idempotence fact in `ConfigCatalogueWriterTests`, and the updated `GanttSchemaVersionTests`, `GanttConfigCatalogueTests` and `SchemaVersionMismatchMessageTests`.
 

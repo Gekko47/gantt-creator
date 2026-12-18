@@ -18,14 +18,16 @@
 > build on each host; replace `Not recorded` values with the observed
 > channel/build and set the row's `Result`, `Evidence`, and `Date`.
 > The `runner-primary` record step completed 2026-12-14 from
-> owner-supplied live values (see Notes); the `clean-win11` Channel
-> cell stays `Not recorded` because no channel value was supplied.
+> owner-supplied live values (see Notes); the `clean-win11` Office build
+> was updated 2026-12-18 from owner-supplied About Excel value
+> `Version 2611 Build 16.0.20625.20232`, while its Channel cell stays
+> `Not recorded` because no channel value was supplied.
 
 | Host ID | Role | Windows build | Office edition/SKU | Office build | Channel | Bitness | Result | Evidence | Date |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `runner-primary` | self-hosted runner | Windows 11 25H2 26200.9974 | Microsoft 365 desktop (O365HomePremRetail) | 16.0.20625.20174 | Current Channel | x64 | `supported` | `docs/evidence/R10.1-supported-office-matrix-record.md` (owner-supplied live About Excel values recorded 2026-12-14; supersedes the 2026-11-24 build `16.0.20625.20142` cell) | 2026-12-14 |
 | `dev-host` | development host | Windows 11 25H2 26200 | Not recorded | Not recorded | Not recorded | x64 | `untested` | Same physical machine as `runner-primary` (owner statement 2026-12-14: two machines only — this dev host and `clean-win11`); no dedicated host run recorded | — |
-| `clean-win11` | clean reference machine | Windows 11 26H2 26300.10251 (registry `ProductName` reads Windows 10 Pro; build number trusted) | Microsoft 365 desktop (MSO Version 2611) | 16.0.20625.20206 | Not recorded | x64 | `supported` | `docs/evidence/R10.4-install-rehearsal.md` (owner-run clean-PC load, PNG export and two four-phase installer rehearsals, 2026-12-13; host identity, bundle SHA-256s and clipboard PNG export recorded 2026-12-14) | 2026-12-14 |
+| `clean-win11` | clean reference machine | Windows 11 26H2 26300.10251 (registry `ProductName` reads Windows 10 Pro; build number trusted) | Microsoft 365 desktop (MSO Version 2611) | 16.0.20625.20232 | Not recorded | x64 | `supported` | `docs/evidence/R10.4-install-rehearsal.md` (owner-run clean-PC load, PNG export and two four-phase installer rehearsals, 2026-12-13; host identity, bundle SHA-256s and clipboard PNG export recorded 2026-12-14; owner-supplied About Excel build `16.0.20625.20232` recorded 2026-12-18; Channel not supplied) | 2026-12-18 |
 | `x86-office` | additional reference machine | Any | Any | Any | Any | x86 | `unsupported` | Roadmap: x64 primary, x86 only if separately approved; no approval recorded. The 32-bit packed XLL is a build side-effect, not a release artifact | — |
 | `excel-online` | additional reference machine | Any | Excel for the web | Any | Any | n/a | `unsupported` | Not a desktop COM host; the add-in is an Excel-DNA XLL | — |
 | `excel-mac` | additional reference machine | macOS | Excel for Mac | Any | Any | n/a | `unsupported` | No COM, no XLL, no RibbonX host | — |
@@ -68,7 +70,12 @@
   26H2 `26300.10251`, Office build `16.0.20625.20206`, date 2026-12-14)
   and confirmed the two-machine inventory: `dev-host` is the same
   physical machine as `runner-primary`, and `clean-win11` is the only
-  other machine. The `clean-win11` Channel cell stays `Not recorded`
-  because no channel value was supplied.
+  other machine. On 2026-12-18 the owner supplied the clean-win11 About
+  Excel value `Version 2611 Build 16.0.20625.20232` (owner-supplied,
+  not agent-measured), superseding the row's 2026-12-14 Office build
+  cell; the row Date is 2026-12-18. The `clean-win11` Channel cell stays
+  `Not recorded` because the literal Channel value was not supplied and
+  none is inferred. An account Licence ID supplied with the About Excel
+  read is not recorded: it is not a support-matrix field.
 - The unsupported rows are the roadmap's exclusions or platform
   constraints; they are never counted as tested rows.
