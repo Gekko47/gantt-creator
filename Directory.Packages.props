@@ -65,7 +65,7 @@
     <PackageVersion Include="Moq"                              Version="4.21.0" />
 
     <!-- Roslyn. Used by EnvVarGuardScanner to parse C# string literals accurately. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
 
   </ItemGroup>
 
